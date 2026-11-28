@@ -233,18 +233,8 @@ fun MemberListScreen(
         color = Color(0xFF172B4D),
         fontSize = 14.sp
     ),
-    shape = RoundedCornerShape(12.dp),
-    colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = Color(0xFF172B4D),
-        unfocusedTextColor = Color(0xFF172B4D),
-        focusedBorderColor = Color(0xFF0756A5),
-        unfocusedBorderColor = Color(0xFF9AAFC5),
-        cursorColor = Color(0xFF0756A5),
-        focusedLabelColor = Color(0xFF0756A5),
-        unfocusedLabelColor = Color(0xFF52657D)
-    )
+    shape = RoundedCornerShape(12.dp)
 )
-
             // DAFTAR ANGGOTA
 
             when {
