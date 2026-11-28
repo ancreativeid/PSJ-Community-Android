@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.tasks.await
+import com.psj.community.data.model.UserAccount
 
 private const val PSJ_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -29,6 +30,7 @@ private data class PSJMemberItem(
 
 @Composable
 fun MemberListScreen(
+    account: UserAccount,
     onBack: () -> Unit
 ) {
     var members by remember {
