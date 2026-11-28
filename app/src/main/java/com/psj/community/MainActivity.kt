@@ -970,10 +970,11 @@ fun DashboardScreen(
         if (selectedMenu == "Data Anggota") {
 
             MemberListScreen(
-                onBack = {
-                    selectedMenu = "Beranda"
-                }
-            )
+    account = account,
+    onBack = {
+        selectedMenu = "Beranda"
+    }
+)
 
         } else {
 
