@@ -3,6 +3,7 @@
 package com.psj.community
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -33,6 +34,10 @@ fun MemberListScreen(
     var members by remember {
         mutableStateOf<List<PSJMemberItem>>(emptyList())
     }
+    
+    var selectedMember by remember {
+    mutableStateOf<PSJMemberItem?>(null)
+}
 
     var searchQuery by remember {
         mutableStateOf("")
@@ -302,12 +307,16 @@ fun MemberListScreen(
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
                         items<PSJMemberItem>(
-    items = filteredMembers,
-    key = { member -> member.id }
-) { member ->
+                            items = filteredMembers,
+                            key = { member -> member.id }
+                        ) { member ->
 
                             Surface(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedMember = member
+                                    },
                                 shape = RoundedCornerShape(13.dp),
                                 color = Color.White,
                                 shadowElevation = 2.dp
@@ -316,7 +325,6 @@ fun MemberListScreen(
                                     modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-
                                     Surface(
                                         modifier = Modifier.size(43.dp),
                                         shape = RoundedCornerShape(12.dp),
@@ -325,10 +333,7 @@ fun MemberListScreen(
                                         Box(
                                             contentAlignment = Alignment.Center
                                         ) {
-                                            Text(
-                                                "👤",
-                                                fontSize = 22.sp
-                                            )
+                                            Text("👤", fontSize = 22.sp)
                                         }
                                     }
 
@@ -374,6 +379,65 @@ fun MemberListScreen(
                     }
                 }
             }
+        } // Penutup Column bagian dalam
+
+        // DETAIL ANGGOTA
+        selectedMember?.let { member ->
+
+            AlertDialog(
+                onDismissRequest = {
+                    selectedMember = null
+                },
+                title = {
+                    Text(
+                        "DETAIL ANGGOTA",
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF0756A5)
+                    )
+                },
+                text = {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("ID ANGGOTA", color = Color.Gray, fontSize = 11.sp)
+                        Text(member.id, fontWeight = FontWeight.Bold)
+
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.LightGray)
+                        )
+
+                        Text("NAMA ANGGOTA", color = Color.Gray, fontSize = 11.sp)
+                        Text(member.name, fontWeight = FontWeight.Bold)
+
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(1.dp)
+                                .background(Color.LightGray)
+                        )
+
+                        Text("STATUS KEANGGOTAAN", color = Color.Gray, fontSize = 11.sp)
+                        Text(
+                            "AKTIF",
+                            color = Color(0xFF167044),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            selectedMember = null
+                        }
+                    ) {
+                        Text("TUTUP")
+                    }
+                }
+            )
         }
-    }
-}
+
+    } // Penutup Column paling luar
+} // Penutup MemberListScreen
