@@ -449,9 +449,7 @@ selectedMember?.let { member ->
                 ProfileInfoRow("Tempat lahir", profile.birthPlace)
                 ProfileInfoRow("Tanggal lahir", profile.birthDate)
 
-                HorizontalDivider(
-                    color = Color(0xFFE0E8F0)
-                )
+                ProfileDivider()
 
                 // KEANGGOTAAN
                 ProfileSectionTitle("DATA KEANGGOTAAN")
@@ -471,9 +469,7 @@ selectedMember?.let { member ->
                     }
                 )
 
-                HorizontalDivider(
-                    color = Color(0xFFE0E8F0)
-                )
+                ProfileDivider()
 
                 // KONTAK
                 ProfileSectionTitle("INFORMASI KONTAK")
@@ -507,8 +503,9 @@ selectedMember?.let { member ->
     )
 } // Penutup selectedMember?.let
 
-} // Penutup MemberListScreen
+} // Penutup Column bagian luar
 
+} // Penutup MemberListScreen
 @Composable
 private fun ProfileSectionTitle(title: String) {
     Text(
