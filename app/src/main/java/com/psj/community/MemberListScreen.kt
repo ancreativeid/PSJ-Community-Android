@@ -2,6 +2,7 @@
 
 package com.psj.community
 
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,13 +20,17 @@ import androidx.compose.ui.unit.sp
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.tasks.await
 import com.psj.community.data.model.UserAccount
+import com.psj.community.data.model.PSJMemberProfile
+import androidx.compose.foundation.verticalScroll
+
 
 private const val PSJ_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 private data class PSJMemberItem(
     val id: String,
-    val name: String
+    val name: String,
+    val profile: PSJMemberProfile
 )
 
 @Composable
@@ -79,15 +84,25 @@ fun MemberListScreen(
                     return@mapNotNull null
                 }
 
-                val name = child.child("name")
-                    .getValue(String::class.java)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "Nama belum tersedia"
+              val profile = child.getValue(
+    PSJMemberProfile::class.java
+) ?: PSJMemberProfile()
 
-                PSJMemberItem(
-                    id = memberId,
-                    name = name
-                )
+val name = profile.name
+    .takeIf { it.isNotBlank() }
+    ?: child.child("name")
+        .getValue(String::class.java)
+        ?.takeIf { it.isNotBlank() }
+    ?: "Nama belum tersedia"
+
+PSJMemberItem(
+    id = memberId,
+    name = name,
+    profile = profile.copy(
+        id = memberId,
+        name = name
+    )
+)
             }.sortedBy {
                 it.id.substringAfter("-").toIntOrNull() ?: 0
             }
@@ -390,63 +405,152 @@ fun MemberListScreen(
             }
         } // Penutup Column bagian dalam
 
-        // DETAIL ANGGOTA
-        selectedMember?.let { member ->
+       // PROFIL ANGGOTA
+selectedMember?.let { member ->
 
-            AlertDialog(
-                onDismissRequest = {
+    val profile = member.profile
+
+    AlertDialog(
+        onDismissRequest = {
+            selectedMember = null
+        },
+        containerColor = Color.White,
+        title = {
+            Column {
+                Text(
+                    "PROFIL ANGGOTA PSJ",
+                    color = Color(0xFF0756A5),
+                    fontSize = 19.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+
+                Text(
+                    member.id,
+                    color = Color(0xFF52657D),
+                    fontSize = 12.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 430.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+
+                // IDENTITAS
+                ProfileSectionTitle("IDENTITAS ANGGOTA")
+
+                ProfileInfoRow("Nama lengkap", profile.name)
+                ProfileInfoRow("Nama panggilan", profile.nickname)
+                ProfileInfoRow("Jenis kelamin", profile.gender)
+                ProfileInfoRow("Tempat lahir", profile.birthPlace)
+                ProfileInfoRow("Tanggal lahir", profile.birthDate)
+
+                HorizontalDivider(
+                    color = Color(0xFFE0E8F0)
+                )
+
+                // KEANGGOTAAN
+                ProfileSectionTitle("DATA KEANGGOTAAN")
+
+                ProfileInfoRow("ID anggota", member.id)
+                ProfileInfoRow("Jabatan", profile.position)
+                ProfileInfoRow("Divisi", profile.division)
+                ProfileInfoRow("Wilayah / Korwil", profile.region)
+                ProfileInfoRow("Tanggal bergabung", profile.joinDate)
+
+                ProfileInfoRow(
+                    "Status",
+                    if (profile.status.equals("active", true)) {
+                        "AKTIF"
+                    } else {
+                        profile.status
+                    }
+                )
+
+                HorizontalDivider(
+                    color = Color(0xFFE0E8F0)
+                )
+
+                // KONTAK
+                ProfileSectionTitle("INFORMASI KONTAK")
+
+                ProfileInfoRow("Email", profile.email)
+                ProfileInfoRow("WhatsApp", profile.whatsapp)
+                ProfileInfoRow("Alamat", profile.address)
+
+                ProfileDivider()
+
+                // MEDIA SOSIAL
+                ProfileSectionTitle("MEDIA SOSIAL")
+
+                ProfileInfoRow("Instagram", profile.instagram)
+                ProfileInfoRow("TikTok", profile.tiktok)
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
                     selectedMember = null
-                },
-                title = {
-                    Text(
-                        "DETAIL ANGGOTA",
-                        fontWeight = FontWeight.Bold,
-                        color = Color(0xFF0756A5)
-                    )
-                },
-                text = {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        Text("ID ANGGOTA", color = Color.Gray, fontSize = 11.sp)
-                        Text(member.id, fontWeight = FontWeight.Bold)
-
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Color.LightGray)
-                        )
-
-                        Text("NAMA ANGGOTA", color = Color.Gray, fontSize = 11.sp)
-                        Text(member.name, fontWeight = FontWeight.Bold)
-
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(1.dp)
-                                .background(Color.LightGray)
-                        )
-
-                        Text("STATUS KEANGGOTAAN", color = Color.Gray, fontSize = 11.sp)
-                        Text(
-                            "AKTIF",
-                            color = Color(0xFF167044),
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                },
-                confirmButton = {
-                    TextButton(
-                        onClick = {
-                            selectedMember = null
-                        }
-                    ) {
-                        Text("TUTUP")
-                    }
                 }
-            )
+            ) {
+                Text(
+                    "TUTUP",
+                    color = Color(0xFF0756A5),
+                    fontWeight = FontWeight.Bold
+                )
+            }
         }
+    )
+} // Penutup selectedMember?.let
 
-    } // Penutup Column paling luar
 } // Penutup MemberListScreen
+
+@Composable
+private fun ProfileSectionTitle(title: String) {
+    Text(
+        text = title,
+        color = Color(0xFF0756A5),
+        fontSize = 14.sp,
+        fontWeight = FontWeight.ExtraBold
+    )
+}
+
+@Composable
+private fun ProfileInfoRow(
+    label: String,
+    value: String
+) {
+    Column(
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Text(
+            text = label,
+            color = Color(0xFF52657D),
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium
+        )
+
+        Spacer(Modifier.height(3.dp))
+
+        Text(
+            text = value.ifBlank { "Belum diisi" },
+            color = Color(0xFF172B4D),
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun ProfileDivider() {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(1.dp)
+            .background(Color(0xFFE0E8F0))
+    )
+}
