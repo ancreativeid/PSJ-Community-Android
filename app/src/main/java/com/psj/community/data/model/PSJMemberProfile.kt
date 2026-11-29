@@ -7,6 +7,7 @@ data class PSJMemberProfile(
     val name: String = "",
     val nickname: String = "",
     val photoBase64: String = "",
+    val photoUrl: String = "",
     val gender: String = "",
     val birthPlace: String = "",
     val birthDate: String = "",
