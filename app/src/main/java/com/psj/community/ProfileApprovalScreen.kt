@@ -246,7 +246,7 @@ fun ProfileApprovalScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
 
-                                HorizontalDivider()
+                                Divider()
 
                                 item.changes.forEach { (field, value) ->
                                     Text(
@@ -257,7 +257,7 @@ fun ProfileApprovalScreen(
                                     )
                                 }
 
-                                HorizontalDivider()
+                               Divider()
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
