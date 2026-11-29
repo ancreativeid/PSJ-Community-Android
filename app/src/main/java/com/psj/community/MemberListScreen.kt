@@ -45,6 +45,9 @@ fun MemberListScreen(
     var selectedMember by remember {
     mutableStateOf<PSJMemberItem?>(null)
 }
+    var showEditProfile by remember {
+    mutableStateOf(false)
+}
 
     var searchQuery by remember {
         mutableStateOf("")
@@ -410,98 +413,139 @@ selectedMember?.let { member ->
 
     val profile = member.profile
 
-    AlertDialog(
-        onDismissRequest = {
-            selectedMember = null
-        },
-        containerColor = Color.White,
-        title = {
-            Column {
-                Text(
-                    "PROFIL ANGGOTA PSJ",
-                    color = Color(0xFF0756A5),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
+    if (showEditProfile) {
 
-                Text(
-                    member.id,
-                    color = Color(0xFF52657D),
-                    fontSize = 12.sp
-                )
+        MemberProfileRequestForm(
+            account = account,
+            profile = profile,
+            currentPhotoUrl = profile.photoUrl,
+            onClose = {
+                showEditProfile = false
+            },
+            onSubmitted = {
+                showEditProfile = false
+                selectedMember = null
+                reloadKey++
             }
-        },
-        text = {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = 430.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+        )
 
-                // IDENTITAS
-                ProfileSectionTitle("IDENTITAS ANGGOTA")
+    } else {
 
-                ProfileInfoRow("Nama lengkap", profile.name)
-                ProfileInfoRow("Nama panggilan", profile.nickname)
-                ProfileInfoRow("Jenis kelamin", profile.gender)
-                ProfileInfoRow("Tempat lahir", profile.birthPlace)
-                ProfileInfoRow("Tanggal lahir", profile.birthDate)
+        AlertDialog(
+            onDismissRequest = {
+                selectedMember = null
+                showEditProfile = false
+            },
+            containerColor = Color.White,
 
-                ProfileDivider()
+            title = {
+                Column {
+                    Text(
+                        "PROFIL ANGGOTA PSJ",
+                        color = Color(0xFF0756A5),
+                        fontSize = 19.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
 
-                // KEANGGOTAAN
-                ProfileSectionTitle("DATA KEANGGOTAAN")
-
-                ProfileInfoRow("ID anggota", member.id)
-                ProfileInfoRow("Jabatan", profile.position)
-                ProfileInfoRow("Divisi", profile.division)
-                ProfileInfoRow("Wilayah / Korwil", profile.region)
-                ProfileInfoRow("Tanggal bergabung", profile.joinDate)
-
-                ProfileInfoRow(
-                    "Status",
-                    if (profile.status.equals("active", true)) {
-                        "AKTIF"
-                    } else {
-                        profile.status
-                    }
-                )
-
-                ProfileDivider()
-
-                // KONTAK
-                ProfileSectionTitle("INFORMASI KONTAK")
-
-                ProfileInfoRow("Email", profile.email)
-                ProfileInfoRow("WhatsApp", profile.whatsapp)
-                ProfileInfoRow("Alamat", profile.address)
-
-                ProfileDivider()
-
-                // MEDIA SOSIAL
-                ProfileSectionTitle("MEDIA SOSIAL")
-
-                ProfileInfoRow("Instagram", profile.instagram)
-                ProfileInfoRow("TikTok", profile.tiktok)
-            }
-        },
-        confirmButton = {
-            TextButton(
-                onClick = {
-                    selectedMember = null
+                    Text(
+                        member.id,
+                        color = Color(0xFF52657D),
+                        fontSize = 12.sp
+                    )
                 }
-            ) {
-                Text(
-                    "TUTUP",
-                    color = Color(0xFF0756A5),
-                    fontWeight = FontWeight.Bold
-                )
+            },
+
+            text = {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+
+                    ProfileSectionTitle("IDENTITAS ANGGOTA")
+
+                    ProfileInfoRow("Nama lengkap", profile.name)
+                    ProfileInfoRow("Nama panggilan", profile.nickname)
+                    ProfileInfoRow("Jenis kelamin", profile.gender)
+                    ProfileInfoRow("Tempat lahir", profile.birthPlace)
+                    ProfileInfoRow("Tanggal lahir", profile.birthDate)
+
+                    ProfileDivider()
+
+                    ProfileSectionTitle("DATA KEANGGOTAAN")
+
+                    ProfileInfoRow("ID anggota", member.id)
+                    ProfileInfoRow("Jabatan", profile.position)
+                    ProfileInfoRow("Divisi", profile.division)
+                    ProfileInfoRow("Wilayah / Korwil", profile.region)
+                    ProfileInfoRow("Tanggal bergabung", profile.joinDate)
+
+                    ProfileInfoRow(
+                        "Status",
+                        if (profile.status.equals("active", true)) {
+                            "AKTIF"
+                        } else {
+                            profile.status
+                        }
+                    )
+
+                    ProfileDivider()
+
+                    ProfileSectionTitle("INFORMASI KONTAK")
+
+                    ProfileInfoRow("Email", profile.email)
+                    ProfileInfoRow("WhatsApp", profile.whatsapp)
+                    ProfileInfoRow("Alamat", profile.address)
+
+                    ProfileDivider()
+
+                    ProfileSectionTitle("MEDIA SOSIAL")
+
+                    ProfileInfoRow("Instagram", profile.instagram)
+                    ProfileInfoRow("TikTok", profile.tiktok)
+                }
+            },
+
+            confirmButton = {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+
+                    if (
+                        account.role == "admin" ||
+                        account.role == "super_admin"
+                    ) {
+                        TextButton(
+                            onClick = {
+                                showEditProfile = true
+                            }
+                        ) {
+                            Text(
+                                "EDIT PROFIL",
+                                color = Color(0xFF0756A5),
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    TextButton(
+                        onClick = {
+                            selectedMember = null
+                        }
+                    ) {
+                        Text(
+                            "TUTUP",
+                            color = Color(0xFF0756A5),
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
-        }
-    )
-} // Penutup selectedMember?.let
+        )
+    }
+}
 
 } // Penutup Column bagian luar
 
