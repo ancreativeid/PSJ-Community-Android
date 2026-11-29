@@ -168,6 +168,8 @@ dependencies {
     implementation(platform("com.google.firebase:firebase-bom:35.2.0"))
     implementation("com.google.firebase:firebase-auth")
     implementation("com.google.firebase:firebase-database")
-}
+
     // QR Code KTA Digital
-implementation("com.google.zxing:core:3.5.3")
+    implementation("com.google.zxing:core:3.5.3")
+}
+   
