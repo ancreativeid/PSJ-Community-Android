@@ -2,6 +2,7 @@
 
 package com.psj.community
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -22,7 +23,16 @@ import kotlinx.coroutines.tasks.await
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.model.PSJMemberProfile
 import androidx.compose.foundation.verticalScroll
-
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.runtime.produceState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.net.URL
 
 private const val PSJ_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -65,7 +75,7 @@ fun MemberListScreen(
     mutableStateOf(0)
 }
 
-    LaunchedEffect(reloadKey) {
+   LaunchedEffect(reloadKey) {
         isLoading = true
         errorMessage = ""
 
@@ -254,7 +264,7 @@ PSJMemberItem(
     shape = RoundedCornerShape(12.dp)
 )
             // DAFTAR ANGGOTA
-
+ 
             when {
                 isLoading -> {
                     Box(
@@ -352,17 +362,10 @@ PSJMemberItem(
                                     modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Surface(
-                                        modifier = Modifier.size(43.dp),
-                                        shape = RoundedCornerShape(12.dp),
-                                        color = Color(0xFFEAF3FC)
-                                    ) {
-                                        Box(
-                                            contentAlignment = Alignment.Center
-                                        ) {
-                                            Text("👤", fontSize = 22.sp)
-                                        }
-                                    }
+                                    MemberRemotePhoto(
+    url = member.profile.photoUrl,
+    modifier = Modifier.size(43.dp)
+)
 
                                     Spacer(Modifier.width(12.dp))
 
@@ -464,9 +467,16 @@ selectedMember?.let { member ->
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
 
-                    ProfileSectionTitle("IDENTITAS ANGGOTA")
+                    MemberRemotePhoto(
+    url = profile.photoUrl,
+    modifier = Modifier
+        .size(100.dp)
+        .align(Alignment.CenterHorizontally)
+)
 
-                    ProfileInfoRow("Nama lengkap", profile.name)
+ProfileSectionTitle("IDENTITAS ANGGOTA")
+
+ProfileInfoRow("Nama lengkap", profile.name)
                     ProfileInfoRow("Nama panggilan", profile.nickname)
                     ProfileInfoRow("Jenis kelamin", profile.gender)
                     ProfileInfoRow("Tempat lahir", profile.birthPlace)
@@ -594,4 +604,48 @@ private fun ProfileDivider() {
             .height(1.dp)
             .background(Color(0xFFE0E8F0))
     )
+}
+@Composable
+private fun MemberRemotePhoto(
+    url: String,
+    modifier: Modifier = Modifier
+) {
+    val bitmap by produceState<Bitmap?>(
+        initialValue = null,
+        key1 = url
+    ) {
+        value = if (url.isBlank()) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    URL(url).openConnection().apply {
+                        connectTimeout = 10000
+                        readTimeout = 10000
+                    }.getInputStream().use {
+                        BitmapFactory.decodeStream(it)
+                    }
+                }.getOrNull()
+            }
+        }
+    }
+
+    if (bitmap != null) {
+        Image(
+            bitmap = bitmap!!.asImageBitmap(),
+            contentDescription = "Foto profil anggota",
+            modifier = modifier.clip(CircleShape),
+            contentScale = ContentScale.Crop
+        )
+    } else {
+        Surface(
+            modifier = modifier,
+            shape = CircleShape,
+            color = Color(0xFFEAF3FC)
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("👤", fontSize = 22.sp)
+            }
+        }
+    }
 }
