@@ -1,12 +1,24 @@
+```kotlin
 package com.psj.community
 
+import android.content.ContentValues
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.pdf.PdfDocument
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -20,67 +32,53 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.google.firebase.database.FirebaseDatabase
-import com.google.zxing.BarcodeFormat
-import com.google.zxing.qrcode.QRCodeWriter
-import com.psj.community.data.model.PSJMemberProfile
-import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private val KtaBlue = Color(0xFF0756A5)
-private val KtaDark = Color(0xFF172B4D)
-
-private const val KTA_DATABASE_URL =
-    "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+private val KtaBackground = Color(0xFFEAF3FC)
 
 @Composable
 fun KTADigitalScreen(
-    account: UserAccount,
+    account: com.psj.community.data.model.UserAccount,
     onBack: () -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
-    var profile by remember {
-        mutableStateOf<PSJMemberProfile?>(null)
-    }
-
     var selectedPhoto by remember {
         mutableStateOf<Bitmap?>(null)
-    }
-
-    var loading by remember {
-        mutableStateOf(true)
     }
 
     var loadingPhoto by remember {
         mutableStateOf(false)
     }
 
-    var pickerCompleted by remember {
+    var sharing by remember {
         mutableStateOf(false)
     }
 
-    var errorMessage by remember {
+    var savingPdf by remember {
+        mutableStateOf(false)
+    }
+
+    var message by remember {
         mutableStateOf("")
     }
 
+    // GALLERY
     val galleryLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.GetContent()
         ) { uri: Uri? ->
 
-            pickerCompleted = true
-
             if (uri != null) {
                 scope.launch {
                     loadingPhoto = true
+                    message = "Memuat foto..."
 
                     selectedPhoto = withContext(Dispatchers.IO) {
                         try {
@@ -96,63 +94,53 @@ fun KTADigitalScreen(
 
                     loadingPhoto = false
 
-                    if (selectedPhoto == null) {
-                        errorMessage = "Foto tidak dapat dibuka."
+                    message = if (selectedPhoto != null) {
+                        "Foto berhasil dipilih."
+                    } else {
+                        "Foto tidak dapat dibuka."
                     }
                 }
             }
         }
 
-    // Gallery dibuka otomatis ketika halaman KTA pertama kali tampil.
-    LaunchedEffect(Unit) {
-        if (account.memberId.isNotBlank()) {
-            galleryLauncher.launch("image/*")
-        }
-    }
+    // PDF
+    val pdfLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.CreateDocument("application/pdf")
+        ) { uri: Uri? ->
 
-    // Mengambil identitas anggota dari Firebase.
-    LaunchedEffect(account.memberId) {
-        if (account.memberId.isBlank()) {
-            loading = false
-            return@LaunchedEffect
-        }
+            val bitmap = selectedPhoto
 
-        try {
-            val snapshot = FirebaseDatabase
-                .getInstance(KTA_DATABASE_URL)
-                .reference
-                .child("members")
-                .child("active")
-                .child(account.memberId)
-                .get()
-                .await()
+            if (uri != null && bitmap != null) {
+                scope.launch {
+                    savingPdf = true
+                    message = "Membuat PDF..."
 
-            profile = snapshot.getValue(
-                PSJMemberProfile::class.java
-            )?.copy(
-                id = account.memberId,
-                name = snapshot.child("name")
-                    .getValue(String::class.java)
-                    ?.takeIf { it.isNotBlank() }
-                    ?: account.displayName
-            )
+                    try {
+                        withContext(Dispatchers.IO) {
+                            saveKtaPdf(uri, bitmap, context)
+                        }
 
-            if (profile == null) {
-                errorMessage = "Data anggota tidak ditemukan."
+                        message = "PDF berhasil disimpan."
+
+                    } catch (e: Exception) {
+                        message = "Gagal membuat PDF: ${e.message}"
+                    }
+
+                    savingPdf = false
+                }
             }
-
-        } catch (e: Exception) {
-            errorMessage = e.localizedMessage
-                ?: "Gagal mengambil data anggota."
         }
 
-        loading = false
+    // OTOMATIS MEMBUKA GALLERY
+    LaunchedEffect(Unit) {
+        galleryLauncher.launch("image/*")
     }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFEAF3FC))
+            .background(KtaBackground)
     ) {
 
         // HEADER
@@ -160,7 +148,7 @@ fun KTADigitalScreen(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(KtaBlue)
-                .padding(16.dp),
+                .padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             TextButton(onClick = onBack) {
@@ -187,317 +175,343 @@ fun KTADigitalScreen(
             }
         }
 
-        if (account.memberId.isBlank()) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
 
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "KTA Digital hanya tersedia untuk akun anggota yang memiliki ID PSJ.",
-                    modifier = Modifier.padding(24.dp),
-                    color = KtaDark,
-                    textAlign = TextAlign.Center
-                )
-            }
+            Spacer(Modifier.height(12.dp))
 
-        } else if (loading) {
+            Text(
+                "TAMPILAN KTA",
+                color = Color(0xFF172B4D),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
 
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator(color = KtaBlue)
-            }
+            Spacer(Modifier.height(18.dp))
 
-        } else if (profile == null) {
-
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    errorMessage.ifBlank {
-                        "Data anggota belum tersedia."
-                    },
-                    color = Color(0xFFB3261E),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(24.dp)
-                )
-            }
-
-        } else {
-
-            val member = profile!!
-
-            Column(
+            // KOTAK KTA PORTRAIT
+            Surface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
+                    .fillMaxWidth(0.78f)
+                    .aspectRatio(54f / 85.6f)
+                    .border(
+                        1.dp,
+                        Color(0xFFB8CBE0),
+                        RoundedCornerShape(12.dp)
+                    ),
+                shape = RoundedCornerShape(12.dp),
+                color = Color.White,
+                shadowElevation = 7.dp
             ) {
+                if (selectedPhoto != null) {
+                    Image(
+                        bitmap = selectedPhoto!!.asImageBitmap(),
+                        contentDescription = "Foto KTA",
+                        modifier = Modifier.fillMaxSize(),
+                        contentScale = ContentScale.Crop
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.White)
+                    )
+                }
+            }
 
-                Text(
-                    "KARTU TANDA ANGGOTA",
-                    color = KtaDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.ExtraBold
+            Spacer(Modifier.height(22.dp))
+
+            if (loadingPhoto || sharing || savingPdf) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(25.dp),
+                    color = KtaBlue
                 )
 
-                Spacer(Modifier.height(14.dp))
+                Spacer(Modifier.height(8.dp))
+            }
 
-                // KARTU KTA
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1.58f),
-                    shape = RoundedCornerShape(16.dp),
-                    color = Color.White,
-                    shadowElevation = 7.dp
-                ) {
-                    Column {
+            if (message.isNotBlank()) {
+                Text(
+                    message,
+                    color = Color(0xFF52657D),
+                    fontSize = 12.sp
+                )
 
-                        // BAGIAN ATAS KARTU
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(KtaBlue)
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Image(
-                                painter = androidx.compose.ui.res
-                                    .painterResource(R.drawable.psj_logo),
-                                contentDescription = "Logo PSJ",
-                                modifier = Modifier.size(43.dp)
-                            )
+                Spacer(Modifier.height(12.dp))
+            }
 
-                            Spacer(Modifier.width(10.dp))
-
-                            Column {
-                                Text(
-                                    "PSJ COMMUNITY",
-                                    color = Color.White,
-                                    fontSize = 15.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-
-                                Text(
-                                    "PENCARI SPXINSTANT SE-JABODETABEK",
-                                    color = Color.White,
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                        }
-
-                        // IDENTITAS DAN FOTO
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(10.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-
-                            // FOTO PERSEGI PANJANG
-                            Surface(
-                                modifier = Modifier
-                                    .width(82.dp)
-                                    .fillMaxHeight(),
-                                shape = RoundedCornerShape(7.dp),
-                                color = Color(0xFFEAF3FC)
-                            ) {
-                                if (selectedPhoto != null) {
-                                    Image(
-                                        bitmap = selectedPhoto!!.asImageBitmap(),
-                                        contentDescription = "Foto KTA",
-                                        modifier = Modifier.fillMaxSize(),
-                                        contentScale = ContentScale.Crop
-                                    )
-                                } else {
-                                    Box(
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Text(
-                                            "FOTO\nANGGOTA",
-                                            color = KtaBlue,
-                                            fontSize = 10.sp,
-                                            textAlign = TextAlign.Center,
-                                            fontWeight = FontWeight.Bold
-                                        )
-                                    }
-                                }
-                            }
-
-                            Spacer(Modifier.width(10.dp))
-
-                            Column(
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    member.name,
-                                    color = KtaDark,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-
-                                Spacer(Modifier.height(5.dp))
-
-                                KtaInfo("ID", member.id)
-                                KtaInfo("JABATAN", member.position)
-                                KtaInfo("WILAYAH", member.region)
-
-                                Spacer(Modifier.height(5.dp))
-
-                                Text(
-                                    "ANGGOTA AKTIF PSJ",
-                                    color = Color(0xFF167044),
-                                    fontSize = 8.sp,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-
-                            // QR CODE
-                            val qrBitmap = remember(
-                                member.id,
-                                member.name
-                            ) {
-                                createKtaQr(
-                                    "PSJ|${member.id}|${member.name}"
-                                )
-                            }
-
-                            if (qrBitmap != null) {
-                                Image(
-                                    bitmap = qrBitmap.asImageBitmap(),
-                                    contentDescription = "QR Code KTA",
-                                    modifier = Modifier.size(62.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Spacer(Modifier.height(18.dp))
-
-                if (loadingPhoto) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(25.dp),
-                        color = KtaBlue
-                    )
-
-                    Text(
-                        "Memuat foto...",
-                        color = KtaDark,
-                        fontSize = 12.sp
-                    )
-
-                } else if (!pickerCompleted) {
-                    Text(
-                        "Membuka galeri...",
-                        color = KtaDark,
-                        fontSize = 12.sp
-                    )
-                }
-
-                if (errorMessage.isNotBlank()) {
-                    Text(
-                        errorMessage,
-                        color = Color(0xFFB3261E),
-                        fontSize = 12.sp
-                    )
-                }
+            // TOMBOL GALLERY, WA, PDF
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
 
                 Button(
                     onClick = {
                         galleryLauncher.launch("image/*")
                     },
+                    modifier = Modifier.weight(1f),
+                    enabled = !loadingPhoto && !sharing && !savingPdf,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = KtaBlue
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    contentPadding = PaddingValues(4.dp)
                 ) {
                     Text(
-                        if (selectedPhoto == null) {
-                            "PILIH FOTO KTA"
-                        } else {
-                            "GANTI FOTO"
-                        },
-                        color = Color.White,
+                        "GALLERY",
+                        fontSize = 10.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
 
-                Text(
-                    "Foto yang dipilih digunakan untuk tampilan KTA pada perangkat ini.",
-                    color = Color(0xFF52657D),
-                    fontSize = 11.sp,
-                    textAlign = TextAlign.Center
-                )
+                Button(
+                    onClick = {
+                        val bitmap = selectedPhoto
+
+                        if (bitmap != null) {
+                            scope.launch {
+                                sharing = true
+                                message = "Menyiapkan foto KTA..."
+
+                                try {
+                                    val imageUri = withContext(Dispatchers.IO) {
+                                        saveKtaImageForSharing(
+                                            context,
+                                            bitmap,
+                                            account.memberId
+                                        )
+                                    }
+
+                                    val shareIntent = Intent(
+                                        Intent.ACTION_SEND
+                                    ).apply {
+                                        type = "image/jpeg"
+                                        putExtra(
+                                            Intent.EXTRA_STREAM,
+                                            imageUri
+                                        )
+                                        clipData = ClipData.newUri(
+                                            context.contentResolver,
+                                            "Foto KTA PSJ",
+                                            imageUri
+                                        )
+                                        addFlags(
+                                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        )
+                                    }
+
+                                    context.startActivity(
+                                        Intent.createChooser(
+                                            shareIntent,
+                                            "Kirim KTA melalui"
+                                        )
+                                    )
+
+                                    message = "Pilih WhatsApp untuk mengirim foto KTA."
+
+                                } catch (e: Exception) {
+                                    message = "Gagal membagikan foto: ${e.message}"
+                                }
+
+                                sharing = false
+                            }
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = selectedPhoto != null &&
+                        !loadingPhoto && !sharing && !savingPdf,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF168653)
+                    ),
+                    contentPadding = PaddingValues(4.dp)
+                ) {
+                    Text(
+                        "KIRIM WA",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Button(
+                    onClick = {
+                        val fileName =
+                            "KTA_PSJ_${account.memberId.ifBlank { "ANGGOTA" }}.pdf"
+
+                        pdfLauncher.launch(fileName)
+                    },
+                    modifier = Modifier.weight(1f),
+                    enabled = selectedPhoto != null &&
+                        !loadingPhoto && !sharing && !savingPdf,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFFB3261E)
+                    ),
+                    contentPadding = PaddingValues(4.dp)
+                ) {
+                    Text(
+                        "PDF",
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
             }
+
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
 
-@Composable
-private fun KtaInfo(
-    label: String,
-    value: String
+
+// SIMPAN FOTO UNTUK DIBAGIKAN
+private fun saveKtaImageForSharing(
+    context: android.content.Context,
+    bitmap: Bitmap,
+    memberId: String
+): Uri {
+
+    val resolver = context.contentResolver
+
+    val values = ContentValues().apply {
+        put(
+            MediaStore.MediaColumns.DISPLAY_NAME,
+            "KTA_PSJ_${memberId.ifBlank { "ANGGOTA" }}.jpg"
+        )
+
+        put(
+            MediaStore.MediaColumns.MIME_TYPE,
+            "image/jpeg"
+        )
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            put(
+                MediaStore.MediaColumns.RELATIVE_PATH,
+                "${Environment.DIRECTORY_PICTURES}/PSJ"
+            )
+
+            put(
+                MediaStore.MediaColumns.IS_PENDING,
+                1
+            )
+        }
+    }
+
+    val uri = resolver.insert(
+        MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
+        values
+    ) ?: throw Exception("Tidak dapat membuat file foto.")
+
+    resolver.openOutputStream(uri)?.use { output ->
+        val success = bitmap.compress(
+            Bitmap.CompressFormat.JPEG,
+            95,
+            output
+        )
+
+        if (!success) {
+            throw Exception("Gagal menyimpan foto.")
+        }
+    } ?: throw Exception("Tidak dapat membuka file foto.")
+
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        val completed = ContentValues().apply {
+            put(MediaStore.MediaColumns.IS_PENDING, 0)
+        }
+
+        resolver.update(uri, completed, null, null)
+    }
+
+    return uri
+}
+
+
+// BUAT PDF BERISI FOTO SAJA
+private fun saveKtaPdf(
+    uri: Uri,
+    bitmap: Bitmap,
+    context: android.content.Context
 ) {
-    Column(
-        modifier = Modifier.padding(bottom = 3.dp)
-    ) {
-        Text(
-            label,
-            color = Color(0xFF52657D),
-            fontSize = 7.sp,
-            fontWeight = FontWeight.Bold
+    val document = PdfDocument()
+
+    try {
+        val width = 540
+        val height = 856
+
+        val pageInfo = PdfDocument.PageInfo.Builder(
+            width,
+            height,
+            1
+        ).create()
+
+        val page = document.startPage(pageInfo)
+
+        page.canvas.drawColor(
+            android.graphics.Color.WHITE
         )
 
-        Text(
-            value.ifBlank { "-" },
-            color = KtaDark,
-            fontSize = 9.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
+        drawKtaPhoto(
+            page.canvas,
+            bitmap,
+            width.toFloat(),
+            height.toFloat()
         )
+
+        document.finishPage(page)
+
+        context.contentResolver
+            .openOutputStream(uri)
+            ?.use { output ->
+                document.writeTo(output)
+            } ?: throw Exception("Tidak dapat menyimpan PDF.")
+
+    } finally {
+        document.close()
     }
 }
 
-private fun createKtaQr(
-    content: String
-): Bitmap? {
-    return try {
-        val matrix = QRCodeWriter().encode(
-            content,
-            BarcodeFormat.QR_CODE,
-            250,
-            250
-        )
 
-        val bitmap = Bitmap.createBitmap(
-            250,
-            250,
-            Bitmap.Config.ARGB_8888
-        )
+// FOTO MEMENUHI KOTAK PORTRAIT
+private fun drawKtaPhoto(
+    canvas: Canvas,
+    bitmap: Bitmap,
+    width: Float,
+    height: Float
+) {
+    val scale = maxOf(
+        width / bitmap.width,
+        height / bitmap.height
+    )
 
-        for (x in 0 until 250) {
-            for (y in 0 until 250) {
-                bitmap.setPixel(
-                    x,
-                    y,
-                    if (matrix[x, y]) {
-                        android.graphics.Color.BLACK
-                    } else {
-                        android.graphics.Color.WHITE
-                    }
-                )
-            }
-        }
+    val scaledWidth = bitmap.width * scale
+    val scaledHeight = bitmap.height * scale
 
-        bitmap
-    } catch (_: Exception) {
-        null
-    }
+    val left = (width - scaledWidth) / 2f
+    val top = (height - scaledHeight) / 2f
+
+    val destination = RectF(
+        left,
+        top,
+        left + scaledWidth,
+        top + scaledHeight
+    )
+
+    val paint = Paint(
+        Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG
+    )
+
+    canvas.save()
+    canvas.clipRect(0f, 0f, width, height)
+
+    canvas.drawBitmap(
+        bitmap,
+        null,
+        destination,
+        paint
+    )
+
+    canvas.restore()
 }
+```
