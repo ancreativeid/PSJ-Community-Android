@@ -1,4 +1,4 @@
-```kotlin
+
 package com.psj.community
 
 import android.content.ContentValues
@@ -514,4 +514,3 @@ private fun drawKtaPhoto(
 
     canvas.restore()
 }
-```
