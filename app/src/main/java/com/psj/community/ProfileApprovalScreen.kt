@@ -184,10 +184,10 @@ fun ProfileApprovalScreen(
         }
 
         Text(
-            "PERSETUJUAN PROFIL",
-            style = MaterialTheme.typography.titleLarge,
-            color = PSJBlue
-        )
+    "PERSETUJUAN PROFIL",
+    style = MaterialTheme.typography.titleLarge,
+    color = MaterialTheme.colorScheme.primary
+)
 
         Text(
             "Pengajuan perubahan data anggota",
