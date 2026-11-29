@@ -852,17 +852,17 @@ fun DashboardScreen(
                     // LAYANAN DIGITAL
                     DrawerSectionTitle("LAYANAN DIGITAL")
 
-                    DrawerMenuItem(
-                        icon = "🪪",
-                        title = "KTA Digital"
-                    ) {
-                        openDrawerMenu(
-                            "KTA Digital",
-                            scope,
-                            drawerState,
-                            context
-                        )
-                    }
+                   DrawerMenuItem(
+    icon = "🪪",
+    title = "KTA Digital",
+    selected = selectedMenu == "KTA Digital"
+) {
+    selectedMenu = "KTA Digital"
+
+    scope.launch {
+        drawerState.close()
+    }
+}
 
                     DrawerMenuItem(
                         icon = "✓",
@@ -980,7 +980,16 @@ fun DashboardScreen(
         }
        ) {
 
-       if (selectedMenu == "Data Anggota") {
+      if (selectedMenu == "KTA Digital") {
+
+    KTADigitalScreen(
+        account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
+
+} else if (selectedMenu == "Data Anggota") {
 
     MemberListScreen(
         account = account,
@@ -998,9 +1007,9 @@ fun DashboardScreen(
         }
     )
 
-        } else {
+} else {
 
-        // HALAMAN UTAMA
+    // HALAMAN UTAMA
         Column(
             modifier = Modifier
                 .fillMaxSize()
