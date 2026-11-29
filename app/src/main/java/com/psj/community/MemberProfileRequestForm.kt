@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.psj.community
 
 import androidx.compose.foundation.layout.*
@@ -79,9 +81,12 @@ fun MemberProfileRequestForm(
                     style = MaterialTheme.typography.bodySmall
                 )
 
-                HorizontalDivider()
+                Divider()
 
-                Text("FOTO ANGGOTA", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "FOTO ANGGOTA",
+                    style = MaterialTheme.typography.titleSmall
+                )
 
                 MemberPhotoPicker(
                     onPhotoUploaded = { uploadedUrl ->
@@ -92,7 +97,7 @@ fun MemberProfileRequestForm(
 
                 if (photoUrl.isNotBlank()) {
                     Text(
-                        "Foto baru/aktif sudah tersedia untuk diajukan.",
+                        "Foto tersedia untuk diajukan.",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -100,37 +105,94 @@ fun MemberProfileRequestForm(
                 OutlinedButton(
                     onClick = {
                         photoUrl = ""
-                        message = "Penghapusan foto akan diajukan untuk persetujuan."
+                        message =
+                            "Penghapusan foto akan diajukan untuk persetujuan."
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("AJUKAN HAPUS FOTO")
                 }
 
-                HorizontalDivider()
+                Divider()
 
-                Text("IDENTITAS", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "IDENTITAS",
+                    style = MaterialTheme.typography.titleSmall
+                )
 
-                ProfileRequestField("Nama Lengkap", name) { name = it }
-                ProfileRequestField("Nama Panggilan", nickname) { nickname = it }
-                ProfileRequestField("Jenis Kelamin", gender) { gender = it }
-                ProfileRequestField("Tempat Lahir", birthPlace) { birthPlace = it }
-                ProfileRequestField("Tanggal Lahir", birthDate) { birthDate = it }
+                ProfileRequestField(
+                    label = "Nama Lengkap",
+                    value = name,
+                    onValueChange = { name = it }
+                )
 
-                HorizontalDivider()
+                ProfileRequestField(
+                    label = "Nama Panggilan",
+                    value = nickname,
+                    onValueChange = { nickname = it }
+                )
 
-                Text("KEANGGOTAAN", style = MaterialTheme.typography.titleSmall)
+                ProfileRequestField(
+                    label = "Jenis Kelamin",
+                    value = gender,
+                    onValueChange = { gender = it }
+                )
 
-                ProfileRequestField("Jabatan", position) { position = it }
-                ProfileRequestField("Divisi", division) { division = it }
-                ProfileRequestField("Wilayah", region) { region = it }
+                ProfileRequestField(
+                    label = "Tempat Lahir",
+                    value = birthPlace,
+                    onValueChange = { birthPlace = it }
+                )
 
-                HorizontalDivider()
+                ProfileRequestField(
+                    label = "Tanggal Lahir",
+                    value = birthDate,
+                    onValueChange = { birthDate = it }
+                )
 
-                Text("KONTAK", style = MaterialTheme.typography.titleSmall)
+                Divider()
 
-                ProfileRequestField("Email", email) { email = it }
-                ProfileRequestField("WhatsApp", whatsapp) { whatsapp = it }
+                Text(
+                    "KEANGGOTAAN",
+                    style = MaterialTheme.typography.titleSmall
+                )
+
+                ProfileRequestField(
+                    label = "Jabatan",
+                    value = position,
+                    onValueChange = { position = it }
+                )
+
+                ProfileRequestField(
+                    label = "Divisi",
+                    value = division,
+                    onValueChange = { division = it }
+                )
+
+                ProfileRequestField(
+                    label = "Wilayah",
+                    value = region,
+                    onValueChange = { region = it }
+                )
+
+                Divider()
+
+                Text(
+                    "KONTAK",
+                    style = MaterialTheme.typography.titleSmall
+                )
+
+                ProfileRequestField(
+                    label = "Email",
+                    value = email,
+                    onValueChange = { email = it }
+                )
+
+                ProfileRequestField(
+                    label = "WhatsApp",
+                    value = whatsapp,
+                    onValueChange = { whatsapp = it }
+                )
 
                 ProfileRequestField(
                     label = "Alamat",
@@ -139,12 +201,24 @@ fun MemberProfileRequestForm(
                     singleLine = false
                 )
 
-                HorizontalDivider()
+                Divider()
 
-                Text("MEDIA SOSIAL", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "MEDIA SOSIAL",
+                    style = MaterialTheme.typography.titleSmall
+                )
 
-                ProfileRequestField("Instagram", instagram) { instagram = it }
-                ProfileRequestField("TikTok", tiktok) { tiktok = it }
+                ProfileRequestField(
+                    label = "Instagram",
+                    value = instagram,
+                    onValueChange = { instagram = it }
+                )
+
+                ProfileRequestField(
+                    label = "TikTok",
+                    value = tiktok,
+                    onValueChange = { tiktok = it }
+                )
 
                 if (message.isNotBlank()) {
                     Text(
@@ -187,7 +261,8 @@ fun MemberProfileRequestForm(
                         message = ""
 
                         try {
-                            val requestId = UUID.randomUUID().toString()
+                            val requestId =
+                                UUID.randomUUID().toString()
 
                             val changes = mapOf(
                                 "name" to name.trim(),
@@ -229,9 +304,10 @@ fun MemberProfileRequestForm(
                             onSubmitted()
 
                         } catch (e: Exception) {
-                            message = "Gagal mengirim: ${
-                                e.message ?: "Periksa koneksi Firebase."
-                            }"
+                            message =
+                                "Gagal mengirim: ${
+                                    e.message ?: "Periksa koneksi Firebase."
+                                }"
                         } finally {
                             loading = false
                         }
