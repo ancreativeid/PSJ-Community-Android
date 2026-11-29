@@ -809,6 +809,19 @@ fun DashboardScreen(
         drawerState.close()
     }
 }
+                   if (account.role == "super_admin") {
+    DrawerMenuItem(
+        icon = "🛡",
+        title = "Persetujuan Profil",
+        selected = selectedMenu == "Persetujuan Profil"
+    ) {
+        selectedMenu = "Persetujuan Profil"
+
+        scope.launch {
+            drawerState.close()
+        }
+    }
+}
 
                     DrawerMenuItem(
                         icon = "📸",
@@ -967,14 +980,23 @@ fun DashboardScreen(
         }
        ) {
 
-        if (selectedMenu == "Data Anggota") {
+       if (selectedMenu == "Data Anggota") {
 
-            MemberListScreen(
-    account = account,
-    onBack = {
-        selectedMenu = "Beranda"
-    }
-)
+    MemberListScreen(
+        account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
+
+} else if (selectedMenu == "Persetujuan Profil") {
+
+    ProfileApprovalScreen(
+        account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
 
         } else {
 
