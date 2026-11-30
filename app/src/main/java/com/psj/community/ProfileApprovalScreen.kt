@@ -2,18 +2,29 @@
 
 package com.psj.community
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.psj.community.data.model.UserAccount
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withContext
+import java.net.URL
 
 private const val APPROVAL_DATABASE =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -23,7 +34,8 @@ private data class ProfileApprovalItem(
     val requestId: String,
     val requestedBy: String,
     val requestedAt: String,
-    val changes: Map<String, String>
+    val changes: Map<String, String>,
+    val oldPhotoUrl: String
 )
 
 @Composable
@@ -61,6 +73,7 @@ fun ProfileApprovalScreen(
 
                 for (requestNode in memberNode.children) {
                     val requestId = requestNode.key ?: continue
+
                     val status = requestNode
                         .child("status")
                         .getValue(String::class.java)
@@ -75,6 +88,16 @@ fun ProfileApprovalScreen(
                                 (child.getValue(String::class.java) ?: "")
                         }
 
+                    val oldPhotoUrl = database
+                        .child("members")
+                        .child("active")
+                        .child(memberId)
+                        .child("photoUrl")
+                        .get()
+                        .await()
+                        .getValue(String::class.java)
+                        .orEmpty()
+
                     result.add(
                         ProfileApprovalItem(
                             memberId = memberId,
@@ -85,13 +108,15 @@ fun ProfileApprovalScreen(
                             requestedAt = requestNode
                                 .child("requestedAt")
                                 .value?.toString().orEmpty(),
-                            changes = changes
+                            changes = changes,
+                            oldPhotoUrl = oldPhotoUrl
                         )
                     )
                 }
             }
 
             requests = result
+
         } catch (e: Exception) {
             message = "Gagal memuat pengajuan: ${e.message}"
         } finally {
@@ -119,7 +144,8 @@ fun ProfileApprovalScreen(
 
             try {
                 val uid = com.google.firebase.auth.FirebaseAuth
-                    .getInstance().currentUser?.uid
+                    .getInstance()
+                    .currentUser?.uid
                     ?: throw Exception("Sesi login tidak ditemukan.")
 
                 val updates = mutableMapOf<String, Any?>()
@@ -184,13 +210,13 @@ fun ProfileApprovalScreen(
         }
 
         Text(
-    "PERSETUJUAN PROFIL",
-    style = MaterialTheme.typography.titleLarge,
-    color = MaterialTheme.colorScheme.primary
-)
+            "PERSETUJUAN PROFIL",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary
+        )
 
         Text(
-            "Pengajuan perubahan data anggota",
+            "Periksa perubahan data anggota sebelum menyetujui.",
             style = MaterialTheme.typography.bodySmall
         )
 
@@ -228,13 +254,14 @@ fun ProfileApprovalScreen(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     items(requests) { item ->
+
                         Card(
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Column(
                                 modifier = Modifier.padding(14.dp),
                                 verticalArrangement =
-                                    Arrangement.spacedBy(8.dp)
+                                    Arrangement.spacedBy(10.dp)
                             ) {
                                 Text(
                                     item.memberId,
@@ -246,18 +273,72 @@ fun ProfileApprovalScreen(
                                     style = MaterialTheme.typography.bodySmall
                                 )
 
-                                Divider()
+                                val newPhotoUrl =
+                                    item.changes["photoUrl"].orEmpty()
 
-                                item.changes.forEach { (field, value) ->
+                                if (newPhotoUrl.isNotBlank()) {
+                                    HorizontalDivider()
+
                                     Text(
-                                        "$field: ${
-                                            value.ifBlank { "(kosong / hapus data)" }
-                                        }",
+                                        "PERBANDINGAN FOTO KTA",
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement =
+                                            Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment =
+                                                Alignment.CenterHorizontally
+                                        ) {
+                                            Text("FOTO LAMA")
+
+                                            NetworkPhotoPreview(
+                                                url = item.oldPhotoUrl,
+                                                label = "Foto lama belum tersedia"
+                                            )
+                                        }
+
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            horizontalAlignment =
+                                                Alignment.CenterHorizontally
+                                        ) {
+                                            Text("FOTO BARU")
+
+                                            NetworkPhotoPreview(
+                                                url = newPhotoUrl,
+                                                label = "Foto pengajuan tidak dapat dimuat"
+                                            )
+                                        }
+                                    }
+
+                                    Text(
+                                        "Ketuk foto untuk memperbesar.",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
 
-                               Divider()
+                                HorizontalDivider()
+
+                                item.changes
+                                    .filterKeys { it != "photoUrl" }
+                                    .forEach { (field, value) ->
+                                        Text(
+                                            "$field: ${
+                                                value.ifBlank {
+                                                    "(kosong / hapus data)"
+                                                }
+                                            }",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                    }
+
+                                HorizontalDivider()
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -286,6 +367,123 @@ fun ProfileApprovalScreen(
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NetworkPhotoPreview(
+    url: String,
+    label: String
+) {
+    var bitmap by remember(url) {
+        mutableStateOf<Bitmap?>(null)
+    }
+
+    var failed by remember(url) {
+        mutableStateOf(false)
+    }
+
+    var loading by remember(url) {
+        mutableStateOf(true)
+    }
+
+    var showLarge by remember {
+        mutableStateOf(false)
+    }
+
+    LaunchedEffect(url) {
+        bitmap = null
+        failed = false
+        loading = true
+
+        try {
+            bitmap = withContext(Dispatchers.IO) {
+                val connection = URL(url).openConnection()
+                connection.connectTimeout = 10000
+                connection.readTimeout = 15000
+
+                connection.getInputStream().use {
+                    BitmapFactory.decodeStream(it)
+                }
+            }
+
+            if (bitmap == null) {
+                failed = true
+            }
+        } catch (e: Exception) {
+            failed = true
+        } finally {
+            loading = false
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(155.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        when {
+            loading -> {
+                CircularProgressIndicator()
+            }
+
+            bitmap != null -> {
+                Image(
+                    bitmap = bitmap!!.asImageBitmap(),
+                    contentDescription = "Pratinjau foto KTA",
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clickable {
+                            showLarge = true
+                        },
+                    contentScale = ContentScale.Crop
+                )
+            }
+
+            failed -> {
+                Text(
+                    label,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+        }
+    }
+
+    if (showLarge && bitmap != null) {
+        Dialog(
+            onDismissRequest = {
+                showLarge = false
+            }
+        ) {
+            Card(
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Image(
+                        bitmap = bitmap!!.asImageBitmap(),
+                        contentDescription = "Foto KTA diperbesar",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(max = 480.dp),
+                        contentScale = ContentScale.Fit
+                    )
+
+                    Spacer(Modifier.height(8.dp))
+
+                    TextButton(
+                        onClick = {
+                            showLarge = false
+                        }
+                    ) {
+                        Text("TUTUP")
                     }
                 }
             }
