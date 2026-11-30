@@ -2,7 +2,6 @@
 
 package com.psj.community
 
-import com.psj.community.ui.screens.ProfileApprovalScreen
 import com.psj.community.ui.screens.OrganizationScreen
 import android.os.Bundle
 import android.widget.Toast
