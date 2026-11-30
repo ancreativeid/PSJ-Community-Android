@@ -1,0 +1,121 @@
+package com.psj.community.data.repository
+
+import com.google.firebase.database.FirebaseDatabase
+import com.psj.community.data.model.PSJProposal
+import kotlinx.coroutines.tasks.await
+
+class PSJProposalRepository {
+
+    private val database = FirebaseDatabase.getInstance(
+        "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+    ).reference.child("proposals")
+
+    // Mengambil seluruh proposal.
+    suspend fun getProposals(): Result<List<PSJProposal>> {
+        return try {
+            val snapshot = database.get().await()
+
+            val proposals = snapshot.children.mapNotNull { child ->
+                val id = child.key ?: return@mapNotNull null
+                child.getValue(PSJProposal::class.java)?.copy(id = id)
+            }.sortedByDescending { it.createdAt }
+
+            Result.success(proposals)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Menambahkan proposal.
+    suspend fun addProposal(
+        proposal: PSJProposal
+    ): Result<String> {
+        return try {
+            if (proposal.title.isBlank()) {
+                throw Exception("Judul proposal wajib diisi")
+            }
+
+            if (proposal.eventName.isBlank()) {
+                throw Exception("Nama kegiatan wajib diisi")
+            }
+
+            val ref = database.push()
+            val id = ref.key ?: throw Exception("ID proposal gagal dibuat")
+            val now = System.currentTimeMillis()
+
+            val data = proposal.copy(
+                id = id,
+                status = "draft",
+                createdAt = now,
+                updatedAt = now
+            )
+
+            ref.setValue(data).await()
+
+            Result.success(id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Memperbarui proposal.
+    suspend fun updateProposal(
+        proposal: PSJProposal
+    ): Result<Boolean> {
+        return try {
+            if (proposal.id.isBlank()) {
+                throw Exception("ID proposal tidak valid")
+            }
+
+            val updates = mapOf<String, Any>(
+                "proposalNumber" to proposal.proposalNumber,
+                "title" to proposal.title,
+                "eventName" to proposal.eventName,
+                "theme" to proposal.theme,
+                "background" to proposal.background,
+                "objectives" to proposal.objectives,
+                "date" to proposal.date,
+                "startTime" to proposal.startTime,
+                "location" to proposal.location,
+                "schedule" to proposal.schedule,
+                "participants" to proposal.participants,
+                "budgetDetails" to proposal.budgetDetails,
+                "totalBudget" to proposal.totalBudget,
+                "fundingSource" to proposal.fundingSource,
+                "closing" to proposal.closing,
+                "updatedAt" to System.currentTimeMillis()
+            )
+
+            database.child(proposal.id).updateChildren(updates).await()
+
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Mengubah status proposal.
+    suspend fun updateProposalStatus(
+        proposalId: String,
+        status: String
+    ): Result<Boolean> {
+        return try {
+            val allowed = listOf("draft", "published", "archived")
+
+            if (proposalId.isBlank() || status !in allowed) {
+                throw Exception("Data atau status proposal tidak valid")
+            }
+
+            database.child(proposalId).updateChildren(
+                mapOf(
+                    "status" to status,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+            ).await()
+
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+}
