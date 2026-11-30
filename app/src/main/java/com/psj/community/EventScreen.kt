@@ -1,5 +1,7 @@
 package com.psj.community
 
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
@@ -155,10 +157,24 @@ fun EventScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
-                            Text(
-                                text = event.title,
+    modifier = Modifier.padding(16.dp)
+) {
+
+    if (event.flyerUrl.isNotBlank()) {
+        AsyncImage(
+            model = event.flyerUrl,
+            contentDescription = "Flyer ${event.title}",
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(260.dp),
+            contentScale = ContentScale.Fit
+        )
+
+        Spacer(modifier = Modifier.height(12.dp))
+    }
+
+    Text(
+        text = event.title,
                                 style = MaterialTheme.typography.titleMedium
                             )
 
