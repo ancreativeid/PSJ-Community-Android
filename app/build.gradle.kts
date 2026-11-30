@@ -171,5 +171,6 @@ dependencies {
 
     // QR Code KTA Digital
     implementation("com.google.zxing:core:3.5.3")
+    implementation("io.coil-kt:coil-compose:2.7.0")
 }
    
