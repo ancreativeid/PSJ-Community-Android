@@ -999,15 +999,12 @@ fun DashboardScreen(
 
 } else if (selectedMenu == "KTA Digital") {
 
-    // KTA Digital akan menggunakan halaman KTA,
-    // bukan halaman daftar anggota.
-    Toast.makeText(
-        context,
-        "Halaman KTA Digital belum dihubungkan.",
-        Toast.LENGTH_SHORT
-    ).show()
-
-    selectedMenu = "Beranda"
+    KTADigitalScreen(
+        account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
 
 } else if (selectedMenu == "Persetujuan Profil") {
 
