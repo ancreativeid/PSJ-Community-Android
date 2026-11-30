@@ -132,11 +132,6 @@ fun KTADigitalScreen(
             }
         }
 
-    // OTOMATIS MEMBUKA GALLERY
-    LaunchedEffect(Unit) {
-        galleryLauncher.launch("image/*")
-    }
-
     Column(
         modifier = Modifier
             .fillMaxSize()
