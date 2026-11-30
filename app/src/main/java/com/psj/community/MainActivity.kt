@@ -1,7 +1,8 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package com.psj.community
 
+import com.psj.community.ui.screens.MemberListScreen
+import com.psj.community.ui.screens.ProfileApprovalScreen
 import com.psj.community.ui.screens.OrganizationScreen
 import android.os.Bundle
 import android.widget.Toast
@@ -980,7 +981,7 @@ fun DashboardScreen(
         }
        ) {
 
-    if (selectedMenu == "Profil PSJ") {
+   if (selectedMenu == "Profil PSJ") {
 
     OrganizationScreen(
         onBack = {
@@ -988,7 +989,7 @@ fun DashboardScreen(
         }
     )
 
-} else if (selectedMenu == "KTA Digital") {
+} else if (selectedMenu == "Data Anggota") {
 
     MemberListScreen(
         account = account,
@@ -997,18 +998,22 @@ fun DashboardScreen(
         }
     )
 
+} else if (selectedMenu == "KTA Digital") {
+
+    // KTA Digital akan menggunakan halaman KTA,
+    // bukan halaman daftar anggota.
+    Toast.makeText(
+        context,
+        "Halaman KTA Digital belum dihubungkan.",
+        Toast.LENGTH_SHORT
+    ).show()
+
+    selectedMenu = "Beranda"
+
 } else if (selectedMenu == "Persetujuan Profil") {
 
     ProfileApprovalScreen(
         account = account,
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
-
-} else if (selectedMenu == "Profil PSJ") {
-
-    OrganizationScreen(
         onBack = {
             selectedMenu = "Beranda"
         }
