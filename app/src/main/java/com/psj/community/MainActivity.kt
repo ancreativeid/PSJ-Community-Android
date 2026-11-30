@@ -834,6 +834,16 @@ fun DashboardScreen(
                             context
                         )
                     }
+                    DrawerMenuItem(
+                       icon = "📅",
+                       title = "Acara Komunitas",
+                       selected = selectedMenu == "Acara Komunitas"
+                    ) {
+                       selectedMenu = "Acara Komunitas"
+                       scope.launch {
+                       drawerState.close()
+                      }
+                     }
 
                     DrawerMenuItem(
                         icon = "🚨",
@@ -1009,6 +1019,15 @@ fun DashboardScreen(
 } else if (selectedMenu == "Persetujuan Profil") {
 
     ProfileApprovalScreen(
+        account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
+
+} else if (selectedMenu == "Acara Komunitas") {
+
+    EventScreen(
         account = account,
         onBack = {
             selectedMenu = "Beranda"
