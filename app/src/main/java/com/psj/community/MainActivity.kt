@@ -2,6 +2,13 @@
 
 package com.psj.community
 
+import coil.compose.AsyncImage
+import androidx.compose.ui.layout.ContentScale
+import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.repository.PSJEventRepository
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import com.psj.community.ui.screens.OrganizationScreen
 import android.os.Bundle
 import android.widget.Toast
@@ -669,6 +676,58 @@ fun DashboardScreen(
     var selectedMenu by remember { mutableStateOf("Beranda") }
     var currentSlide by remember { mutableStateOf(0) }
 
+    var eventLoading by remember {
+    mutableStateOf(true)
+}
+    
+// DATA ACARA TERDEKAT DARI FIREBASE
+val eventRepository = remember { PSJEventRepository() }
+
+var nearestEvent by remember {
+    mutableStateOf<PSJEvent?>(null)
+}
+
+var eventError by remember {
+    mutableStateOf("")
+}
+
+LaunchedEffect(selectedMenu) {
+    if (selectedMenu != "Beranda") return@LaunchedEffect
+
+    try {
+        val today = SimpleDateFormat(
+            "yyyy-MM-dd",
+            Locale.getDefault()
+        ).format(Date())
+
+        val result = eventRepository.getEvents()
+
+        result.fold(
+            onSuccess = { eventList ->
+                val upcomingEvent = eventList
+                    .filter { it.date >= today }
+                    .minByOrNull { it.date + it.startTime }
+
+                nearestEvent = upcomingEvent
+                    ?: eventList.maxByOrNull {
+                        it.date + it.startTime
+                    }
+            },
+            onFailure = { error ->
+                nearestEvent = null
+                eventError = error.localizedMessage
+                    ?: "Gagal memuat data acara."
+            }
+        )
+    } catch (e: Exception) {
+        nearestEvent = null
+        eventError = e.localizedMessage
+            ?: "Terjadi kesalahan saat memuat acara."
+    } finally {
+        eventLoading = false
+    }
+}
+
     val slides = listOf(
         "DOKUMENTASI KOPDAR PSJ",
         "KEGIATAN KELUARGA BESAR PSJ",
@@ -1297,47 +1356,142 @@ fun DashboardScreen(
 
                 Spacer(Modifier.height(10.dp))
 
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(205.dp),
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color.White,
-                    shadowElevation = 4.dp
+                if (eventLoading) {
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(205.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        CircularProgressIndicator()
+    }
+
+} else if (eventError.isNotBlank()) {
+
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(205.dp),
+        shape = RoundedCornerShape(18.dp),
+        color = PSJBlue,
+        shadowElevation = 4.dp
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                "GAGAL MEMUAT ACARA\n$eventError",
+                color = Color.White,
+                fontSize = 13.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+
+} else {
+
+    val event = nearestEvent
+
+    if (event == null) {
+
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(205.dp),
+            shape = RoundedCornerShape(18.dp),
+            color = PSJBlue,
+            shadowElevation = 4.dp
+        ) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally
                 ) {
+                    Text("📅", fontSize = 42.sp)
+
+                    Spacer(Modifier.height(8.dp))
+
+                    Text(
+                        "BELUM ADA ACARA MENDATANG",
+                        color = Color.White,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Text(
+                        "Informasi acara PSJ akan tampil di sini",
+                        color = Color.White,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            }
+        }
+
+    } else {
+
+        Card(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable {
+                    selectedMenu = "Acara Komunitas"
+                },
+            shape = RoundedCornerShape(18.dp)
+        ) {
+            Column {
+
+                if (event.flyerUrl.isNotBlank()) {
+                    AsyncImage(
+                        model = event.flyerUrl,
+                        contentDescription = "Flyer ${event.title}",
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(250.dp),
+                        contentScale = ContentScale.Fit
+                    )
+                } else {
                     Box(
                         modifier = Modifier
-                            .fillMaxSize()
+                            .fillMaxWidth()
+                            .height(130.dp)
                             .background(PSJBlue),
                         contentAlignment = Alignment.Center
                     ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                "📅",
-                                fontSize = 42.sp
-                            )
-
-                            Spacer(Modifier.height(8.dp))
-
-                            Text(
-                                "FLYER ACARA PSJ",
-                                color = Color.White,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.ExtraBold
-                            )
-
-                            Text(
-                                "Informasi kegiatan akan ditampilkan di sini",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                textAlign = TextAlign.Center
-                            )
-                        }
+                        Text("📅", fontSize = 42.sp)
                     }
                 }
 
+                Column(
+                    modifier = Modifier.padding(16.dp)
+                ) {
+                    Text(
+                        event.title,
+                        color = PSJDark,
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(6.dp))
+
+                    Text("Tanggal: ${event.date}", color = PSJMuted)
+
+                    Text(
+                        "Waktu: ${event.startTime} - ${event.endTime}",
+                        color = PSJMuted
+                    )
+
+                    Text("Lokasi: ${event.location}", color = PSJMuted)
+                }
+            }
+        }
+    }
+}
                 Spacer(Modifier.height(20.dp))
             }
 
