@@ -1,5 +1,7 @@
 package com.psj.community
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +15,7 @@ import com.psj.community.data.model.UserAccount
 import com.psj.community.data.repository.PSJEventRepository
 import kotlinx.coroutines.launch
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EventScreen(
     account: UserAccount,
@@ -227,9 +230,10 @@ fun EventScreen(
             },
             text = {
                 Column(
-                    modifier = Modifier.heightIn(max = 480.dp)
-                ) {
-                    androidx.compose.foundation.rememberScrollState()
+    modifier = Modifier
+        .heightIn(max = 480.dp)
+        .verticalScroll(rememberScrollState())
+) {
 
                     OutlinedTextField(
                         value = title,
