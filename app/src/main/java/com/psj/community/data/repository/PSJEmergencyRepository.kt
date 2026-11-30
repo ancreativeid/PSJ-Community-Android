@@ -1,4 +1,4 @@
-```kotlin
+
 package com.psj.community.data.repository
 
 import com.google.firebase.database.FirebaseDatabase
@@ -97,4 +97,3 @@ class PSJEmergencyRepository {
         }
     }
 }
-```
