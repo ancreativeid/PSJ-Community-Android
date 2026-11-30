@@ -89,41 +89,51 @@ class PSJAttendanceRepository {
         }
     }
 
-    // Mengambil riwayat absensi seorang anggota.
-    suspend fun getMemberAttendance(
-        memberId: String
-    ): Result<List<PSJAttendance>> {
-        return try {
-            if (memberId.isBlank()) {
-                throw Exception("ID anggota tidak valid")
-            }
+   // Mengambil riwayat absensi seorang anggota.
+suspend fun getMemberAttendance(
+    memberId: String
+): Result<List<PSJAttendance>> {
+    return try {
+        if (memberId.isBlank()) {
+            throw Exception("ID anggota tidak valid")
+        }
 
-            val snapshot = database.get().await()
-            val result = mutableListOf<PSJAttendance>()
+        val eventsRef = FirebaseDatabase.getInstance(
+            "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+        ).reference.child("events")
 
-            for (eventSnapshot in snapshot.children) {
-                val eventId = eventSnapshot.key ?: continue
-                val memberSnapshot = eventSnapshot.child(memberId)
+        val eventsSnapshot = eventsRef.get().await()
+        val result = mutableListOf<PSJAttendance>()
 
-                if (memberSnapshot.exists()) {
-                    val item = memberSnapshot
-                        .getValue(PSJAttendance::class.java)
+        for (eventSnapshot in eventsSnapshot.children) {
+            val eventId = eventSnapshot.key ?: continue
 
-                    if (item != null) {
-                        result.add(
-                            item.copy(
-                                eventId = eventId,
-                                memberId = memberId
-                            )
+            val memberSnapshot = database
+                .child(eventId)
+                .child(memberId)
+                .get()
+                .await()
+
+            if (memberSnapshot.exists()) {
+                val item = memberSnapshot
+                    .getValue(PSJAttendance::class.java)
+
+                if (item != null) {
+                    result.add(
+                        item.copy(
+                            eventId = eventId,
+                            memberId = memberId
                         )
-                    }
+                    )
                 }
             }
-
-            Result.success(result.sortedByDescending { it.submittedAt })
-
-        } catch (e: Exception) {
-            Result.failure(e)
         }
+
+        Result.success(
+            result.sortedByDescending { it.submittedAt }
+        )
+
+    } catch (e: Exception) {
+        Result.failure(e)
     }
 }
