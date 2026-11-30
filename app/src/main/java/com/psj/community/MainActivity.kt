@@ -793,7 +793,6 @@ fun DashboardScreen(
     selected = selectedMenu == "Profil PSJ"
 ) {
     selectedMenu = "Profil PSJ"
-
     scope.launch {
         drawerState.close()
     }
@@ -981,16 +980,15 @@ fun DashboardScreen(
         }
        ) {
 
-      if (selectedMenu == "KTA Digital") {
+    if (selectedMenu == "Profil PSJ") {
 
-    KTADigitalScreen(
-        account = account,
+    OrganizationScreen(
         onBack = {
             selectedMenu = "Beranda"
         }
     )
 
-} else if (selectedMenu == "Data Anggota") {
+} else if (selectedMenu == "KTA Digital") {
 
     MemberListScreen(
         account = account,
