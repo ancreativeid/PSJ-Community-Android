@@ -1,4 +1,3 @@
-
 package com.psj.community
 
 import android.content.ContentValues
@@ -34,9 +33,20 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ServerValue
+import com.google.android.gms.tasks.Task
+import com.psj.community.data.remote.CloudinaryUploader
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.suspendCancellableCoroutine
+import java.net.URL
+import java.util.UUID
+
+private const val KTA_DATABASE_URL =
+    "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 private val KtaBlue = Color(0xFF0756A5)
 private val KtaBackground = Color(0xFFEAF3FC)
@@ -49,11 +59,27 @@ fun KTADigitalScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
+    val database = remember {
+        FirebaseDatabase.getInstance(KTA_DATABASE_URL).reference
+    }
+
+    var officialPhoto by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+
     var selectedPhoto by remember {
         mutableStateOf<Bitmap?>(null)
     }
 
+    var selectedUri by remember {
+        mutableStateOf<Uri?>(null)
+    }
+
     var loadingPhoto by remember {
+        mutableStateOf(false)
+    }
+
+    var submitting by remember {
         mutableStateOf(false)
     }
 
@@ -65,11 +91,67 @@ fun KTADigitalScreen(
         mutableStateOf(false)
     }
 
+    var submissionSent by remember {
+        mutableStateOf(false)
+    }
+
     var message by remember {
         mutableStateOf("")
     }
 
-    // GALLERY
+    // MEMUAT FOTO RESMI DARI FIREBASE
+    LaunchedEffect(account.memberId) {
+
+        if (account.memberId.isBlank()) {
+            message = "ID anggota tidak ditemukan."
+            return@LaunchedEffect
+        }
+
+        loadingPhoto = true
+
+        try {
+            val snapshot = database
+                .child("members")
+                .child("active")
+                .child(account.memberId)
+                .child("photoUrl")
+                .get()
+                .awaitKta()
+
+            val photoUrl =
+                snapshot.getValue(String::class.java).orEmpty()
+
+            officialPhoto = if (photoUrl.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        URL(photoUrl).openConnection().apply {
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                        }.getInputStream().use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+
+            message = if (officialPhoto == null) {
+                "Belum ada foto KTA resmi."
+            } else {
+                ""
+            }
+
+        } catch (e: Exception) {
+            message = "Gagal memuat foto: ${e.message}"
+        }
+
+        loadingPhoto = false
+    }
+
+    // PILIH FOTO DARI GALLERY
     val galleryLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.GetContent()
@@ -78,9 +160,12 @@ fun KTADigitalScreen(
             if (uri != null) {
                 scope.launch {
                     loadingPhoto = true
-                    message = "Memuat foto..."
+                    selectedPhoto = null
+                    selectedUri = null
+                    submissionSent = false
+                    message = "Memuat foto pilihan..."
 
-                    selectedPhoto = withContext(Dispatchers.IO) {
+                    val bitmap = withContext(Dispatchers.IO) {
                         try {
                             context.contentResolver
                                 .openInputStream(uri)
@@ -92,24 +177,26 @@ fun KTADigitalScreen(
                         }
                     }
 
-                    loadingPhoto = false
-
-                    message = if (selectedPhoto != null) {
-                        "Foto berhasil dipilih."
+                    if (bitmap != null) {
+                        selectedPhoto = bitmap
+                        selectedUri = uri
+                        message = "Foto berhasil dipilih. Periksa pratinjau, lalu tekan KIRIM PENGAJUAN."
                     } else {
-                        "Foto tidak dapat dibuka."
+                        message = "Foto tidak dapat dibuka."
                     }
+
+                    loadingPhoto = false
                 }
             }
         }
 
-    // PDF
+    // PDF MENGGUNAKAN FOTO RESMI
     val pdfLauncher =
         rememberLauncherForActivityResult(
             ActivityResultContracts.CreateDocument("application/pdf")
         ) { uri: Uri? ->
 
-            val bitmap = selectedPhoto
+            val bitmap = officialPhoto
 
             if (uri != null && bitmap != null) {
                 scope.launch {
@@ -189,7 +276,7 @@ fun KTADigitalScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            // KOTAK KTA PORTRAIT
+            // KARTU KTA PORTRAIT
             Surface(
                 modifier = Modifier
                     .fillMaxWidth(0.78f)
@@ -203,9 +290,11 @@ fun KTADigitalScreen(
                 color = Color.White,
                 shadowElevation = 7.dp
             ) {
-                if (selectedPhoto != null) {
+                val displayPhoto = selectedPhoto ?: officialPhoto
+
+                if (displayPhoto != null) {
                     Image(
-                        bitmap = selectedPhoto!!.asImageBitmap(),
+                        bitmap = displayPhoto.asImageBitmap(),
                         contentDescription = "Foto KTA",
                         modifier = Modifier.fillMaxSize(),
                         contentScale = ContentScale.Crop
@@ -214,14 +303,44 @@ fun KTADigitalScreen(
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Color.White)
-                    )
+                            .background(Color.White),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            "FOTO KTA",
+                            color = Color.LightGray,
+                            fontSize = 14.sp
+                        )
+                    }
                 }
             }
 
-            Spacer(Modifier.height(22.dp))
+            Spacer(Modifier.height(12.dp))
 
-            if (loadingPhoto || sharing || savingPdf) {
+            // INFORMASI FOTO PILIHAN
+            if (selectedPhoto != null) {
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Color(0xFFFFF3CD),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        if (submissionSent) {
+                            "PENGAJUAN MENUNGGU PERSETUJUAN SUPER ADMIN"
+                        } else {
+                            "PRATINJAU FOTO BARU — BELUM RESMI"
+                        },
+                        modifier = Modifier.padding(12.dp),
+                        color = Color(0xFF805900),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+
+                Spacer(Modifier.height(12.dp))
+            }
+
+            if (loadingPhoto || submitting || sharing || savingPdf) {
                 CircularProgressIndicator(
                     modifier = Modifier.size(25.dp),
                     color = KtaBlue
@@ -251,7 +370,10 @@ fun KTADigitalScreen(
                         galleryLauncher.launch("image/*")
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = !loadingPhoto && !sharing && !savingPdf,
+                    enabled = !loadingPhoto &&
+                        !submitting &&
+                        !sharing &&
+                        !savingPdf,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = KtaBlue
                     ),
@@ -266,7 +388,7 @@ fun KTADigitalScreen(
 
                 Button(
                     onClick = {
-                        val bitmap = selectedPhoto
+                        val bitmap = officialPhoto
 
                         if (bitmap != null) {
                             scope.launch {
@@ -307,10 +429,12 @@ fun KTADigitalScreen(
                                         )
                                     )
 
-                                    message = "Pilih WhatsApp untuk mengirim foto KTA."
+                                    message =
+                                        "Pilih WhatsApp untuk mengirim foto KTA."
 
                                 } catch (e: Exception) {
-                                    message = "Gagal membagikan foto: ${e.message}"
+                                    message =
+                                        "Gagal membagikan foto: ${e.message}"
                                 }
 
                                 sharing = false
@@ -318,8 +442,11 @@ fun KTADigitalScreen(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = selectedPhoto != null &&
-                        !loadingPhoto && !sharing && !savingPdf,
+                    enabled = officialPhoto != null &&
+                        !loadingPhoto &&
+                        !submitting &&
+                        !sharing &&
+                        !savingPdf,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFF168653)
                     ),
@@ -340,8 +467,11 @@ fun KTADigitalScreen(
                         pdfLauncher.launch(fileName)
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = selectedPhoto != null &&
-                        !loadingPhoto && !sharing && !savingPdf,
+                    enabled = officialPhoto != null &&
+                        !loadingPhoto &&
+                        !submitting &&
+                        !sharing &&
+                        !savingPdf,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = Color(0xFFB3261E)
                     ),
@@ -355,10 +485,137 @@ fun KTADigitalScreen(
                 }
             }
 
+            // TOMBOL KIRIM PENGAJUAN
+            if (selectedPhoto != null && !submissionSent) {
+
+                Spacer(Modifier.height(14.dp))
+
+                Button(
+                    onClick = {
+
+                        val photoUri = selectedUri
+
+                        if (photoUri == null) {
+                            message = "Pilih foto terlebih dahulu."
+                            return@Button
+                        }
+
+                        scope.launch {
+                            submitting = true
+                            message = "Mengunggah foto dan mengirim pengajuan..."
+
+                            try {
+                                val uid = FirebaseAuth
+                                    .getInstance()
+                                    .currentUser
+                                    ?.uid
+                                    ?: throw Exception(
+                                        "Sesi login tidak ditemukan. Silakan login kembali."
+                                    )
+
+                                if (account.memberId.isBlank()) {
+                                    throw Exception(
+                                        "ID anggota tidak ditemukan."
+                                    )
+                                }
+
+                                // UPLOAD FOTO KE CLOUDINARY
+                                val uploadedUrl =
+                                    CloudinaryUploader.uploadImage(
+                                        context.contentResolver,
+                                        photoUri
+                                    )
+
+                                if (uploadedUrl.isBlank()) {
+                                    throw Exception(
+                                        "URL foto dari Cloudinary kosong."
+                                    )
+                                }
+
+                                // DATA PENGAJUAN
+                                val requestId =
+                                    UUID.randomUUID().toString()
+
+                                val requestData = mapOf(
+                                    "requestedBy" to uid,
+                                    "requestedAt" to ServerValue.TIMESTAMP,
+                                    "status" to "pending",
+                                    "changes" to mapOf(
+                                        "photoUrl" to uploadedUrl
+                                    )
+                                )
+
+                                // SIMPAN PENGAJUAN KE FIREBASE
+                                database
+                                    .child("profileChanges")
+                                    .child(account.memberId)
+                                    .child(requestId)
+                                    .setValue(requestData)
+                                    .awaitKta()
+
+                                submissionSent = true
+
+                                message =
+                                    "Pengajuan foto berhasil dikirim. Menunggu persetujuan Super Admin."
+
+                            } catch (e: Exception) {
+                                message =
+                                    "Pengajuan gagal dikirim: ${e.message}"
+                            }
+
+                            submitting = false
+                        }
+                    },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp),
+                    enabled = !submitting &&
+                        !loadingPhoto &&
+                        !sharing &&
+                        !savingPdf,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color(0xFF168653)
+                    ),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text(
+                        "KIRIM PENGAJUAN",
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
+            }
+
             Spacer(Modifier.height(20.dp))
         }
     }
 }
+
+
+// HELPER UNTUK MENUNGGU FIREBASE TASK
+private suspend fun <T> Task<T>.awaitKta(): T =
+    suspendCancellableCoroutine { continuation ->
+
+        addOnCompleteListener { task ->
+
+            if (!continuation.isActive) {
+                return@addOnCompleteListener
+            }
+
+            if (task.isSuccessful) {
+                continuation.resumeWith(
+                    Result.success(task.result)
+                )
+            } else {
+                continuation.resumeWith(
+                    Result.failure(
+                        task.exception
+                            ?: Exception("Operasi Firebase gagal.")
+                    )
+                )
+            }
+        }
+    }
 
 
 // SIMPAN FOTO UNTUK DIBAGIKAN
@@ -400,6 +657,7 @@ private fun saveKtaImageForSharing(
     ) ?: throw Exception("Tidak dapat membuat file foto.")
 
     resolver.openOutputStream(uri)?.use { output ->
+
         val success = bitmap.compress(
             Bitmap.CompressFormat.JPEG,
             95,
@@ -409,6 +667,7 @@ private fun saveKtaImageForSharing(
         if (!success) {
             throw Exception("Gagal menyimpan foto.")
         }
+
     } ?: throw Exception("Tidak dapat membuka file foto.")
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -423,7 +682,7 @@ private fun saveKtaImageForSharing(
 }
 
 
-// BUAT PDF BERISI FOTO SAJA
+// BUAT PDF BERISI FOTO RESMI
 private fun saveKtaPdf(
     uri: Uri,
     bitmap: Bitmap,
