@@ -277,8 +277,7 @@ fun ProfileApprovalScreen(
                                     item.changes["photoUrl"].orEmpty()
 
                                 if (newPhotoUrl.isNotBlank()) {
-                                    HorizontalDivider()
-
+                                   Divider()
                                     Text(
                                         "PERBANDINGAN FOTO KTA",
                                         style = MaterialTheme.typography.titleSmall,
@@ -323,7 +322,7 @@ fun ProfileApprovalScreen(
                                     )
                                 }
 
-                                HorizontalDivider()
+                                Divider()
 
                                 item.changes
                                     .filterKeys { it != "photoUrl" }
@@ -338,7 +337,7 @@ fun ProfileApprovalScreen(
                                         )
                                     }
 
-                                HorizontalDivider()
+                               Divider()
 
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
