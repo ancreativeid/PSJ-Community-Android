@@ -2,6 +2,7 @@
 
 package com.psj.community
 
+import com.psj.community.ui.screens.OrganizationScreen
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -786,17 +787,17 @@ fun DashboardScreen(
                         scope.launch { drawerState.close() }
                     }
 
-                    DrawerMenuItem(
-                        icon = "👥",
-                        title = "Profil PSJ"
-                    ) {
-                        openDrawerMenu(
-                            "Profil PSJ",
-                            scope,
-                            drawerState,
-                            context
-                        )
-                    }
+                   DrawerMenuItem(
+    icon = "👥",
+    title = "Profil PSJ",
+    selected = selectedMenu == "Profil PSJ"
+) {
+    selectedMenu = "Profil PSJ"
+
+    scope.launch {
+        drawerState.close()
+    }
+}
 
                    DrawerMenuItem(
     icon = "📋",
@@ -1002,6 +1003,14 @@ fun DashboardScreen(
 
     ProfileApprovalScreen(
         account = account,
+        onBack = {
+            selectedMenu = "Beranda"
+        }
+    )
+
+} else if (selectedMenu == "Profil PSJ") {
+
+    OrganizationScreen(
         onBack = {
             selectedMenu = "Beranda"
         }
