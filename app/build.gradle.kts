@@ -123,7 +123,9 @@ android {
             force("androidx.collection:collection:1.4.2")
             force("androidx.annotation:annotation:1.8.1")
             force("androidx.core:core-ktx:1.8.0")
-            force("androidx.lifecycle:lifecycle-runtime-ktx:2.3.1")
+        force("androidx.lifecycle:lifecycle-runtime-ktx:2.7.0")
+force("androidx.lifecycle:lifecycle-runtime:2.7.0")
+force("androidx.lifecycle:lifecycle-common:2.7.0")
             force("androidx.collection:collection-ktx:1.4.2")
         }
     }
@@ -173,4 +175,3 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("io.coil-kt:coil-compose:2.7.0")
 }
-   
