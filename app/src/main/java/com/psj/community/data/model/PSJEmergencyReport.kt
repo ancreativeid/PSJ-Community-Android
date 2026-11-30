@@ -1,4 +1,4 @@
-```kotlin
+
 package com.psj.community.data.model
 
 import com.google.firebase.database.IgnoreExtraProperties
@@ -26,4 +26,3 @@ data class PSJEmergencyReport(
     val createdAt: Long = 0L,
     val updatedAt: Long = 0L
 )
-```
