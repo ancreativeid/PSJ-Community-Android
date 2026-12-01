@@ -350,13 +350,13 @@ private fun RegistrationField(
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
         label = {
-            Text(text = label)
+            Text(label)
         },
         singleLine = singleLine,
-        minLines = if (singleLine) 1 else 3,
+        maxLines = if (singleLine) 1 else 4,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType
         ),
         shape = RoundedCornerShape(12.dp)
     )
-} 
+}
