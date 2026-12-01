@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.psj.community.ui.screens.OrganizationScreen
+import com.psj.community.ui.screens.RegistrationApprovalScreen
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -51,6 +52,12 @@ private val PSJBlue = Color(0xFF0756A5)
 private val PSJLightBlue = Color(0xFFEAF3FC)
 private val PSJDark = Color(0xFF172B4D)
 private val PSJMuted = Color(0xFF52657D)
+
+private const val SUPER_ADMIN_UID =
+    "3PAhthNZ12V4c3kIIh2fN4DacYF3"
+
+private const val ADMIN_PSJ_UID =
+    "UeCyjzZDMfee8abpngslBfnwRev2"
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -686,57 +693,66 @@ fun DashboardScreen(
     var selectedMenu by remember { mutableStateOf("Beranda") }
     var currentSlide by remember { mutableStateOf(0) }
 
+    val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+
+    val canVerifyRegistration =
+        currentUid == SUPER_ADMIN_UID ||
+            currentUid == ADMIN_PSJ_UID
+
     var eventLoading by remember {
-    mutableStateOf(true)
-}
-    
-// DATA ACARA TERDEKAT DARI FIREBASE
-val eventRepository = remember { PSJEventRepository() }
-
-var nearestEvent by remember {
-    mutableStateOf<PSJEvent?>(null)
-}
-
-var eventError by remember {
-    mutableStateOf("")
-}
-
-LaunchedEffect(selectedMenu) {
-    if (selectedMenu != "Beranda") return@LaunchedEffect
-
-    try {
-        val today = SimpleDateFormat(
-            "yyyy-MM-dd",
-            Locale.getDefault()
-        ).format(Date())
-
-        val result = eventRepository.getEvents()
-
-        result.fold(
-            onSuccess = { eventList ->
-                val upcomingEvent = eventList
-                    .filter { it.date >= today }
-                    .minByOrNull { it.date + it.startTime }
-
-                nearestEvent = upcomingEvent
-                    ?: eventList.maxByOrNull {
-                        it.date + it.startTime
-                    }
-            },
-            onFailure = { error ->
-                nearestEvent = null
-                eventError = error.localizedMessage
-                    ?: "Gagal memuat data acara."
-            }
-        )
-    } catch (e: Exception) {
-        nearestEvent = null
-        eventError = e.localizedMessage
-            ?: "Terjadi kesalahan saat memuat acara."
-    } finally {
-        eventLoading = false
+        mutableStateOf(true)
     }
-}
+
+    // DATA ACARA TERDEKAT DARI FIREBASE
+    val eventRepository = remember { PSJEventRepository() }
+
+    var nearestEvent by remember {
+        mutableStateOf<PSJEvent?>(null)
+    }
+
+    var eventError by remember {
+        mutableStateOf("")
+    }
+
+    LaunchedEffect(selectedMenu) {
+        if (selectedMenu != "Beranda") return@LaunchedEffect
+
+        try {
+            eventLoading = true
+            eventError = ""
+
+            val today = SimpleDateFormat(
+                "yyyy-MM-dd",
+                Locale.getDefault()
+            ).format(Date())
+
+            val result = eventRepository.getEvents()
+
+            result.fold(
+                onSuccess = { eventList ->
+                    val upcomingEvent = eventList
+                        .filter { it.date >= today }
+                        .minByOrNull { it.date + it.startTime }
+
+                    nearestEvent = upcomingEvent
+                        ?: eventList.maxByOrNull {
+                            it.date + it.startTime
+                        }
+                },
+                onFailure = { error ->
+                    nearestEvent = null
+                    eventError = error.localizedMessage
+                        ?: "Gagal memuat data acara."
+                }
+            )
+        } catch (e: Exception) {
+            nearestEvent = null
+            eventError = e.localizedMessage
+                ?: "Terjadi kesalahan saat memuat acara."
+        } finally {
+            eventLoading = false
+        }
+    }
 
     val slides = listOf(
         "DOKUMENTASI KOPDAR PSJ",
@@ -856,41 +872,57 @@ LaunchedEffect(selectedMenu) {
                         scope.launch { drawerState.close() }
                     }
 
-                   DrawerMenuItem(
-    icon = "👥",
-    title = "Profil PSJ",
-    selected = selectedMenu == "Profil PSJ"
-) {
-    selectedMenu = "Profil PSJ"
-    scope.launch {
-        drawerState.close()
-    }
-}
+                    DrawerMenuItem(
+                        icon = "👥",
+                        title = "Profil PSJ",
+                        selected = selectedMenu == "Profil PSJ"
+                    ) {
+                        selectedMenu = "Profil PSJ"
+                        scope.launch {
+                            drawerState.close()
+                        }
+                    }
 
-                   DrawerMenuItem(
-    icon = "📋",
-    title = "Data Anggota",
-    selected = selectedMenu == "Data Anggota"
-) {
-    selectedMenu = "Data Anggota"
+                    DrawerMenuItem(
+                        icon = "📋",
+                        title = "Data Anggota",
+                        selected = selectedMenu == "Data Anggota"
+                    ) {
+                        selectedMenu = "Data Anggota"
 
-    scope.launch {
-        drawerState.close()
-    }
-}
-                   if (account.role == "super_admin") {
-    DrawerMenuItem(
-        icon = "🛡",
-        title = "Persetujuan Profil",
-        selected = selectedMenu == "Persetujuan Profil"
-    ) {
-        selectedMenu = "Persetujuan Profil"
+                        scope.launch {
+                            drawerState.close()
+                        }
+                    }
 
-        scope.launch {
-            drawerState.close()
-        }
-    }
-}
+                    if (account.role == "super_admin") {
+                        DrawerMenuItem(
+                            icon = "🛡",
+                            title = "Persetujuan Profil",
+                            selected = selectedMenu == "Persetujuan Profil"
+                        ) {
+                            selectedMenu = "Persetujuan Profil"
+
+                            scope.launch {
+                                drawerState.close()
+                            }
+                        }
+                    }
+
+                    // MENU BARU: VERIFIKASI PENDAFTARAN
+                    if (canVerifyRegistration) {
+                        DrawerMenuItem(
+                            icon = "📝",
+                            title = "Verifikasi Pendaftaran",
+                            selected = selectedMenu == "Verifikasi Pendaftaran"
+                        ) {
+                            selectedMenu = "Verifikasi Pendaftaran"
+
+                            scope.launch {
+                                drawerState.close()
+                            }
+                        }
+                    }
 
                     DrawerMenuItem(
                         icon = "📸",
@@ -903,16 +935,17 @@ LaunchedEffect(selectedMenu) {
                             context
                         )
                     }
+
                     DrawerMenuItem(
-                       icon = "📅",
-                       title = "Acara Komunitas",
-                       selected = selectedMenu == "Acara Komunitas"
+                        icon = "📅",
+                        title = "Acara Komunitas",
+                        selected = selectedMenu == "Acara Komunitas"
                     ) {
-                       selectedMenu = "Acara Komunitas"
-                       scope.launch {
-                       drawerState.close()
-                      }
-                     }
+                        selectedMenu = "Acara Komunitas"
+                        scope.launch {
+                            drawerState.close()
+                        }
+                    }
 
                     DrawerMenuItem(
                         icon = "🚨",
@@ -931,17 +964,17 @@ LaunchedEffect(selectedMenu) {
                     // LAYANAN DIGITAL
                     DrawerSectionTitle("LAYANAN DIGITAL")
 
-                   DrawerMenuItem(
-    icon = "🪪",
-    title = "KTA Digital",
-    selected = selectedMenu == "KTA Digital"
-) {
-    selectedMenu = "KTA Digital"
+                    DrawerMenuItem(
+                        icon = "🪪",
+                        title = "KTA Digital",
+                        selected = selectedMenu == "KTA Digital"
+                    ) {
+                        selectedMenu = "KTA Digital"
 
-    scope.launch {
-        drawerState.close()
-    }
-}
+                        scope.launch {
+                            drawerState.close()
+                        }
+                    }
 
                     DrawerMenuItem(
                         icon = "✓",
@@ -984,15 +1017,15 @@ LaunchedEffect(selectedMenu) {
                     // KEANGGOTAAN
                     DrawerSectionTitle("KEANGGOTAAN")
 
-                  DrawerMenuItem(
-    icon = "➕",
-    title = "Pendaftaran Anggota"
-) {
-    scope.launch {
-        drawerState.close()
-        onRegistration()
-    }
-}
+                    DrawerMenuItem(
+                        icon = "➕",
+                        title = "Pendaftaran Anggota"
+                    ) {
+                        scope.launch {
+                            drawerState.close()
+                            onRegistration()
+                        }
+                    }
 
                     DrawerMenuItem(
                         icon = "📤",
@@ -1055,185 +1088,341 @@ LaunchedEffect(selectedMenu) {
                 }
             }
         }
-       ) {
+    ) {
 
-   if (selectedMenu == "Profil PSJ") {
+        if (selectedMenu == "Profil PSJ") {
 
-    OrganizationScreen(
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
+            OrganizationScreen(
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-} else if (selectedMenu == "Data Anggota") {
+        } else if (selectedMenu == "Data Anggota") {
 
-    MemberListScreen(
-        account = account,
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
+            MemberListScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-} else if (selectedMenu == "KTA Digital") {
+        } else if (selectedMenu == "KTA Digital") {
 
-    KTADigitalScreen(
-        account = account,
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
+            KTADigitalScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-} else if (selectedMenu == "Persetujuan Profil") {
+        } else if (selectedMenu == "Persetujuan Profil") {
 
-    ProfileApprovalScreen(
-        account = account,
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
+            ProfileApprovalScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-} else if (selectedMenu == "Acara Komunitas") {
+        } else if (selectedMenu == "Verifikasi Pendaftaran") {
 
-    EventScreen(
-        account = account,
-        onBack = {
-            selectedMenu = "Beranda"
-        }
-    )
+            RegistrationApprovalScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-} else {
+        } else if (selectedMenu == "Acara Komunitas") {
 
-    // HALAMAN UTAMA
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .background(PSJLightBlue)
-        ) {
+            EventScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
 
-            // HEADER DASHBOARD
-            Row(
+        } else {
+
+            // HALAMAN UTAMA
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .background(PSJBlue)
-                    .padding(
-                        horizontal = 14.dp,
-                        vertical = 13.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
+                    .fillMaxSize()
+                    .background(PSJLightBlue)
             ) {
 
-                // TOMBOL HAMBURGER
-                Surface(
+                // HEADER DASHBOARD
+                Row(
                     modifier = Modifier
-                        .size(42.dp)
-                        .clickable {
-                            scope.launch {
-                                drawerState.open()
-                            }
-                        },
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color.White.copy(alpha = 0.15f)
+                        .fillMaxWidth()
+                        .background(PSJBlue)
+                        .padding(
+                            horizontal = 14.dp,
+                            vertical = 13.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center
+
+                    // TOMBOL HAMBURGER
+                    Surface(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clickable {
+                                scope.launch {
+                                    drawerState.open()
+                                }
+                            },
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White.copy(alpha = 0.15f)
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                "☰",
+                                color = Color.White,
+                                fontSize = 25.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column(
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text(
-                            "☰",
+                            "PSJ COMMUNITY",
                             color = Color.White,
-                            fontSize = 25.sp,
-                            fontWeight = FontWeight.Bold
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+
+                        Text(
+                            "Solid • Profesional • Maju",
+                            color = Color.White,
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    Column(
+                        horizontalAlignment = Alignment.End
+                    ) {
+                        Text(
+                            account.displayName,
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+
+                        Text(
+                            account.memberId.ifBlank { "FOUNDER" },
+                            color = Color.White,
+                            fontSize = 10.sp
                         )
                     }
                 }
 
-                Spacer(Modifier.width(12.dp))
-
+                // KONTEN DASHBOARD
                 Column(
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .verticalScroll(rememberScrollState())
+                        .padding(16.dp)
                 ) {
                     Text(
-                        "PSJ COMMUNITY",
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        "Selamat Datang 👋",
+                        color = PSJDark,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold
                     )
 
                     Text(
-                        "Solid • Profesional • Maju",
-                        color = Color.White,
-                        fontSize = 11.sp
-                    )
-                }
-
-                Column(
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        account.displayName,
-                        color = Color.White,
-                        fontWeight = FontWeight.Bold,
+                        "Keluarga Besar PSJ - Pencari Spxinstant se-Jabodetabek",
+                        color = PSJMuted,
                         fontSize = 12.sp
                     )
 
+                    Spacer(Modifier.height(18.dp))
+
+                    // SLIDE DOKUMENTASI
                     Text(
-                        account.memberId.ifBlank { "FOUNDER" },
-                        color = Color.White,
-                        fontSize = 10.sp
+                        "Dokumentasi Kegiatan",
+                        color = PSJDark,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
                     )
-                }
-            }
 
-            // KONTEN DASHBOARD
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp)
-            ) {
-                Text(
-                    "Selamat Datang 👋",
-                    color = PSJDark,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                    Spacer(Modifier.height(10.dp))
 
-                Text(
-                    "Keluarga Besar PSJ - Pencari Spxinstant se-Jabodetabek",
-                    color = PSJMuted,
-                    fontSize = 12.sp
-                )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(slideScrollState),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        slides.forEachIndexed { index, title ->
+                            Surface(
+                                modifier = Modifier
+                                    .width(290.dp)
+                                    .height(165.dp)
+                                    .clickable {
+                                        currentSlide = index
+                                        scope.launch {
+                                            slideScrollState.animateScrollTo(
+                                                index * 302
+                                            )
+                                        }
+                                    },
+                                shape = RoundedCornerShape(18.dp),
+                                color = PSJBlue,
+                                shadowElevation = 4.dp
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(
+                                                    Color(0xFF0B70C9),
+                                                    Color(0xFF063B78)
+                                                )
+                                            )
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.Center
+                                    ) {
+                                        Text(
+                                            "📸",
+                                            fontSize = 38.sp
+                                        )
 
-                Spacer(Modifier.height(18.dp))
+                                        Spacer(Modifier.height(10.dp))
 
-                // SLIDE DOKUMENTASI
-                Text(
-                    "Dokumentasi Kegiatan",
-                    color = PSJDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                                        Text(
+                                            title,
+                                            color = Color.White,
+                                            fontSize = 14.sp,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            textAlign = TextAlign.Center
+                                        )
 
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(slideScrollState),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    slides.forEachIndexed { index, title ->
-                        Surface(
-                            modifier = Modifier
-                                .width(290.dp)
-                                .height(165.dp)
-                                .clickable {
-                                    currentSlide = index
-                                    scope.launch {
-                                        slideScrollState.animateScrollTo(
-                                            index * 302
+                                        Text(
+                                            "Foto kegiatan PSJ",
+                                            color = Color.White,
+                                            fontSize = 11.sp
                                         )
                                     }
-                                },
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // INDIKATOR SLIDE
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        slides.indices.forEach { index ->
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(
+                                        if (currentSlide == index) 10.dp else 7.dp
+                                    )
+                                    .background(
+                                        if (currentSlide == index) {
+                                            PSJBlue
+                                        } else {
+                                            Color.LightGray
+                                        },
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        currentSlide = index
+                                        scope.launch {
+                                            slideScrollState.animateScrollTo(
+                                                index * 302
+                                            )
+                                        }
+                                    }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // RINGKASAN KAS
+                    Text(
+                        "Ringkasan Keuangan PSJ",
+                        color = PSJDark,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        KasDashboardCard(
+                            "KAS BULANAN",
+                            "Rp0",
+                            "💰"
+                        )
+
+                        KasDashboardCard(
+                            "KAS ANNIVERSARY",
+                            "Rp0",
+                            "🎉"
+                        )
+
+                        KasDashboardCard(
+                            "KAS SOLIDARITAS",
+                            "Rp0",
+                            "🤝"
+                        )
+                    }
+
+                    Spacer(Modifier.height(24.dp))
+
+                    // FLYER ACARA
+                    Text(
+                        "Acara PSJ Terdekat",
+                        color = PSJDark,
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (eventLoading) {
+
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(205.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+
+                    } else if (eventError.isNotBlank()) {
+
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(205.dp),
                             shape = RoundedCornerShape(18.dp),
                             color = PSJBlue,
                             shadowElevation = 4.dp
@@ -1241,374 +1430,234 @@ LaunchedEffect(selectedMenu) {
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(
-                                        Brush.verticalGradient(
-                                            listOf(
-                                                Color(0xFF0B70C9),
-                                                Color(0xFF063B78)
-                                            )
-                                        )
-                                    ),
+                                    .padding(16.dp),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center
-                                ) {
-                                    Text(
-                                        "📸",
-                                        fontSize = 38.sp
-                                    )
-
-                                    Spacer(Modifier.height(10.dp))
-
-                                    Text(
-                                        title,
-                                        color = Color.White,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        textAlign = TextAlign.Center
-                                    )
-
-                                    Text(
-                                        "Foto kegiatan PSJ",
-                                        color = Color.White,
-                                        fontSize = 11.sp
-                                    )
-                                }
+                                Text(
+                                    "GAGAL MEMUAT ACARA\n$eventError",
+                                    color = Color.White,
+                                    fontSize = 13.sp,
+                                    textAlign = TextAlign.Center
+                                )
                             }
                         }
-                    }
-                }
 
-                Spacer(Modifier.height(10.dp))
+                    } else {
 
-                // INDIKATOR SLIDE
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.Center
-                ) {
-                    slides.indices.forEach { index ->
-                        Box(
-                            modifier = Modifier
-                                .padding(horizontal = 4.dp)
-                                .size(
-                                    if (currentSlide == index) 10.dp else 7.dp
-                                )
-                                .background(
-                                    if (currentSlide == index) {
-                                        PSJBlue
-                                    } else {
-                                        Color.LightGray
-                                    },
-                                    CircleShape
-                                )
-                                .clickable {
-                                    currentSlide = index
-                                    scope.launch {
-                                        slideScrollState.animateScrollTo(
-                                            index * 302
+                        val event = nearestEvent
+
+                        if (event == null) {
+
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(205.dp),
+                                shape = RoundedCornerShape(18.dp),
+                                color = PSJBlue,
+                                shadowElevation = 4.dp
+                            ) {
+                                Box(
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally
+                                    ) {
+                                        Text("📅", fontSize = 42.sp)
+
+                                        Spacer(Modifier.height(8.dp))
+
+                                        Text(
+                                            "BELUM ADA ACARA MENDATANG",
+                                            color = Color.White,
+                                            fontSize = 17.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        Text(
+                                            "Informasi acara PSJ akan tampil di sini",
+                                            color = Color.White,
+                                            fontSize = 11.sp,
+                                            textAlign = TextAlign.Center
                                         )
                                     }
                                 }
-                        )
-                    }
-                }
+                            }
 
-                Spacer(Modifier.height(24.dp))
+                        } else {
 
-                // RINGKASAN KAS
-                Text(
-                    "Ringkasan Keuangan PSJ",
-                    color = PSJDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    KasDashboardCard(
-                        "KAS BULANAN",
-                        "Rp0",
-                        "💰"
-                    )
-
-                    KasDashboardCard(
-                        "KAS ANNIVERSARY",
-                        "Rp0",
-                        "🎉"
-                    )
-
-                    KasDashboardCard(
-                        "KAS SOLIDARITAS",
-                        "Rp0",
-                        "🤝"
-                    )
-                }
-
-                Spacer(Modifier.height(24.dp))
-
-                // FLYER ACARA
-                Text(
-                    "Acara PSJ Terdekat",
-                    color = PSJDark,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                if (eventLoading) {
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(205.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator()
-    }
-
-} else if (eventError.isNotBlank()) {
-
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(205.dp),
-        shape = RoundedCornerShape(18.dp),
-        color = PSJBlue,
-        shadowElevation = 4.dp
-    ) {
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                "GAGAL MEMUAT ACARA\n$eventError",
-                color = Color.White,
-                fontSize = 13.sp,
-                textAlign = TextAlign.Center
-            )
-        }
-    }
-
-} else {
-
-    val event = nearestEvent
-
-    if (event == null) {
-
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(205.dp),
-            shape = RoundedCornerShape(18.dp),
-            color = PSJBlue,
-            shadowElevation = 4.dp
-        ) {
-            Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally
-                ) {
-                    Text("📅", fontSize = 42.sp)
-
-                    Spacer(Modifier.height(8.dp))
-
-                    Text(
-                        "BELUM ADA ACARA MENDATANG",
-                        color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Text(
-                        "Informasi acara PSJ akan tampil di sini",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        textAlign = TextAlign.Center
-                    )
-                }
-            }
-        }
-
-    } else {
-
-        Card(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable {
-                    selectedMenu = "Acara Komunitas"
-                },
-            shape = RoundedCornerShape(18.dp)
-        ) {
-            Column {
-
-                if (event.flyerUrl.isNotBlank()) {
-                    AsyncImage(
-                        model = event.flyerUrl,
-                        contentDescription = "Flyer ${event.title}",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(250.dp),
-                        contentScale = ContentScale.Fit
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(130.dp)
-                            .background(PSJBlue),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("📅", fontSize = 42.sp)
-                    }
-                }
-
-                Column(
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Text(
-                        event.title,
-                        color = PSJDark,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-
-                    Spacer(Modifier.height(6.dp))
-
-                    Text("Tanggal: ${event.date}", color = PSJMuted)
-
-                    Text(
-                        "Waktu: ${event.startTime} - ${event.endTime}",
-                        color = PSJMuted
-                    )
-
-                    Text("Lokasi: ${event.location}", color = PSJMuted)
-                }
-            }
-        }
-    }
-}
-                Spacer(Modifier.height(20.dp))
-            }
-
-            // BOTTOM NAVIGATION TETAP DIPERTAHANKAN
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(Color.White)
-                    .padding(
-                        horizontal = 5.dp,
-                        vertical = 8.dp
-                    ),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DashboardNavItem(
-                    "Beranda",
-                    "⌂",
-                    selectedMenu == "Beranda"
-                ) {
-                    selectedMenu = "Beranda"
-                }
-
-                DashboardNavItem(
-                    "Kas",
-                    "💰",
-                    selectedMenu == "Kas"
-                ) {
-                    selectedMenu = "Kas"
-
-                    Toast.makeText(
-                        context,
-                        "Menu Kas Digital",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
-
-                // TOMBOL QRIS TENGAH
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .offset(y = (-12).dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Surface(
-                        modifier = Modifier
-                            .size(62.dp)
-                            .clickable {
-                                Toast.makeText(
-                                    context,
-                                    "Menu QRIS PSJ",
-                                    Toast.LENGTH_SHORT
-                                ).show()
-                            },
-                        shape = CircleShape,
-                        color = PSJBlue,
-                        shadowElevation = 8.dp
-                    ) {
-                        Box(
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Column(
-                                horizontalAlignment = Alignment.CenterHorizontally
+                            Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        selectedMenu = "Acara Komunitas"
+                                    },
+                                shape = RoundedCornerShape(18.dp)
                             ) {
-                                Text(
-                                    "▦",
-                                    color = Color.White,
-                                    fontSize = 27.sp
-                                )
+                                Column {
 
-                                Text(
-                                    "QRIS",
-                                    color = Color.White,
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                    if (event.flyerUrl.isNotBlank()) {
+                                        AsyncImage(
+                                            model = event.flyerUrl,
+                                            contentDescription = "Flyer ${event.title}",
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(250.dp),
+                                            contentScale = ContentScale.Fit
+                                        )
+                                    } else {
+                                        Box(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(130.dp)
+                                                .background(PSJBlue),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text("📅", fontSize = 42.sp)
+                                        }
+                                    }
+
+                                    Column(
+                                        modifier = Modifier.padding(16.dp)
+                                    ) {
+                                        Text(
+                                            event.title,
+                                            color = PSJDark,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+
+                                        Spacer(Modifier.height(6.dp))
+
+                                        Text(
+                                            "Tanggal: ${event.date}",
+                                            color = PSJMuted
+                                        )
+
+                                        Text(
+                                            "Waktu: ${event.startTime} - ${event.endTime}",
+                                            color = PSJMuted
+                                        )
+
+                                        Text(
+                                            "Lokasi: ${event.location}",
+                                            color = PSJMuted
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
+
+                    Spacer(Modifier.height(20.dp))
                 }
 
-                DashboardNavItem(
-                    "Absensi",
-                    "✓",
-                    selectedMenu == "Absensi"
+                // BOTTOM NAVIGATION TETAP DIPERTAHANKAN
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(Color.White)
+                        .padding(
+                            horizontal = 5.dp,
+                            vertical = 8.dp
+                        ),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    selectedMenu = "Absensi"
+                    DashboardNavItem(
+                        "Beranda",
+                        "⌂",
+                        selectedMenu == "Beranda"
+                    ) {
+                        selectedMenu = "Beranda"
+                    }
 
-                    Toast.makeText(
-                        context,
-                        "Menu Absensi Digital",
-                        Toast.LENGTH_SHORT
-                    ).show()
-                }
+                    DashboardNavItem(
+                        "Kas",
+                        "💰",
+                        selectedMenu == "Kas"
+                    ) {
+                        selectedMenu = "Kas"
 
-                DashboardNavItem(
-                    "Profil",
-                    "👤",
-                    selectedMenu == "Profil"
-                ) {
-                    selectedMenu = "Profil"
+                        Toast.makeText(
+                            context,
+                            "Menu Kas Digital",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
 
-                                        Toast.makeText(
-                        context,
-                        "Menu Profil PSJ",
-                        Toast.LENGTH_SHORT
-                    ).show()
+                    // TOMBOL QRIS TENGAH
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .offset(y = (-12).dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .size(62.dp)
+                                .clickable {
+                                    Toast.makeText(
+                                        context,
+                                        "Menu QRIS PSJ",
+                                        Toast.LENGTH_SHORT
+                                    ).show()
+                                },
+                            shape = CircleShape,
+                            color = PSJBlue,
+                            shadowElevation = 8.dp
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Column(
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        "▦",
+                                        color = Color.White,
+                                        fontSize = 27.sp
+                                    )
+
+                                    Text(
+                                        "QRIS",
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    DashboardNavItem(
+                        "Absensi",
+                        "✓",
+                        selectedMenu == "Absensi"
+                    ) {
+                        selectedMenu = "Absensi"
+
+                        Toast.makeText(
+                            context,
+                            "Menu Absensi Digital",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+
+                    DashboardNavItem(
+                        "Profil",
+                        "👤",
+                        selectedMenu == "Profil"
+                    ) {
+                        selectedMenu = "Profil"
+
+                        Toast.makeText(
+                            context,
+                            "Menu Profil PSJ",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
                 }
             }
-        }
         }
     }
 }
