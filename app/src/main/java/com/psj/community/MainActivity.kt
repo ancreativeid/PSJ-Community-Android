@@ -82,40 +82,40 @@ fun PSJApp() {
         color = PSJLightBlue
     ) {
         when (currentPage) {
-            0 -> SplashScreen()
+    0 -> SplashScreen()
 
-            1 -> WelcomeScreen(
-                onStart = { currentPage = 2 }
-            )
+    1 -> WelcomeScreen(
+        onStart = { currentPage = 2 }
+    )
 
-            2 -> LoginScreen(
-                authRepository = authRepository,
-                onBack = { currentPage = 1 },
-                onLoginSuccess = {
-                    loggedInAccount = it
-                    currentPage = 3
-                },
-                onRegistration = {
-                    Toast.makeText(
-                        context,
-                        "Formulir pendaftaran akan disiapkan pada tahap berikutnya.",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            )
-
-            3 -> loggedInAccount?.let { account ->
-                DashboardScreen(
-                    account = account,
-                    onLogout = {
-                        authRepository.logout()
-                        loggedInAccount = null
-                        currentPage = 1
-                    }
-                )
-            }
+    2 -> LoginScreen(
+        authRepository = authRepository,
+        onBack = { currentPage = 1 },
+        onLoginSuccess = {
+            loggedInAccount = it
+            currentPage = 3
+        },
+        onRegistration = {
+            currentPage = 4
         }
+    )
+
+    3 -> loggedInAccount?.let { account ->
+        DashboardScreen(
+            account = account,
+            onLogout = {
+                authRepository.logout()
+                loggedInAccount = null
+                currentPage = 1
+            }
+        )
     }
+
+    4 -> PSJRegistrationScreen(
+        onBack = {
+            currentPage = 2
+        }
+    )
 }
 
 @Composable
