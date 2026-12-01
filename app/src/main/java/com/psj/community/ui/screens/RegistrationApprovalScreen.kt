@@ -43,8 +43,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.psj.community.data.model.PSJRegistration
-import com.psj.community.data.repository.PSJRegistrationRepository
 import com.psj.community.data.model.UserAccount
+import com.psj.community.data.repository.PSJRegistrationRepository
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -111,11 +111,11 @@ fun RegistrationApprovalScreen(
             errorMessage = ""
 
             repository.getRegistrations().fold(
-                onSuccess = {
-                    registrations = it
+                onSuccess = { data ->
+                    registrations = data
                 },
-                onFailure = {
-                    errorMessage = it.localizedMessage
+                onFailure = { error ->
+                    errorMessage = error.localizedMessage
                         ?: "Gagal memuat data pendaftaran."
                 }
             )
@@ -372,7 +372,7 @@ fun RegistrationApprovalScreen(
                 "Apakah pendaftaran ini diteruskan kepada Super Admin?"
 
             "super_approve" ->
-                "Pendaftaran akan disetujui, nomor anggota dibuat, akun Firebase dibuat, dan email pengaturan password dikirim."
+                "Pendaftaran akan disetujui melalui proses persetujuan Super Admin."
 
             else ->
                 "Apakah kamu yakin ingin menolak pendaftaran ini?"
@@ -404,12 +404,15 @@ fun RegistrationApprovalScreen(
 
                     OutlinedTextField(
                         value = note,
-                        onValueChange = { note = it },
+                        onValueChange = { newValue ->
+                            note = newValue
+                        },
                         modifier = Modifier.fillMaxWidth(),
                         label = {
                             Text("Catatan (opsional)")
                         },
-                        minLines = 2,
+                        singleLine = false,
+                        maxLines = 4,
                         enabled = !isProcessing
                     )
 
@@ -417,7 +420,9 @@ fun RegistrationApprovalScreen(
                         Spacer(Modifier.height(14.dp))
 
                         CircularProgressIndicator(
-                            modifier = Modifier.align(Alignment.CenterHorizontally),
+                            modifier = Modifier.align(
+                                Alignment.CenterHorizontally
+                            ),
                             color = RegistrationBlue
                         )
                     }
@@ -443,38 +448,47 @@ fun RegistrationApprovalScreen(
                             errorMessage = ""
 
                             val result = when (dialogAction) {
+
                                 "admin_verify" -> {
                                     repository.verifyByAdmin(
                                         registrationId = registration.id,
                                         approved = true,
                                         note = note
-                                    ).map { "Pendaftaran diteruskan kepada Super Admin." }
+                                    ).map {
+                                        "Pendaftaran diteruskan kepada Super Admin."
+                                    }
                                 }
 
                                 "super_approve" -> {
-                                    repository.approveBySuperAdmin(
+                                    repository.decideBySuperAdmin(
                                         registrationId = registration.id,
+                                        approved = true,
                                         note = note
-                                    )
+                                    ).map {
+                                        "Pendaftaran berhasil disetujui."
+                                    }
                                 }
 
                                 else -> {
-                                    repository.rejectBySuperAdmin(
+                                    repository.decideBySuperAdmin(
                                         registrationId = registration.id,
+                                        approved = false,
                                         note = note
-                                    ).map { "Pendaftaran berhasil ditolak." }
+                                    ).map {
+                                        "Pendaftaran berhasil ditolak."
+                                    }
                                 }
                             }
 
                             result.fold(
-                                onSuccess = {
-                                    infoMessage = it
+                                onSuccess = { messageResult ->
+                                    infoMessage = messageResult
                                     selectedRegistration = null
                                     dialogAction = ""
                                     loadRegistrations()
                                 },
-                                onFailure = {
-                                    errorMessage = it.localizedMessage
+                                onFailure = { error ->
+                                    errorMessage = error.localizedMessage
                                         ?: "Proses gagal dilakukan."
                                 }
                             )
@@ -660,7 +674,7 @@ private fun RegistrationCard(
 
             if (registration.status == "approved") {
                 Text(
-                    "Akun anggota telah diproses. Jika email pengaturan password gagal diterima, persetujuan dapat dicoba kembali melalui Worker.",
+                    "Pendaftaran telah disetujui.",
                     color = RegistrationGreen,
                     fontSize = 11.sp
                 )
