@@ -70,7 +70,6 @@ fun PSJApp() {
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
     val authRepository = remember { FirebaseAuthRepository() }
-    val context = LocalContext.current
 
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(1800)
@@ -82,43 +81,49 @@ fun PSJApp() {
         color = PSJLightBlue
     ) {
         when (currentPage) {
-    0 -> SplashScreen()
 
-    1 -> WelcomeScreen(
-        onStart = { currentPage = 2 }
-    )
+            0 -> SplashScreen()
 
-    2 -> LoginScreen(
-        authRepository = authRepository,
-        onBack = { currentPage = 1 },
-        onLoginSuccess = {
-            loggedInAccount = it
-            currentPage = 3
-        },
-        onRegistration = {
-            currentPage = 4
+            1 -> WelcomeScreen(
+                onStart = {
+                    currentPage = 2
+                }
+            )
+
+            2 -> LoginScreen(
+                authRepository = authRepository,
+                onBack = {
+                    currentPage = 1
+                },
+                onLoginSuccess = {
+                    loggedInAccount = it
+                    currentPage = 3
+                },
+                onRegistration = {
+                    currentPage = 4
+                }
+            )
+
+            3 -> loggedInAccount?.let { account ->
+                DashboardScreen(
+                    account = account,
+                    onLogout = {
+                        authRepository.logout()
+                        loggedInAccount = null
+                        currentPage = 1
+                    },
+                    onRegistration = {
+                        currentPage = 4
+                    }
+                )
+            }
+
+            4 -> PSJRegistrationScreen(
+                onBack = {
+                    currentPage = 2
+                }
+            )
         }
-    )
-
-    3 -> loggedInAccount?.let { account ->
-       DashboardScreen(
-    account = account,
-    onLogout = {
-        authRepository.logout()
-        loggedInAccount = null
-        currentPage = 1
-    },
-    onRegistration = {
-        currentPage = 4
-    }
-)
-
-       4 -> PSJRegistrationScreen(
-        onBack = {
-            currentPage = 2
-        }
-    )
-}
     }
 }
 
