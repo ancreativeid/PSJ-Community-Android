@@ -101,15 +101,17 @@ fun PSJApp() {
     )
 
     3 -> loggedInAccount?.let { account ->
-        DashboardScreen(
-            account = account,
-            onLogout = {
-                authRepository.logout()
-                loggedInAccount = null
-                currentPage = 1
-            }
-        )
+       DashboardScreen(
+    account = account,
+    onLogout = {
+        authRepository.logout()
+        loggedInAccount = null
+        currentPage = 1
+    },
+    onRegistration = {
+        currentPage = 4
     }
+)
 
        4 -> PSJRegistrationScreen(
         onBack = {
@@ -667,7 +669,8 @@ fun LoginScreen(
 @Composable
 fun DashboardScreen(
     account: UserAccount,
-    onLogout: () -> Unit
+    onLogout: () -> Unit,
+    onRegistration: () -> Unit
 ) {
     val context = LocalContext.current
     val drawerState = rememberDrawerState(
@@ -976,17 +979,15 @@ LaunchedEffect(selectedMenu) {
                     // KEANGGOTAAN
                     DrawerSectionTitle("KEANGGOTAAN")
 
-                    DrawerMenuItem(
-                        icon = "➕",
-                        title = "Pendaftaran Anggota"
-                    ) {
-                        openDrawerMenu(
-                            "Pendaftaran Anggota",
-                            scope,
-                            drawerState,
-                            context
-                        )
-                    }
+                  DrawerMenuItem(
+    icon = "➕",
+    title = "Pendaftaran Anggota"
+) {
+    scope.launch {
+        drawerState.close()
+        onRegistration()
+    }
+}
 
                     DrawerMenuItem(
                         icon = "📤",
