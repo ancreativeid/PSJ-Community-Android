@@ -349,16 +349,14 @@ private fun RegistrationField(
         value = value,
         onValueChange = onValueChange,
         modifier = Modifier.fillMaxWidth(),
-        label = { Text(label) },
+        label = {
+            Text(text = label)
+        },
         singleLine = singleLine,
         minLines = if (singleLine) 1 else 3,
         keyboardOptions = KeyboardOptions(
             keyboardType = keyboardType
         ),
-        shape = RoundedCornerShape(12.dp),
-        colors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = PSJBlue,
-            focusedLabelColor = PSJBlue
-        )
+        shape = RoundedCornerShape(12.dp)
     )
 } 
