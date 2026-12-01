@@ -111,11 +111,13 @@ fun PSJApp() {
         )
     }
 
-    4 -> PSJRegistrationScreen(
+       4 -> PSJRegistrationScreen(
         onBack = {
             currentPage = 2
         }
     )
+}
+    }
 }
 
 @Composable
