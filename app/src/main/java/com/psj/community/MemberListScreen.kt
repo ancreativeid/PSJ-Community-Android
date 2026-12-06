@@ -2,6 +2,8 @@
 
 package com.psj.community
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.background
@@ -18,18 +20,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.tasks.await
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.model.PSJMemberProfile
 import androidx.compose.foundation.verticalScroll
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.runtime.produceState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
@@ -43,6 +43,27 @@ private data class PSJMemberItem(
     val profile: PSJMemberProfile
 )
 
+// =====================================================
+// PEMBACA FIELD FIREBASE
+// =====================================================
+
+private fun readMemberString(
+    snapshot: DataSnapshot,
+    vararg keys: String
+): String {
+    for (key in keys) {
+        val value = snapshot.child(key)
+            .getValue(String::class.java)
+            ?.trim()
+
+        if (!value.isNullOrBlank()) {
+            return value
+        }
+    }
+
+    return ""
+}
+
 @Composable
 fun MemberListScreen(
     account: UserAccount,
@@ -51,13 +72,14 @@ fun MemberListScreen(
     var members by remember {
         mutableStateOf<List<PSJMemberItem>>(emptyList())
     }
-    
+
     var selectedMember by remember {
-    mutableStateOf<PSJMemberItem?>(null)
-}
+        mutableStateOf<PSJMemberItem?>(null)
+    }
+
     var showEditProfile by remember {
-    mutableStateOf(false)
-}
+        mutableStateOf(false)
+    }
 
     var searchQuery by remember {
         mutableStateOf("")
@@ -71,280 +93,261 @@ fun MemberListScreen(
         mutableStateOf("")
     }
 
-   var reloadKey by remember {
-    mutableStateOf(0)
-}
-LaunchedEffect(reloadKey) {
-    isLoading = true
-    errorMessage = ""
+    var reloadKey by remember {
+        mutableStateOf(0)
+    }
 
-    try {
-        val database = FirebaseDatabase
-            .getInstance(PSJ_DATABASE_URL)
-            .reference
-            .child("members")
+    // =================================================
+    // MEMUAT DATA ANGGOTA
+    // HANYA MEMBACA members/active
+    // =================================================
 
-        // Sumber utama: daftar anggota aktif.
-        val activeSnapshot = database
-            .child("active")
-            .get()
-            .await()
+    LaunchedEffect(reloadKey) {
+        isLoading = true
+        errorMessage = ""
 
-        // Sumber cadangan: data anggota di root members.
-        val rootSnapshot = database
-            .get()
-            .await()
+        try {
+            val activeSnapshot = FirebaseDatabase
+                .getInstance(PSJ_DATABASE_URL)
+                .reference
+                .child("members")
+                .child("active")
+                .get()
+                .await()
 
-        val result = activeSnapshot.children.mapNotNull { activeChild ->
+            val result = activeSnapshot.children.mapNotNull { memberSnapshot ->
 
-            val memberId = activeChild.key
-                ?: return@mapNotNull null
+                val memberId = memberSnapshot.key
+                    ?: return@mapNotNull null
 
-            if (!memberId.matches(Regex("PSJ-\\d{3}"))) {
-                return@mapNotNull null
-            }
-
-            // Data utama dan cadangan.
-            val rootChild = rootSnapshot.child(memberId)
-
-            // Membaca field dari active terlebih dahulu,
-            // kemudian mencari di root jika kosong.
-            fun readString(vararg keys: String): String {
-                for (key in keys) {
-
-                    val activeValue = activeChild
-                        .child(key)
-                        .getValue(String::class.java)
-                        ?.trim()
-
-                    if (!activeValue.isNullOrBlank()) {
-                        return activeValue
-                    }
-
-                    val rootValue = rootChild
-                        .child(key)
-                        .getValue(String::class.java)
-                        ?.trim()
-
-                    if (!rootValue.isNullOrBlank()) {
-                        return rootValue
-                    }
+                if (!memberId.matches(Regex("PSJ-\\d{3}"))) {
+                    return@mapNotNull null
                 }
 
-                return ""
-            }
+                // Membaca model profil dari data anggota aktif.
+                val activeProfile = memberSnapshot.getValue(
+                    PSJMemberProfile::class.java
+                ) ?: PSJMemberProfile()
 
-            val activeProfile = activeChild.getValue(
-                PSJMemberProfile::class.java
-            ) ?: PSJMemberProfile()
+                // NAMA LENGKAP
+                val name = readMemberString(
+                    memberSnapshot,
+                    "nama",
+                    "namaLengkap",
+                    "name"
+                ).ifBlank {
+                    activeProfile.name
+                }.ifBlank {
+                    "Nama belum tersedia"
+                }
 
-            val rootProfile = rootChild.getValue(
-                PSJMemberProfile::class.java
-            ) ?: PSJMemberProfile()
+                // NAMA PANGGILAN
+                val nickname = readMemberString(
+                    memberSnapshot,
+                    "namaPanggilan",
+                    "panggilan",
+                    "nickname"
+                ).ifBlank {
+                    activeProfile.nickname
+                }
 
-            val name = readString(
-                "nama",
-                "name"
-            ).ifBlank {
-                activeProfile.name
-            }.ifBlank {
-                rootProfile.name
-            }.ifBlank {
-                "Nama belum tersedia"
-            }
+                // ALAMAT
+                val address = readMemberString(
+                    memberSnapshot,
+                    "alamat",
+                    "alamatDomisili",
+                    "address"
+                ).ifBlank {
+                    activeProfile.address
+                }
 
-            val nickname = readString(
-                "namaPanggilan",
-                "nickname"
-            ).ifBlank {
-                activeProfile.nickname
-            }.ifBlank {
-                rootProfile.nickname
-            }
+                // TANGGAL LAHIR
+                val birthDate = readMemberString(
+                    memberSnapshot,
+                    "tanggalLahir",
+                    "birthDate"
+                ).ifBlank {
+                    activeProfile.birthDate
+                }
 
-            val address = readString(
-                "alamat",
-                "address"
-            ).ifBlank {
-                activeProfile.address
-            }.ifBlank {
-                rootProfile.address
-            }
+                // WILAYAH
+                val region = readMemberString(
+                    memberSnapshot,
+                    "wilayah",
+                    "region"
+                ).ifBlank {
+                    activeProfile.region
+                }
 
-            val birthDate = readString(
-                "tanggalLahir",
-                "birthDate"
-            ).ifBlank {
-                activeProfile.birthDate
-            }.ifBlank {
-                rootProfile.birthDate
-            }
+                // JABATAN
+                val position = readMemberString(
+                    memberSnapshot,
+                    "jabatan",
+                    "position"
+                ).ifBlank {
+                    activeProfile.position
+                }
 
-            val region = readString(
-                "wilayah",
-                "region"
-            ).ifBlank {
-                activeProfile.region
-            }.ifBlank {
-                rootProfile.region
-            }
+                // JENIS KELAMIN
+                val gender = readMemberString(
+                    memberSnapshot,
+                    "gender",
+                    "jenisKelamin"
+                ).ifBlank {
+                    activeProfile.gender
+                }
 
-            val position = readString(
-                "jabatan",
-                "position"
-            ).ifBlank {
-                activeProfile.position
-            }.ifBlank {
-                rootProfile.position
-            }
+                // EMAIL
+                val email = readMemberString(
+                    memberSnapshot,
+                    "email"
+                ).ifBlank {
+                    activeProfile.email
+                }
 
-            val gender = readString(
-                "gender"
-            ).ifBlank {
-                activeProfile.gender
-            }.ifBlank {
-                rootProfile.gender
-            }
+                // WHATSAPP
+                val whatsapp = readMemberString(
+                    memberSnapshot,
+                    "whatsapp",
+                    "noHp",
+                    "nomorHp",
+                    "phone"
+                ).ifBlank {
+                    activeProfile.whatsapp
+                }
 
-            val email = readString(
-                "email"
-            ).ifBlank {
-                activeProfile.email
-            }.ifBlank {
-                rootProfile.email
-            }
+                // TEMPAT LAHIR
+                val birthPlace = readMemberString(
+                    memberSnapshot,
+                    "tempatLahir",
+                    "birthPlace"
+                ).ifBlank {
+                    activeProfile.birthPlace
+                }
 
-            val whatsapp = readString(
-                "whatsapp",
-                "noHp",
-                "phone"
-            ).ifBlank {
-                activeProfile.whatsapp
-            }.ifBlank {
-                rootProfile.whatsapp
-            }
+                // FOTO PROFIL
+                val photoUrl = readMemberString(
+                    memberSnapshot,
+                    "photoUrl",
+                    "fotoUrl",
+                    "foto"
+                ).ifBlank {
+                    activeProfile.photoUrl
+                }
 
-            val birthPlace = readString(
-                "tempatLahir",
-                "birthPlace"
-            ).ifBlank {
-                activeProfile.birthPlace
-            }.ifBlank {
-                rootProfile.birthPlace
-            }
+                // INSTAGRAM
+                val instagram = readMemberString(
+                    memberSnapshot,
+                    "instagram"
+                ).ifBlank {
+                    activeProfile.instagram
+                }
 
-            val photoUrl = readString(
-                "photoUrl",
-                "fotoUrl"
-            ).ifBlank {
-                activeProfile.photoUrl
-            }.ifBlank {
-                rootProfile.photoUrl
-            }
+                // TIKTOK
+                val tiktok = readMemberString(
+                    memberSnapshot,
+                    "tiktok"
+                ).ifBlank {
+                    activeProfile.tiktok
+                }
 
-            val instagram = readString(
-                "instagram"
-            ).ifBlank {
-                activeProfile.instagram
-            }.ifBlank {
-                rootProfile.instagram
-            }
+                // DIVISI
+                val division = readMemberString(
+                    memberSnapshot,
+                    "divisi",
+                    "division"
+                ).ifBlank {
+                    activeProfile.division
+                }
 
-            val tiktok = readString(
-                "tiktok"
-            ).ifBlank {
-                activeProfile.tiktok
-            }.ifBlank {
-                rootProfile.tiktok
-            }
+                // TANGGAL BERGABUNG
+                val joinDate = readMemberString(
+                    memberSnapshot,
+                    "tanggalBergabung",
+                    "joinDate"
+                ).ifBlank {
+                    activeProfile.joinDate
+                }
 
-            val division = readString(
-                "divisi",
-                "division"
-            ).ifBlank {
-                activeProfile.division
-            }.ifBlank {
-                rootProfile.division
-            }
+                // STATUS
+                val statusValue = readMemberString(
+                    memberSnapshot,
+                    "status"
+                )
 
-            val joinDate = readString(
-                "tanggalBergabung",
-                "joinDate"
-            ).ifBlank {
-                activeProfile.joinDate
-            }.ifBlank {
-                rootProfile.joinDate
-            }
-
-            val statusValue = readString(
-                "status"
-            )
-
-            val isActive = activeChild
-                .child("aktif")
-                .getValue(Boolean::class.java)
-                ?: rootChild
+                val isActive = memberSnapshot
                     .child("aktif")
                     .getValue(Boolean::class.java)
 
-            val finalStatus = when {
-                isActive == true -> "active"
-                isActive == false -> "nonactive"
-                statusValue.equals("aktif", true) -> "active"
-                statusValue.equals("active", true) -> "active"
-                statusValue.isNotBlank() -> statusValue
-                else -> activeProfile.status
+                val finalStatus = when {
+                    isActive == true -> "active"
+                    isActive == false -> "nonactive"
+
+                    statusValue.equals("aktif", true) -> "active"
+                    statusValue.equals("active", true) -> "active"
+
+                    statusValue.isNotBlank() -> statusValue
+
+                    else -> activeProfile.status
+                }
+
+                // MEMBENTUK PROFIL ANGGOTA
+                val profile = activeProfile.copy(
+                    id = memberId,
+                    name = name,
+                    nickname = nickname,
+                    address = address,
+                    birthDate = birthDate,
+                    region = region,
+                    position = position,
+                    gender = gender,
+                    email = email,
+                    whatsapp = whatsapp,
+                    birthPlace = birthPlace,
+                    photoUrl = photoUrl,
+                    instagram = instagram,
+                    tiktok = tiktok,
+                    division = division,
+                    joinDate = joinDate,
+                    status = finalStatus
+                )
+
+                PSJMemberItem(
+                    id = memberId,
+                    name = name,
+                    profile = profile
+                )
+
+            }.sortedBy {
+                it.id.substringAfter("-").toIntOrNull() ?: 0
             }
 
-            val profile = activeProfile.copy(
-                id = memberId,
-                name = name,
-                nickname = nickname,
-                address = address,
-                birthDate = birthDate,
-                region = region,
-                position = position,
-                gender = gender,
-                email = email,
-                whatsapp = whatsapp,
-                birthPlace = birthPlace,
-                photoUrl = photoUrl,
-                instagram = instagram,
-                tiktok = tiktok,
-                division = division,
-                joinDate = joinDate,
-                status = finalStatus
-            )
+            members = result
 
-            PSJMemberItem(
-                id = memberId,
-                name = name,
-                profile = profile
-            )
+            if (result.isEmpty()) {
+                errorMessage = "Belum ada data anggota aktif."
+            }
 
-        }.sortedBy {
-            it.id.substringAfter("-").toIntOrNull() ?: 0
+        } catch (e: Exception) {
+            errorMessage = e.localizedMessage
+                ?: "Gagal mengambil data anggota dari Firebase."
         }
 
-        members = result
-
-        if (result.isEmpty()) {
-            errorMessage = "Belum ada data anggota aktif."
-        }
-
-    } catch (e: Exception) {
-        errorMessage = e.localizedMessage
-            ?: "Gagal mengambil data anggota dari Firebase."
+        isLoading = false
     }
 
-    isLoading = false
-}
-   
+    // =================================================
+    // PENCARIAN ANGGOTA
+    // =================================================
 
     val filteredMembers = members.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
-                it.id.contains(searchQuery, ignoreCase = true)
+            it.id.contains(searchQuery, ignoreCase = true)
     }
+
+    // =================================================
+    // TAMPILAN HALAMAN
+    // =================================================
 
     Column(
         modifier = Modifier
@@ -353,7 +356,6 @@ LaunchedEffect(reloadKey) {
     ) {
 
         // HEADER HALAMAN
-
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -403,7 +405,6 @@ LaunchedEffect(reloadKey) {
         ) {
 
             // TOTAL ANGGOTA
-
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(16.dp),
@@ -414,6 +415,7 @@ LaunchedEffect(reloadKey) {
                     modifier = Modifier.padding(18.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+
                     Column(
                         modifier = Modifier.weight(1f)
                     ) {
@@ -444,35 +446,37 @@ LaunchedEffect(reloadKey) {
             Spacer(Modifier.height(14.dp))
 
             // PENCARIAN
-
             OutlinedTextField(
-    value = searchQuery,
-    onValueChange = {
-        searchQuery = it
-    },
-    modifier = Modifier.fillMaxWidth(),
-    singleLine = true,
-    label = {
-        Text(
-            "Cari nama atau ID anggota",
-            color = Color(0xFF0756A5)
-        )
-    },
-    placeholder = {
-        Text(
-            "Contoh: Alpian / PSJ-006",
-            color = Color(0xFF8292A5)
-        )
-    },
-    textStyle = androidx.compose.ui.text.TextStyle(
-        color = Color(0xFF172B4D),
-        fontSize = 14.sp
-    ),
-    shape = RoundedCornerShape(12.dp)
-)
+                value = searchQuery,
+                onValueChange = {
+                    searchQuery = it
+                },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = {
+                    Text(
+                        "Cari nama atau ID anggota",
+                        color = Color(0xFF0756A5)
+                    )
+                },
+                placeholder = {
+                    Text(
+                        "Contoh: Alpian / PSJ-006",
+                        color = Color(0xFF8292A5)
+                    )
+                },
+                textStyle = androidx.compose.ui.text.TextStyle(
+                    color = Color(0xFF172B4D),
+                    fontSize = 14.sp
+                ),
+                shape = RoundedCornerShape(12.dp)
+            )
+
+            Spacer(Modifier.height(10.dp))
+
             // DAFTAR ANGGOTA
- 
             when {
+
                 isLoading -> {
                     Box(
                         modifier = Modifier
@@ -550,7 +554,7 @@ LaunchedEffect(reloadKey) {
                         modifier = Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(9.dp)
                     ) {
-                        items<PSJMemberItem>(
+                        items(
                             items = filteredMembers,
                             key = { member -> member.id }
                         ) { member ->
@@ -569,10 +573,11 @@ LaunchedEffect(reloadKey) {
                                     modifier = Modifier.padding(14.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
+
                                     MemberRemotePhoto(
-    url = member.profile.photoUrl,
-    modifier = Modifier.size(43.dp)
-)
+                                        url = member.profile.photoUrl,
+                                        modifier = Modifier.size(43.dp)
+                                    )
 
                                     Spacer(Modifier.width(12.dp))
 
@@ -616,157 +621,164 @@ LaunchedEffect(reloadKey) {
                     }
                 }
             }
-        } // Penutup Column bagian dalam
+        }
 
-       // PROFIL ANGGOTA
-selectedMember?.let { member ->
+        // =================================================
+        // PROFIL ANGGOTA
+        // =================================================
 
-    val profile = member.profile
+        selectedMember?.let { member ->
 
-    if (showEditProfile) {
+            val profile = member.profile
 
-        MemberProfileRequestForm(
-            account = account,
-            profile = profile,
-            currentPhotoUrl = profile.photoUrl,
-            onClose = {
-                showEditProfile = false
-            },
-            onSubmitted = {
-                showEditProfile = false
-                selectedMember = null
-                reloadKey++
-            }
-        )
+            if (showEditProfile) {
 
-    } else {
+                MemberProfileRequestForm(
+                    account = account,
+                    profile = profile,
+                    currentPhotoUrl = profile.photoUrl,
+                    onClose = {
+                        showEditProfile = false
+                    },
+                    onSubmitted = {
+                        showEditProfile = false
+                        selectedMember = null
+                        reloadKey++
+                    }
+                )
 
-        AlertDialog(
-            onDismissRequest = {
-                selectedMember = null
-                showEditProfile = false
-            },
-            containerColor = Color.White,
+            } else {
 
-            title = {
-                Column {
-                    Text(
-                        "PROFIL ANGGOTA PSJ",
-                        color = Color(0xFF0756A5),
-                        fontSize = 19.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
+                AlertDialog(
+                    onDismissRequest = {
+                        selectedMember = null
+                        showEditProfile = false
+                    },
 
-                    Text(
-                        member.id,
-                        color = Color(0xFF52657D),
-                        fontSize = 12.sp
-                    )
-                }
-            },
+                    containerColor = Color.White,
 
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 430.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-
-                    MemberRemotePhoto(
-    url = profile.photoUrl,
-    modifier = Modifier
-        .size(100.dp)
-        .align(Alignment.CenterHorizontally)
-)
-
-ProfileSectionTitle("IDENTITAS ANGGOTA")
-
-ProfileInfoRow("Nama lengkap", profile.name)
-                    ProfileInfoRow("Nama panggilan", profile.nickname)
-                    ProfileInfoRow("Jenis kelamin", profile.gender)
-                    ProfileInfoRow("Tempat lahir", profile.birthPlace)
-                    ProfileInfoRow("Tanggal lahir", profile.birthDate)
-
-                    ProfileDivider()
-
-                    ProfileSectionTitle("DATA KEANGGOTAAN")
-
-                    ProfileInfoRow("ID anggota", member.id)
-                    ProfileInfoRow("Jabatan", profile.position)
-                    ProfileInfoRow("Divisi", profile.division)
-                    ProfileInfoRow("Wilayah / Korwil", profile.region)
-                    ProfileInfoRow("Tanggal bergabung", profile.joinDate)
-
-                    ProfileInfoRow(
-                        "Status",
-                        if (profile.status.equals("active", true)) {
-                            "AKTIF"
-                        } else {
-                            profile.status
-                        }
-                    )
-
-                    ProfileDivider()
-
-                    ProfileSectionTitle("INFORMASI KONTAK")
-
-                    ProfileInfoRow("Email", profile.email)
-                    ProfileInfoRow("WhatsApp", profile.whatsapp)
-                    ProfileInfoRow("Alamat", profile.address)
-
-                    ProfileDivider()
-
-                    ProfileSectionTitle("MEDIA SOSIAL")
-
-                    ProfileInfoRow("Instagram", profile.instagram)
-                    ProfileInfoRow("TikTok", profile.tiktok)
-                }
-            },
-
-            confirmButton = {
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-
-                    if (
-                        account.role == "admin" ||
-                        account.role == "super_admin"
-                    ) {
-                        TextButton(
-                            onClick = {
-                                showEditProfile = true
-                            }
-                        ) {
+                    title = {
+                        Column {
                             Text(
-                                "EDIT PROFIL",
+                                "PROFIL ANGGOTA PSJ",
                                 color = Color(0xFF0756A5),
-                                fontWeight = FontWeight.Bold
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+
+                            Text(
+                                member.id,
+                                color = Color(0xFF52657D),
+                                fontSize = 12.sp
                             )
                         }
-                    }
+                    },
 
-                    TextButton(
-                        onClick = {
-                            selectedMember = null
+                    text = {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(max = 430.dp)
+                                .verticalScroll(rememberScrollState()),
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+
+                            MemberRemotePhoto(
+                                url = profile.photoUrl,
+                                modifier = Modifier
+                                    .size(100.dp)
+                                    .align(Alignment.CenterHorizontally)
+                            )
+
+                            ProfileSectionTitle("IDENTITAS ANGGOTA")
+
+                            ProfileInfoRow("Nama lengkap", profile.name)
+                            ProfileInfoRow("Nama panggilan", profile.nickname)
+                            ProfileInfoRow("Jenis kelamin", profile.gender)
+                            ProfileInfoRow("Tempat lahir", profile.birthPlace)
+                            ProfileInfoRow("Tanggal lahir", profile.birthDate)
+
+                            ProfileDivider()
+
+                            ProfileSectionTitle("DATA KEANGGOTAAN")
+
+                            ProfileInfoRow("ID anggota", member.id)
+                            ProfileInfoRow("Jabatan", profile.position)
+                            ProfileInfoRow("Divisi", profile.division)
+                            ProfileInfoRow("Wilayah / Korwil", profile.region)
+                            ProfileInfoRow("Tanggal bergabung", profile.joinDate)
+
+                            ProfileInfoRow(
+                                "Status",
+                                if (profile.status.equals("active", true)) {
+                                    "AKTIF"
+                                } else {
+                                    profile.status
+                                }
+                            )
+
+                            ProfileDivider()
+
+                            ProfileSectionTitle("INFORMASI KONTAK")
+
+                            ProfileInfoRow("Email", profile.email)
+                            ProfileInfoRow("WhatsApp", profile.whatsapp)
+                            ProfileInfoRow("Alamat", profile.address)
+
+                            ProfileDivider()
+
+                            ProfileSectionTitle("MEDIA SOSIAL")
+
+                            ProfileInfoRow("Instagram", profile.instagram)
+                            ProfileInfoRow("TikTok", profile.tiktok)
                         }
-                    ) {
-                        Text(
-                            "TUTUP",
-                            color = Color(0xFF0756A5),
-                            fontWeight = FontWeight.Bold
-                        )
+                    },
+
+                    confirmButton = {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+
+                            if (
+                                account.role == "admin" ||
+                                account.role == "super_admin"
+                            ) {
+                                TextButton(
+                                    onClick = {
+                                        showEditProfile = true
+                                    }
+                                ) {
+                                    Text(
+                                        "EDIT PROFIL",
+                                        color = Color(0xFF0756A5),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            TextButton(
+                                onClick = {
+                                    selectedMember = null
+                                }
+                            ) {
+                                Text(
+                                    "TUTUP",
+                                    color = Color(0xFF0756A5),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
                     }
-                }
+                )
             }
-        )
+        }
     }
 }
 
-} // Penutup Column bagian luar
+// =====================================================
+// JUDUL BAGIAN PROFIL
+// =====================================================
 
-} // Penutup MemberListScreen
 @Composable
 private fun ProfileSectionTitle(title: String) {
     Text(
@@ -776,6 +788,10 @@ private fun ProfileSectionTitle(title: String) {
         fontWeight = FontWeight.ExtraBold
     )
 }
+
+// =====================================================
+// BARIS INFORMASI PROFIL
+// =====================================================
 
 @Composable
 private fun ProfileInfoRow(
@@ -803,6 +819,10 @@ private fun ProfileInfoRow(
     }
 }
 
+// =====================================================
+// PEMBATAS PROFIL
+// =====================================================
+
 @Composable
 private fun ProfileDivider() {
     Box(
@@ -812,6 +832,11 @@ private fun ProfileDivider() {
             .background(Color(0xFFE0E8F0))
     )
 }
+
+// =====================================================
+// FOTO PROFIL ANGGOTA
+// =====================================================
+
 @Composable
 private fun MemberRemotePhoto(
     url: String,
@@ -850,8 +875,13 @@ private fun MemberRemotePhoto(
             shape = CircleShape,
             color = Color(0xFFEAF3FC)
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                Text("👤", fontSize = 22.sp)
+            Box(
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "👤",
+                    fontSize = 22.sp
+                )
             }
         }
     }
