@@ -1,21 +1,30 @@
+```kotlin
 package com.psj.community
 
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.model.PSJAttendance
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.repository.PSJEventRepository
+import com.psj.community.data.repository.PSJAttendanceRepository
 import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -23,7 +32,8 @@ fun EventScreen(
     account: UserAccount,
     onBack: () -> Unit
 ) {
-    val repository = remember { PSJEventRepository() }
+    val eventRepo = remember { PSJEventRepository() }
+    val attendanceRepo = remember { PSJAttendanceRepository() }
     val scope = rememberCoroutineScope()
 
     val isAdmin = account.role == "admin" ||
@@ -36,8 +46,11 @@ fun EventScreen(
     var showForm by remember { mutableStateOf(false) }
     var editingEvent by remember { mutableStateOf<PSJEvent?>(null) }
     var deleteEvent by remember { mutableStateOf<PSJEvent?>(null) }
+    var detailEvent by remember { mutableStateOf<PSJEvent?>(null) }
+
     var saving by remember { mutableStateOf(false) }
 
+    // Form acara
     var title by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var date by remember { mutableStateOf("") }
@@ -47,18 +60,31 @@ fun EventScreen(
     var flyerUrl by remember { mutableStateOf("") }
     var attendanceEnabled by remember { mutableStateOf(true) }
 
+    // Form absensi
+    var attendanceEvent by remember { mutableStateOf<PSJEvent?>(null) }
+    var attendanceStatus by remember { mutableStateOf("HADIR") }
+    var attendanceReason by remember { mutableStateOf("") }
+    var submitting by remember { mutableStateOf(false) }
+    var attendanceError by remember { mutableStateOf("") }
+
+    // Rekap absensi
+    var recapEvent by remember { mutableStateOf<PSJEvent?>(null) }
+    var attendanceList by remember {
+        mutableStateOf(listOf<PSJAttendance>())
+    }
+    var loadingRecap by remember { mutableStateOf(false) }
+    var recapError by remember { mutableStateOf("") }
+
     fun loadEvents() {
         scope.launch {
             loading = true
             error = ""
 
-            val result = repository.getEvents()
-
-            result.onSuccess {
-                events = it
-            }.onFailure {
-                error = it.message ?: "Gagal mengambil data acara."
-            }
+            eventRepo.getEvents()
+                .onSuccess { events = it }
+                .onFailure {
+                    error = it.message ?: "Gagal mengambil data acara."
+                }
 
             loading = false
         }
@@ -77,6 +103,30 @@ fun EventScreen(
         showForm = true
     }
 
+    fun loadRecap(event: PSJEvent) {
+        if (!isAdmin) return
+
+        recapEvent = event
+        attendanceList = emptyList()
+        recapError = ""
+
+        scope.launch {
+            loadingRecap = true
+
+            attendanceRepo.getEventAttendance(event.id)
+                .onSuccess {
+                    attendanceList = it.sortedByDescending { row ->
+                        row.submittedAt
+                    }
+                }
+                .onFailure {
+                    recapError = it.message ?: "Gagal memuat data absensi."
+                }
+
+            loadingRecap = false
+        }
+    }
+
     LaunchedEffect(Unit) {
         loadEvents()
     }
@@ -84,8 +134,10 @@ fun EventScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(16.dp)
+            .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+
+        // HEADER
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically
@@ -94,22 +146,21 @@ fun EventScreen(
                 Text("‹ Kembali")
             }
 
-            Spacer(modifier = Modifier.width(8.dp))
-
             Text(
-                text = "ACARA KOMUNITAS",
-                style = MaterialTheme.typography.titleLarge
+                "ACARA KOMUNITAS",
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(Modifier.height(8.dp))
 
         Text(
-            text = "Kelola jadwal dan kegiatan PSJ Community.",
+            "Kelola jadwal dan kegiatan PSJ Community.",
             style = MaterialTheme.typography.bodyMedium
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
         if (isAdmin) {
             Button(
@@ -118,16 +169,11 @@ fun EventScreen(
             ) {
                 Text("+ TAMBAH ACARA")
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(Modifier.height(12.dp))
         }
 
         if (error.isNotBlank()) {
-            Text(
-                text = error,
-                color = MaterialTheme.colorScheme.error
-            )
-
+            Text(error, color = MaterialTheme.colorScheme.error)
             TextButton(onClick = { loadEvents() }) {
                 Text("Coba lagi")
             }
@@ -135,87 +181,155 @@ fun EventScreen(
 
         if (loading) {
             Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(30.dp),
+                Modifier.fillMaxWidth().padding(30.dp),
                 contentAlignment = Alignment.Center
             ) {
                 CircularProgressIndicator()
             }
         } else if (events.isEmpty()) {
             Text(
-                text = "Belum ada acara komunitas.",
+                "Belum ada acara komunitas.",
                 modifier = Modifier.padding(16.dp)
             )
         } else {
+
             LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                contentPadding = PaddingValues(bottom = 20.dp)
             ) {
                 items(events, key = { it.id }) { event ->
 
                     Card(
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surface
+                        ),
+                        elevation = CardDefaults.cardElevation(2.dp)
                     ) {
                         Column(
-    modifier = Modifier.padding(16.dp)
-) {
+                            modifier = Modifier.padding(14.dp)
+                        ) {
 
-    if (event.flyerUrl.isNotBlank()) {
-        AsyncImage(
-            model = event.flyerUrl,
-            contentDescription = "Flyer ${event.title}",
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(260.dp),
-            contentScale = ContentScale.Fit
-        )
+                            // FLYER
+                            if (event.flyerUrl.isNotBlank()) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(175.dp)
+                                        .background(
+                                            MaterialTheme.colorScheme.surfaceVariant,
+                                            RoundedCornerShape(10.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    AsyncImage(
+                                        model = event.flyerUrl,
+                                        contentDescription = "Flyer ${event.title}",
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(175.dp),
+                                        contentScale = ContentScale.Fit
+                                    )
+                                }
 
-        Spacer(modifier = Modifier.height(12.dp))
-    }
+                                Spacer(Modifier.height(12.dp))
+                            }
 
-    Text(
-        text = event.title,
-                                style = MaterialTheme.typography.titleMedium
+                            Text(
+                                event.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
                             )
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(Modifier.height(8.dp))
 
                             Text("Tanggal: ${event.date}")
-                            Text(
-                                "Waktu: ${event.startTime} - ${event.endTime}"
-                            )
+                            Text("Waktu: ${event.startTime} - ${event.endTime}")
                             Text("Lokasi: ${event.location}")
 
                             if (event.description.isNotBlank()) {
-                                Spacer(modifier = Modifier.height(8.dp))
-                                Text(event.description)
+                                Spacer(Modifier.height(8.dp))
+                                Text(
+                                    event.description,
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(Modifier.height(10.dp))
 
                             Text(
-                                text = if (event.attendanceEnabled)
-                                    "Absensi: Dibuka"
+                                if (event.attendanceEnabled)
+                                    "Absensi: DIBUKA"
                                 else
-                                    "Absensi: Ditutup"
+                                    "Absensi: DITUTUP",
+                                color = if (event.attendanceEnabled)
+                                    MaterialTheme.colorScheme.primary
+                                else
+                                    MaterialTheme.colorScheme.error,
+                                fontWeight = FontWeight.Bold
                             )
 
-                            if (isAdmin) {
-                                Spacer(modifier = Modifier.height(12.dp))
+                            Spacer(Modifier.height(12.dp))
 
-                                Row {
+                            // DETAIL UNTUK SEMUA ANGGOTA
+                            OutlinedButton(
+                                onClick = { detailEvent = event },
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("DETAIL ACARA")
+                            }
+
+                            Spacer(Modifier.height(6.dp))
+
+                            // ABSENSI UNTUK ANGGOTA
+                            Button(
+                                onClick = {
+                                    attendanceEvent = event
+                                    attendanceStatus = "HADIR"
+                                    attendanceReason = ""
+                                    attendanceError = ""
+                                },
+                                enabled = event.attendanceEnabled &&
+                                        account.memberId.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("ISI ABSENSI")
+                            }
+
+                            if (account.memberId.isBlank()) {
+                                Text(
+                                    "ID anggota belum tersedia pada akun.",
+                                    color = MaterialTheme.colorScheme.error,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
+                            }
+
+                            // KHUSUS ADMIN DAN SUPER ADMIN
+                            if (isAdmin) {
+                                Spacer(Modifier.height(10.dp))
+                                HorizontalDivider()
+                                Spacer(Modifier.height(8.dp))
+
+                                Button(
+                                    onClick = { loadRecap(event) },
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text("DATA ABSENSI")
+                                }
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceEvenly
+                                ) {
                                     TextButton(
-                                        onClick = {
-                                            resetForm(event)
-                                        }
+                                        onClick = { resetForm(event) }
                                     ) {
                                         Text("Edit")
                                     }
 
                                     TextButton(
-                                        onClick = {
-                                            deleteEvent = event
-                                        }
+                                        onClick = { deleteEvent = event }
                                     ) {
                                         Text(
                                             "Hapus",
@@ -231,68 +345,371 @@ fun EventScreen(
         }
     }
 
+    // DETAIL ACARA
+    detailEvent?.let { event ->
+        AlertDialog(
+            onDismissRequest = { detailEvent = null },
+            title = { Text("Detail Acara") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 430.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    if (event.flyerUrl.isNotBlank()) {
+                        AsyncImage(
+                            model = event.flyerUrl,
+                            contentDescription = "Flyer acara",
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(170.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                        Spacer(Modifier.height(10.dp))
+                    }
+
+                    Text(
+                        event.title,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text("Tanggal: ${event.date}")
+                    Text("Waktu: ${event.startTime} - ${event.endTime}")
+                    Text("Lokasi: ${event.location}")
+                    Spacer(Modifier.height(10.dp))
+                    Text("Deskripsi", fontWeight = FontWeight.Bold)
+                    Text(event.description.ifBlank { "Tidak ada deskripsi." })
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        if (event.attendanceEnabled)
+                            "Absensi: DIBUKA"
+                        else
+                            "Absensi: DITUTUP"
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { detailEvent = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    // FORM ABSENSI
+    attendanceEvent?.let { event ->
+        AlertDialog(
+            onDismissRequest = {
+                if (!submitting) attendanceEvent = null
+            },
+            title = { Text("Isi Absensi") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 400.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        event.title,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text("ID Anggota: ${account.memberId}")
+                    Text("Nama: ${account.displayName}")
+
+                    Spacer(Modifier.height(14.dp))
+                    Text("Status Kehadiran", fontWeight = FontWeight.Bold)
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = attendanceStatus == "HADIR",
+                            onClick = {
+                                attendanceStatus = "HADIR"
+                                attendanceReason = ""
+                            }
+                        )
+                        Text("HADIR")
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(
+                            selected = attendanceStatus == "TIDAK HADIR",
+                            onClick = {
+                                attendanceStatus = "TIDAK HADIR"
+                            }
+                        )
+                        Text("TIDAK HADIR")
+                    }
+
+                    if (attendanceStatus == "TIDAK HADIR") {
+                        OutlinedTextField(
+                            value = attendanceReason,
+                            onValueChange = { attendanceReason = it },
+                            label = { Text("Alasan Tidak Hadir") },
+                            modifier = Modifier.fillMaxWidth(),
+                            minLines = 2
+                        )
+                    }
+
+                    if (attendanceError.isNotBlank()) {
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            attendanceError,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = !submitting,
+                    onClick = {
+                        if (
+                            attendanceStatus == "TIDAK HADIR" &&
+                            attendanceReason.isBlank()
+                        ) {
+                            attendanceError = "Alasan tidak hadir wajib diisi."
+                            return@Button
+                        }
+
+                        submitting = true
+                        attendanceError = ""
+
+                        val data = PSJAttendance(
+                            eventId = event.id,
+                            memberId = account.memberId,
+                            memberName = account.displayName,
+                            status = attendanceStatus,
+                            reason = attendanceReason.trim()
+                        )
+
+                        scope.launch {
+                            attendanceRepo.submitAttendance(data)
+                                .onSuccess {
+                                    attendanceEvent = null
+                                }
+                                .onFailure {
+                                    attendanceError =
+                                        it.message ?: "Gagal mengirim absensi."
+                                }
+
+                            submitting = false
+                        }
+                    }
+                ) {
+                    Text(if (submitting) "Mengirim..." else "KIRIM ABSENSI")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = { attendanceEvent = null },
+                    enabled = !submitting
+                ) {
+                    Text("Batal")
+                }
+            }
+        )
+    }
+
+    // REKAP ABSENSI KHUSUS ADMIN
+    recapEvent?.let { event ->
+
+        val totalHadir = attendanceList.count { it.status == "HADIR" }
+        val totalTidakHadir =
+            attendanceList.count { it.status == "TIDAK HADIR" }
+
+        AlertDialog(
+            onDismissRequest = { recapEvent = null },
+            title = { Text("DATA ABSENSI") },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 500.dp)
+                        .fillMaxWidth()
+                ) {
+                    Text(
+                        event.title,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text("Tanggal: ${event.date}")
+
+                    Spacer(Modifier.height(10.dp))
+
+                    if (loadingRecap) {
+                        Box(
+                            Modifier.fillMaxWidth().padding(24.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            CircularProgressIndicator()
+                        }
+                    } else if (recapError.isNotBlank()) {
+                        Text(
+                            recapError,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        TextButton(onClick = { loadRecap(event) }) {
+                            Text("Coba lagi")
+                        }
+                    } else {
+
+                        Card(
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = CardDefaults.cardColors(
+                                containerColor =
+                                    MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            Column(Modifier.padding(12.dp)) {
+                                Text(
+                                    "RINGKASAN ABSENSI",
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Spacer(Modifier.height(6.dp))
+                                Text("Total mengisi: ${attendanceList.size}")
+                                Text(
+                                    "HADIR: $totalHadir",
+                                    color = MaterialTheme.colorScheme.primary,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    "TIDAK HADIR: $totalTidakHadir",
+                                    color = MaterialTheme.colorScheme.error,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+
+                        Spacer(Modifier.height(12.dp))
+                        Text("DAFTAR ANGGOTA", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(6.dp))
+
+                        if (attendanceList.isEmpty()) {
+                            Text("Belum ada data absensi.")
+                        } else {
+                            LazyColumn(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .weight(1f),
+                                verticalArrangement =
+                                    Arrangement.spacedBy(8.dp)
+                            ) {
+                                items(
+                                    attendanceList,
+                                    key = { it.memberId }
+                                ) { item ->
+                                    Card(
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Column(Modifier.padding(10.dp)) {
+                                            Text(
+                                                item.memberName.ifBlank {
+                                                    "Nama tidak tersedia"
+                                                },
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text("ID: ${item.memberId}")
+                                            Text(
+                                                "Status: ${item.status}",
+                                                color = if (
+                                                    item.status == "HADIR"
+                                                ) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.error
+                                                },
+                                                fontWeight = FontWeight.Bold
+                                            )
+
+                                            if (
+                                                item.status == "TIDAK HADIR" &&
+                                                item.reason.isNotBlank()
+                                            ) {
+                                                Text("Alasan: ${item.reason}")
+                                            }
+
+                                            val waktu =
+                                                if (item.submittedAt > 0L) {
+                                                    SimpleDateFormat(
+                                                        "dd MMM yyyy, HH:mm",
+                                                        Locale("id", "ID")
+                                                    ).format(
+                                                        Date(item.submittedAt)
+                                                    )
+                                                } else {
+                                                    "Tidak tersedia"
+                                                }
+
+                                            Text(
+                                                "Waktu isi: $waktu",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { recapEvent = null }) {
+                    Text("Tutup")
+                }
+            }
+        )
+    }
+
+    // FORM TAMBAH / EDIT ACARA
     if (showForm) {
         AlertDialog(
             onDismissRequest = {
                 if (!saving) showForm = false
             },
             title = {
-                Text(
-                    if (editingEvent == null)
-                        "Tambah Acara"
-                    else
-                        "Edit Acara"
-                )
+                Text(if (editingEvent == null) "Tambah Acara" else "Edit Acara")
             },
             text = {
                 Column(
-    modifier = Modifier
-        .heightIn(max = 480.dp)
-        .verticalScroll(rememberScrollState())
-) {
-
+                    Modifier
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
                     OutlinedTextField(
                         value = title,
                         onValueChange = { title = it },
                         label = { Text("Nama Acara") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = description,
                         onValueChange = { description = it },
                         label = { Text("Deskripsi") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = date,
                         onValueChange = { date = it },
                         label = { Text("Tanggal (YYYY-MM-DD)") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = startTime,
                         onValueChange = { startTime = it },
                         label = { Text("Jam Mulai (HH:mm)") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = endTime,
                         onValueChange = { endTime = it },
                         label = { Text("Jam Selesai (HH:mm)") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = location,
                         onValueChange = { location = it },
                         label = { Text("Lokasi") },
                         modifier = Modifier.fillMaxWidth()
                     )
-
                     OutlinedTextField(
                         value = flyerUrl,
                         onValueChange = { flyerUrl = it },
@@ -300,19 +717,14 @@ fun EventScreen(
                         modifier = Modifier.fillMaxWidth()
                     )
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             "Buka Absensi",
                             modifier = Modifier.weight(1f)
                         )
-
                         Switch(
                             checked = attendanceEnabled,
-                            onCheckedChange = {
-                                attendanceEnabled = it
-                            }
+                            onCheckedChange = { attendanceEnabled = it }
                         )
                     }
                 }
@@ -327,12 +739,12 @@ fun EventScreen(
                             startTime.isBlank() ||
                             location.isBlank()
                         ) {
-                            error = "Nama, tanggal, jam mulai, dan lokasi wajib diisi."
+                            error =
+                                "Nama, tanggal, jam mulai, dan lokasi wajib diisi."
                             return@Button
                         }
 
                         saving = true
-
                         val old = editingEvent
 
                         val event = PSJEvent(
@@ -351,9 +763,9 @@ fun EventScreen(
 
                         scope.launch {
                             val result = if (old == null) {
-                                repository.addEvent(event)
+                                eventRepo.addEvent(event)
                             } else {
-                                repository.updateEvent(event)
+                                eventRepo.updateEvent(event)
                             }
 
                             result.onSuccess {
@@ -382,26 +794,26 @@ fun EventScreen(
         )
     }
 
+    // HAPUS ACARA
     deleteEvent?.let { event ->
         AlertDialog(
             onDismissRequest = { deleteEvent = null },
             title = { Text("Hapus Acara?") },
-            text = {
-                Text("Acara '${event.title}' akan dihapus.")
-            },
+            text = { Text("Acara '${event.title}' akan dihapus.") },
             confirmButton = {
                 Button(
                     onClick = {
                         scope.launch {
-                            val result = repository.deleteEvent(event.id)
-
-                            result.onSuccess {
-                                deleteEvent = null
-                                loadEvents()
-                            }.onFailure {
-                                error = it.message ?: "Gagal menghapus acara."
-                                deleteEvent = null
-                            }
+                            eventRepo.deleteEvent(event.id)
+                                .onSuccess {
+                                    deleteEvent = null
+                                    loadEvents()
+                                }
+                                .onFailure {
+                                    error =
+                                        it.message ?: "Gagal menghapus acara."
+                                    deleteEvent = null
+                                }
                         }
                     }
                 ) {
@@ -409,12 +821,11 @@ fun EventScreen(
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = { deleteEvent = null }
-                ) {
+                TextButton(onClick = { deleteEvent = null }) {
                     Text("Batal")
                 }
             }
         )
     }
 }
+```
