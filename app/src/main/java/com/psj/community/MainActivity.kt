@@ -983,14 +983,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "💰",
-                        title = "Kas Digital"
+                        title = "Kas Digital",
+                        selected = selectedMenu == "Kas Digital"
                     ) {
-                        openDrawerMenu(
-                            "Kas Digital",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Kas Digital"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerMenuItem(
@@ -1157,6 +1154,13 @@ fun DashboardScreen(
         } else if (selectedMenu == "Absensi Digital") {
 
             AbsensiDigitalScreen(
+                account = account,
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "Kas Digital") {
+
+            KasDigitalScreen(
                 account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
@@ -1627,13 +1631,7 @@ Spacer(Modifier.height(10.dp))
                         "💰",
                         selectedMenu == "Kas"
                     ) {
-                        selectedMenu = "Kas"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Kas Digital",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        selectedMenu = "Kas Digital"
                     }
 
                     // TOMBOL QRIS TENGAH
