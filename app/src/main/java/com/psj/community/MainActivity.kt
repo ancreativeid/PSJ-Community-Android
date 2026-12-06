@@ -1396,15 +1396,48 @@ fun DashboardScreen(
 
                     Spacer(Modifier.height(24.dp))
 
-                    // FLYER ACARA
-                    Text(
-                        "Acara PSJ Terdekat",
-                        color = PSJDark,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                  /// HEADER ACARA KOMUNITAS
+Row(
+    modifier = Modifier.fillMaxWidth(),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.SpaceBetween
+) {
+    Column(
+        modifier = Modifier.weight(1f)
+    ) {
+        Text(
+            "Acara Komunitas",
+            color = PSJDark,
+            fontSize = 17.sp,
+            fontWeight = FontWeight.Bold
+        )
 
-                    Spacer(Modifier.height(10.dp))
+        Text(
+            "Informasi kegiatan keluarga besar PSJ",
+            color = PSJMuted,
+            fontSize = 11.sp
+        )
+    }
+
+    TextButton(
+        onClick = {
+            selectedMenu = "Acara Komunitas"
+        },
+        contentPadding = PaddingValues(
+            horizontal = 8.dp,
+            vertical = 4.dp
+        )
+    ) {
+        Text(
+            "LIHAT SEMUA →",
+            color = PSJBlue,
+            fontSize = 10.sp,
+            fontWeight = FontWeight.ExtraBold
+        )
+    }
+}
+
+Spacer(Modifier.height(10.dp))
 
                     if (eventLoading) {
 
