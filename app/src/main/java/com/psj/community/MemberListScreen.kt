@@ -74,65 +74,272 @@ fun MemberListScreen(
    var reloadKey by remember {
     mutableStateOf(0)
 }
+LaunchedEffect(reloadKey) {
+    isLoading = true
+    errorMessage = ""
 
-   LaunchedEffect(reloadKey) {
-        isLoading = true
-        errorMessage = ""
+    try {
+        val database = FirebaseDatabase
+            .getInstance(PSJ_DATABASE_URL)
+            .reference
+            .child("members")
 
-        try {
-            val snapshot = FirebaseDatabase
-                .getInstance(PSJ_DATABASE_URL)
-                .reference
-                .child("members")
-                .child("active")
-                .get()
-                .await()
+        // Sumber utama: daftar anggota aktif.
+        val activeSnapshot = database
+            .child("active")
+            .get()
+            .await()
 
-            val result = snapshot.children.mapNotNull { child ->
+        // Sumber cadangan: data anggota di root members.
+        val rootSnapshot = database
+            .get()
+            .await()
 
-                val memberId = child.key ?: return@mapNotNull null
+        val result = activeSnapshot.children.mapNotNull { activeChild ->
 
-                // Hanya mengambil ID anggota PSJ.
-                if (!memberId.matches(Regex("PSJ-\\d{3}"))) {
-                    return@mapNotNull null
+            val memberId = activeChild.key
+                ?: return@mapNotNull null
+
+            if (!memberId.matches(Regex("PSJ-\\d{3}"))) {
+                return@mapNotNull null
+            }
+
+            // Data utama dan cadangan.
+            val rootChild = rootSnapshot.child(memberId)
+
+            // Membaca field dari active terlebih dahulu,
+            // kemudian mencari di root jika kosong.
+            fun readString(vararg keys: String): String {
+                for (key in keys) {
+
+                    val activeValue = activeChild
+                        .child(key)
+                        .getValue(String::class.java)
+                        ?.trim()
+
+                    if (!activeValue.isNullOrBlank()) {
+                        return activeValue
+                    }
+
+                    val rootValue = rootChild
+                        .child(key)
+                        .getValue(String::class.java)
+                        ?.trim()
+
+                    if (!rootValue.isNullOrBlank()) {
+                        return rootValue
+                    }
                 }
 
-              val profile = child.getValue(
-    PSJMemberProfile::class.java
-) ?: PSJMemberProfile()
-
-val name = profile.name
-    .takeIf { it.isNotBlank() }
-    ?: child.child("name")
-        .getValue(String::class.java)
-        ?.takeIf { it.isNotBlank() }
-    ?: "Nama belum tersedia"
-
-PSJMemberItem(
-    id = memberId,
-    name = name,
-    profile = profile.copy(
-        id = memberId,
-        name = name
-    )
-)
-            }.sortedBy {
-                it.id.substringAfter("-").toIntOrNull() ?: 0
+                return ""
             }
 
-            members = result
+            val activeProfile = activeChild.getValue(
+                PSJMemberProfile::class.java
+            ) ?: PSJMemberProfile()
 
-            if (result.isEmpty()) {
-                errorMessage = "Belum ada data anggota aktif."
+            val rootProfile = rootChild.getValue(
+                PSJMemberProfile::class.java
+            ) ?: PSJMemberProfile()
+
+            val name = readString(
+                "nama",
+                "name"
+            ).ifBlank {
+                activeProfile.name
+            }.ifBlank {
+                rootProfile.name
+            }.ifBlank {
+                "Nama belum tersedia"
             }
 
-        } catch (e: Exception) {
-            errorMessage = e.localizedMessage
-                ?: "Gagal mengambil data anggota dari Firebase."
+            val nickname = readString(
+                "namaPanggilan",
+                "nickname"
+            ).ifBlank {
+                activeProfile.nickname
+            }.ifBlank {
+                rootProfile.nickname
+            }
+
+            val address = readString(
+                "alamat",
+                "address"
+            ).ifBlank {
+                activeProfile.address
+            }.ifBlank {
+                rootProfile.address
+            }
+
+            val birthDate = readString(
+                "tanggalLahir",
+                "birthDate"
+            ).ifBlank {
+                activeProfile.birthDate
+            }.ifBlank {
+                rootProfile.birthDate
+            }
+
+            val region = readString(
+                "wilayah",
+                "region"
+            ).ifBlank {
+                activeProfile.region
+            }.ifBlank {
+                rootProfile.region
+            }
+
+            val position = readString(
+                "jabatan",
+                "position"
+            ).ifBlank {
+                activeProfile.position
+            }.ifBlank {
+                rootProfile.position
+            }
+
+            val gender = readString(
+                "gender"
+            ).ifBlank {
+                activeProfile.gender
+            }.ifBlank {
+                rootProfile.gender
+            }
+
+            val email = readString(
+                "email"
+            ).ifBlank {
+                activeProfile.email
+            }.ifBlank {
+                rootProfile.email
+            }
+
+            val whatsapp = readString(
+                "whatsapp",
+                "noHp",
+                "phone"
+            ).ifBlank {
+                activeProfile.whatsapp
+            }.ifBlank {
+                rootProfile.whatsapp
+            }
+
+            val birthPlace = readString(
+                "tempatLahir",
+                "birthPlace"
+            ).ifBlank {
+                activeProfile.birthPlace
+            }.ifBlank {
+                rootProfile.birthPlace
+            }
+
+            val photoUrl = readString(
+                "photoUrl",
+                "fotoUrl"
+            ).ifBlank {
+                activeProfile.photoUrl
+            }.ifBlank {
+                rootProfile.photoUrl
+            }
+
+            val instagram = readString(
+                "instagram"
+            ).ifBlank {
+                activeProfile.instagram
+            }.ifBlank {
+                rootProfile.instagram
+            }
+
+            val tiktok = readString(
+                "tiktok"
+            ).ifBlank {
+                activeProfile.tiktok
+            }.ifBlank {
+                rootProfile.tiktok
+            }
+
+            val division = readString(
+                "divisi",
+                "division"
+            ).ifBlank {
+                activeProfile.division
+            }.ifBlank {
+                rootProfile.division
+            }
+
+            val joinDate = readString(
+                "tanggalBergabung",
+                "joinDate"
+            ).ifBlank {
+                activeProfile.joinDate
+            }.ifBlank {
+                rootProfile.joinDate
+            }
+
+            val statusValue = readString(
+                "status"
+            )
+
+            val isActive = activeChild
+                .child("aktif")
+                .getValue(Boolean::class.java)
+                ?: rootChild
+                    .child("aktif")
+                    .getValue(Boolean::class.java)
+
+            val finalStatus = when {
+                isActive == true -> "active"
+                isActive == false -> "nonactive"
+                statusValue.equals("aktif", true) -> "active"
+                statusValue.equals("active", true) -> "active"
+                statusValue.isNotBlank() -> statusValue
+                else -> activeProfile.status
+            }
+
+            val profile = activeProfile.copy(
+                id = memberId,
+                name = name,
+                nickname = nickname,
+                address = address,
+                birthDate = birthDate,
+                region = region,
+                position = position,
+                gender = gender,
+                email = email,
+                whatsapp = whatsapp,
+                birthPlace = birthPlace,
+                photoUrl = photoUrl,
+                instagram = instagram,
+                tiktok = tiktok,
+                division = division,
+                joinDate = joinDate,
+                status = finalStatus
+            )
+
+            PSJMemberItem(
+                id = memberId,
+                name = name,
+                profile = profile
+            )
+
+        }.sortedBy {
+            it.id.substringAfter("-").toIntOrNull() ?: 0
         }
 
-        isLoading = false
+        members = result
+
+        if (result.isEmpty()) {
+            errorMessage = "Belum ada data anggota aktif."
+        }
+
+    } catch (e: Exception) {
+        errorMessage = e.localizedMessage
+            ?: "Gagal mengambil data anggota dari Firebase."
     }
+
+    isLoading = false
+}
+   
 
     val filteredMembers = members.filter {
         it.name.contains(searchQuery, ignoreCase = true) ||
