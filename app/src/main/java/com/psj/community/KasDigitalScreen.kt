@@ -1,0 +1,266 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
+package com.psj.community
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.storage.FirebaseStorage
+import com.psj.community.data.model.UserAccount
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.tasks.await
+import java.text.NumberFormat
+import java.util.Locale
+
+private const val KAS_DB_URL = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+private const val KAS_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
+private const val KAS_ADMIN_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
+private val KasBlue = Color(0xFF0756A5)
+private val KasBg = Color(0xFFEAF3FC)
+private val KasDark = Color(0xFF172B4D)
+
+private data class KasTransaction(
+    val id: String = "", val category: String = "", val type: String = "",
+    val amount: Long = 0L, val date: String = "", val note: String = "",
+    val proofUrl: String = "", val proofPath: String = "",
+    val createdAt: Long = 0L, val createdBy: String = ""
+)
+
+private class KasRepository {
+    private val root = FirebaseDatabase.getInstance(KAS_DB_URL).reference.child("kas")
+    private val storage = FirebaseStorage.getInstance()
+
+    suspend fun load(category: String): List<KasTransaction> {
+        val snap = root.child(category).child("transactions").get().await()
+        return snap.children.mapNotNull { child ->
+            val key = child.key ?: return@mapNotNull null
+            child.getValue(KasTransaction::class.java)?.copy(id = key)
+        }.sortedWith(compareBy<KasTransaction> { it.date.isBlank() }.thenBy { it.date }.thenBy { it.createdAt })
+    }
+
+    suspend fun add(row: KasTransaction): String {
+        val ref = root.child(row.category).child("transactions").push()
+        val id = ref.key ?: error("ID transaksi gagal dibuat.")
+        ref.setValue(row.copy(id = id)).await()
+        return id
+    }
+
+    suspend fun delete(row: KasTransaction) {
+        root.child(row.category).child("transactions").child(row.id).removeValue().await()
+        if (row.proofPath.isNotBlank()) runCatching { storage.reference.child(row.proofPath).delete().await() }
+    }
+
+    suspend fun uploadProof(category: String, transactionId: String, uri: Uri): Pair<String, String> {
+        val path = "kas/$category/$transactionId/${System.currentTimeMillis()}.jpg"
+        val ref = storage.reference.child(path)
+        ref.putFile(uri).await()
+        return ref.downloadUrl.await().toString() to path
+    }
+
+    suspend fun attachProof(row: KasTransaction, url: String, path: String) {
+        root.child(row.category).child("transactions").child(row.id)
+            .updateChildren(mapOf("proofUrl" to url, "proofPath" to path)).await()
+    }
+
+    suspend fun seedInitialData() {
+        val anniversary = root.child("anniversary").child("transactions")
+        val solidarity = root.child("solidaritas").child("transactions")
+        if (!anniversary.get().await().exists()) {
+            val i = anniversary.push()
+            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "anniversary", type = "PEMASUKAN", amount = 339050L, createdAt = System.currentTimeMillis())).await()
+            val o = anniversary.push()
+            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "anniversary", type = "PENGELUARAN", amount = 50000L, date = "2026-11-19", note = "BERPATISIPASI PARA OJOL", createdAt = System.currentTimeMillis())).await()
+        }
+        if (!solidarity.get().await().exists()) {
+            val i = solidarity.push()
+            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "solidaritas", type = "PEMASUKAN", amount = 800000L, createdAt = System.currentTimeMillis())).await()
+            val o = solidarity.push()
+            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "solidaritas", type = "PENGELUARAN", amount = 500000L, note = "bantuan dari solidaritas", createdAt = System.currentTimeMillis())).await()
+        }
+    }
+}
+
+private fun kasRupiah(value: Long): String =
+    NumberFormat.getCurrencyInstance(Locale("id", "ID")).format(value).replace(",00", "")
+
+@Composable
+fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val repo = remember { KasRepository() }
+    val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    val canManage = uid == KAS_SUPER_ADMIN_UID || uid == KAS_ADMIN_UID
+    val categories = listOf("bulanan" to "Bulanan", "anniversary" to "Anniversary", "solidaritas" to "Solidaritas")
+    var category by remember { mutableStateOf("anniversary") }
+    var rows by remember { mutableStateOf<List<KasTransaction>>(emptyList()) }
+    var loading by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var showAdd by remember { mutableStateOf(false) }
+    var showSeedConfirm by remember { mutableStateOf(false) }
+    var pendingProof by remember { mutableStateOf<KasTransaction?>(null) }
+    var uploadingId by remember { mutableStateOf("") }
+
+    fun refresh() {
+        scope.launch {
+            loading = true
+            error = ""
+            try { rows = repo.load(category) }
+            catch (e: Exception) { error = e.localizedMessage ?: "Gagal membaca data Kas." }
+            finally { loading = false }
+        }
+    }
+
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
+        val row = pendingProof
+        if (uri != null && row != null) scope.launch {
+            uploadingId = row.id
+            try {
+                val (url, path) = repo.uploadProof(row.category, row.id, uri)
+                repo.attachProof(row, url, path)
+                refresh()
+            } catch (e: Exception) { error = "Unggah bukti gagal: ${e.localizedMessage}" }
+            finally { uploadingId = ""; pendingProof = null }
+        } else pendingProof = null
+    }
+
+    LaunchedEffect(category) { refresh() }
+    val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
+    val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
+    val balance = income - expense
+
+    Column(Modifier.fillMaxSize().background(KasBg)) {
+        Row(Modifier.fillMaxWidth().background(KasBlue).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() })
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text("KAS DIGITAL PSJ", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Laporan pemasukan dan pengeluaran", color = Color.White, fontSize = 11.sp)
+            }
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            categories.forEach { (key, title) ->
+                FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 11.sp) })
+            }
+        }
+        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+            Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                    Text("SALDO AKHIR " + categories.first { it.first == category }.second.uppercase(), color = KasDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text(kasRupiah(balance), color = KasBlue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(10.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Column { Text("Pemasukan", color = Color(0xFF167044), fontSize = 11.sp); Text(kasRupiah(income), color = KasDark, fontWeight = FontWeight.Bold) }
+                        Column { Text("Pengeluaran", color = Color(0xFFB3261E), fontSize = 11.sp); Text(kasRupiah(expense), color = KasDark, fontWeight = FontWeight.Bold) }
+                    }
+                }
+            }
+            Spacer(Modifier.height(14.dp))
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
+            }
+            if (canManage && category != "bulanan" && rows.isEmpty() && !loading) {
+                OutlinedButton(onClick = { showSeedConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Muat Data Awal PSJ") }
+            }
+            if (loading) Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
+            if (!loading && rows.isEmpty()) Text("Belum ada data pemasukan atau pengeluaran.", color = KasDark, modifier = Modifier.padding(vertical = 18.dp))
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                items(rows, key = { it.id }) { row ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(row.type, color = if (row.type == "PEMASUKAN") Color(0xFF167044) else Color(0xFFB3261E), fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                                Text(kasRupiah(row.amount), color = KasDark, fontWeight = FontWeight.ExtraBold)
+                            }
+                            Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = KasDark, fontSize = 12.sp)
+                            if (row.note.isNotBlank()) Text(row.note, color = KasDark, fontSize = 13.sp)
+                            if (row.proofUrl.isNotBlank()) Text("Bukti transaksi tersimpan", color = KasBlue, fontSize = 11.sp)
+                            if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
+                                TextButton(onClick = {
+                                    scope.launch {
+                                        try { repo.delete(row); refresh() }
+                                        catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi." }
+                                    }
+                                }) { Text("Hapus", color = Color(0xFFB3261E)) }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showAdd) {
+        var type by remember { mutableStateOf("PEMASUKAN") }
+        var amount by remember { mutableStateOf("") }
+        var date by remember { mutableStateOf("") }
+        var note by remember { mutableStateOf("") }
+        var dialogError by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showAdd = false },
+            title = { Text("Tambah Transaksi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilterChip(type == "PEMASUKAN", { type = "PEMASUKAN" }, label = { Text("Pemasukan") })
+                        FilterChip(type == "PENGELUARAN", { type = "PENGELUARAN" }, label = { Text("Pengeluaran") })
+                    }
+                    OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(date, { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, placeholder = { Text("Contoh: 2026-12-07") }, singleLine = true)
+                    OutlinedTextField(note, { note = it }, label = { Text("Catatan") })
+                    if (dialogError.isNotBlank()) Text(dialogError, color = Color.Red, fontSize = 12.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val value = amount.toLongOrNull()
+                    if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
+                    else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else scope.launch {
+                        try {
+                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), createdAt = System.currentTimeMillis(), createdBy = uid))
+                            showAdd = false
+                            refresh()
+                        } catch (e: Exception) { dialogError = e.localizedMessage ?: "Gagal menyimpan transaksi." }
+                    }
+                }) { Text("Simpan") }
+            },
+            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+        )
+    }
+
+    if (showSeedConfirm) AlertDialog(
+        onDismissRequest = { showSeedConfirm = false },
+        title = { Text("Muat Data Awal") },
+        text = { Text("Sistem akan menambahkan transaksi awal Anniversary dan Solidaritas sesuai data yang telah dikonfirmasi. Lanjutkan?") },
+        confirmButton = {
+            TextButton(onClick = {
+                scope.launch {
+                    try { repo.seedInitialData(); showSeedConfirm = false; refresh() }
+                    catch (e: Exception) { error = e.localizedMessage ?: "Gagal memuat data awal."; showSeedConfirm = false }
+                }
+            }) { Text("Ya, Muat Data") }
+        },
+        dismissButton = { TextButton(onClick = { showSeedConfirm = false }) { Text("Batal") } }
+    )
+}
