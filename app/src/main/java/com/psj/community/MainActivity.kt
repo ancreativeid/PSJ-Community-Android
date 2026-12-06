@@ -978,14 +978,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "✓",
-                        title = "Absensi Digital"
+                        title = "Absensi Digital",
+                        selected = selectedMenu == "Absensi Digital"
                     ) {
-                        openDrawerMenu(
-                            "Absensi Digital",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Absensi Digital"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerMenuItem(
@@ -1137,6 +1134,15 @@ fun DashboardScreen(
         } else if (selectedMenu == "Acara Komunitas") {
 
             EventScreen(
+                account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
+
+        } else if (selectedMenu == "Absensi Digital" || selectedMenu == "Absensi") {
+
+            DigitalAttendanceScreen(
                 account = account,
                 onBack = {
                     selectedMenu = "Beranda"
@@ -1632,15 +1638,9 @@ fun DashboardScreen(
                     DashboardNavItem(
                         "Absensi",
                         "✓",
-                        selectedMenu == "Absensi"
+                        selectedMenu == "Absensi Digital" || selectedMenu == "Absensi"
                     ) {
-                        selectedMenu = "Absensi"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Absensi Digital",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        selectedMenu = "Absensi Digital"
                     }
 
                     DashboardNavItem(
