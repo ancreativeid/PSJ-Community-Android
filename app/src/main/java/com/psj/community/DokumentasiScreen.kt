@@ -317,6 +317,7 @@ fun DokumentasiScreen(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DocumentationEditorDialog(
     initial: PSJDocumentation?,
@@ -351,7 +352,7 @@ private fun DocumentationEditorDialog(
                 Spacer(Modifier.height(7.dp))
                 OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Lokasi kegiatan") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(7.dp))
-                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan") }, maxLines = 4, modifier = Modifier.fillMaxWidth())
                 Spacer(Modifier.height(12.dp))
                 Text("PILIH 3 FOTO KEGIATAN", color = DocumentationBlue, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
                 Spacer(Modifier.height(7.dp))
