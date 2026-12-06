@@ -12,9 +12,16 @@ class PSJEmergencyRepository {
     ).reference.child("emergencyReports")
 
     // Mengambil laporan URC
-    suspend fun getReports(): Result<List<PSJEmergencyReport>> {
+    suspend fun getReports(memberId: String, canManage: Boolean): Result<List<PSJEmergencyReport>> {
         return try {
-            val snapshot = database.get().await()
+            if (!canManage && memberId.isBlank()) {
+                throw Exception("ID anggota tidak ditemukan")
+            }
+            val snapshot = if (canManage) {
+                database.get().await()
+            } else {
+                database.orderByChild("memberId").equalTo(memberId).get().await()
+            }
 
             val reports = snapshot.children.mapNotNull { child ->
                 val id = child.key ?: return@mapNotNull null
