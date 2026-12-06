@@ -52,7 +52,6 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     var locationText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var emergencyContact by remember { mutableStateOf("") }
-    var memberWhatsapp by remember { mutableStateOf("") }
     var adminWhatsapp by remember { mutableStateOf("") }
     var reports by remember { mutableStateOf<List<PSJEmergencyReport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -77,12 +76,6 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
 
     LaunchedEffect(reloadKey, account.memberId, canManage) {
         loadReports()
-        if (account.memberId.isNotBlank()) {
-            memberRepository.getActiveMember(account.memberId).fold(
-                onSuccess = { memberWhatsapp = it?.whatsapp.orEmpty() },
-                onFailure = { memberWhatsapp = "" }
-            )
-        }
         // Kontak sementara URC diambil dari data anggota PSJ-006.
         memberRepository.getActiveMember("PSJ-006").fold(
             onSuccess = { adminWhatsapp = it?.whatsapp.orEmpty() },
@@ -233,7 +226,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                     showConfirm = false
                     scope.launch {
                         sending = true
-                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = memberWhatsapp, emergencyType = selectedType, location = locationText.trim(), description = description.trim(), emergencyContact = emergencyContact.trim())
+                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = "", emergencyType = selectedType, location = locationText.trim(), description = description.trim(), emergencyContact = emergencyContact.trim())
                         repository.submitReport(report).fold(
                             onSuccess = {
                                 message = "Permintaan bantuan berhasil dikirim ke URC."
