@@ -948,14 +948,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "🚨",
-                        title = "URC Darurat"
+                        title = "URC Darurat",
+                        selected = selectedMenu == "URC Darurat"
                     ) {
-                        openDrawerMenu(
-                            "URC Darurat",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "URC Darurat"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerDivider()
@@ -1141,6 +1138,14 @@ fun DashboardScreen(
                 onBack = {
                     selectedMenu = "Beranda"
                 }
+            )
+
+        } else if (selectedMenu == "URC Darurat") {
+
+            URCEmergencyScreen(
+                account = account,
+                canManage = currentUid == SUPER_ADMIN_UID || currentUid == ADMIN_PSJ_UID,
+                onBack = { selectedMenu = "Beranda" }
             )
 
         } else if (selectedMenu == "Acara Komunitas") {
