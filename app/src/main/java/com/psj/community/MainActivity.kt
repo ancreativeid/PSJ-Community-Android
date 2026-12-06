@@ -926,14 +926,13 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "📸",
-                        title = "Dokumentasi"
+                        title = "Dokumentasi",
+                        selected = selectedMenu == "Dokumentasi"
                     ) {
-                        openDrawerMenu(
-                            "Dokumentasi",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Dokumentasi"
+                        scope.launch {
+                            drawerState.close()
+                        }
                     }
 
                     DrawerMenuItem(
@@ -1129,6 +1128,16 @@ fun DashboardScreen(
 
             RegistrationApprovalScreen(
                 account = account,
+                onBack = {
+                    selectedMenu = "Beranda"
+                }
+            )
+
+        } else if (selectedMenu == "Dokumentasi") {
+
+            DokumentasiScreen(
+                canManage = currentUid == SUPER_ADMIN_UID ||
+                    currentUid == ADMIN_PSJ_UID,
                 onBack = {
                     selectedMenu = "Beranda"
                 }
