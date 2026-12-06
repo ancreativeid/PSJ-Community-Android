@@ -53,6 +53,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     var description by remember { mutableStateOf("") }
     var emergencyContact by remember { mutableStateOf("") }
     var memberWhatsapp by remember { mutableStateOf("") }
+    var adminWhatsapp by remember { mutableStateOf("") }
     var reports by remember { mutableStateOf<List<PSJEmergencyReport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
@@ -82,6 +83,11 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                 onFailure = { memberWhatsapp = "" }
             )
         }
+        // Kontak sementara URC diambil dari data anggota PSJ-006.
+        memberRepository.getActiveMember("PSJ-006").fold(
+            onSuccess = { adminWhatsapp = it?.whatsapp.orEmpty() },
+            onFailure = { adminWhatsapp = "" }
+        )
     }
 
     fun applyLastKnownLocation() {
@@ -128,9 +134,21 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
             item {
                 Surface(color = Color(0xFFFFF3F1), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("BUTUH BANTUAN DI JALAN?", color = UrcRed, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                        Text("URC DARURAT PSJ", color = UrcRed, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        Text("\"Satu Keluarga, Satu Solidaritas\"", color = UrcDark, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
                         Spacer(Modifier.height(5.dp))
-                        Text("Kirim permintaan bantuan kepada petugas URC PSJ. Lokasi hanya dapat dilihat oleh petugas dan pemilik laporan.", color = UrcDark, fontSize = 12.sp, lineHeight = 18.sp)
+                        Text("URC (Unit Reaksi Cepat) PSJ hadir membantu anggota yang mengalami kendala saat bekerja maupun dalam perjalanan.", color = UrcDark, fontSize = 12.sp, lineHeight = 18.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Text("KONTAK PETUGAS SEMENTARA • ADMIN PSJ-006", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        if (adminWhatsapp.isBlank()) {
+                            Text("Nomor WhatsApp PSJ-006 belum tersedia pada data anggota.", color = UrcMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                        } else {
+                            val normalizedPhone = adminWhatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
+                            Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + normalizedPhone))) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A))) { Text("WHATSAPP", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalizedPhone))) }, modifier = Modifier.weight(1f)) { Text("TELEPON", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                            }
+                        }
                     }
                 }
             }
@@ -192,10 +210,6 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                             val query = Uri.encode(report.location)
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + query)))
                         },
-                        onWhatsApp = {
-                            val phone = report.whatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
-                            if (phone.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone)))
-                        },
                         onChangeStatus = { status ->
                             scope.launch {
                                 repository.updateReportStatus(report.id, status, FirebaseAuth.getInstance().currentUser?.uid.orEmpty(), account.displayName, "").fold(
@@ -238,7 +252,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
 }
 
 @Composable
-private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpenMap: () -> Unit, onWhatsApp: () -> Unit, onChangeStatus: (String) -> Unit) {
+private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpenMap: () -> Unit, onChangeStatus: (String) -> Unit) {
     var statusMenu by remember(report.id) { mutableStateOf(false) }
     Surface(color = Color.White, shape = RoundedCornerShape(15.dp), shadowElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().padding(13.dp)) {
@@ -263,7 +277,6 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
                 OutlinedButton(onClick = onOpenMap, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("LIHAT PETA", fontSize = 10.sp) }
                 if (canManage) {
-                    OutlinedButton(onClick = onWhatsApp, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("HUBUNGI", fontSize = 10.sp) }
                     Box {
                         OutlinedButton(onClick = { statusMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("UBAH STATUS ▾", fontSize = 10.sp) }
                         DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
