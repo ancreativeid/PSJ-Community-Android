@@ -974,14 +974,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "✓",
-                        title = "Absensi Digital"
+                        title = "Absensi Digital",
+                        selected = selectedMenu == "Absensi Digital"
                     ) {
-                        openDrawerMenu(
-                            "Absensi Digital",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Absensi Digital"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerMenuItem(
@@ -1155,6 +1152,13 @@ fun DashboardScreen(
                 onBack = {
                     selectedMenu = "Beranda"
                 }
+            )
+
+        } else if (selectedMenu == "Absensi Digital") {
+
+            AbsensiDigitalScreen(
+                account = account,
+                onBack = { selectedMenu = "Beranda" }
             )
 
         } else {
