@@ -201,7 +201,6 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(row.proofUrl)))
                                     }.onFailure { error = "Tidak dapat membuka bukti transaksi." }
                                 }) { Text("Lihat bukti transaksi", color = KasBlue, fontSize = 11.sp) }
-                            }
                             } else if (row.type == "PENGELUARAN") {
                                 Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFB3261E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                             }
