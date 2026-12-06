@@ -2,6 +2,8 @@
 
 package com.psj.community
 
+import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -13,6 +15,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import coil.compose.AsyncImage
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -35,6 +40,7 @@ fun DigitalAttendanceScreen(
 ) {
     val repository = remember { PSJDigitalAttendanceRepository() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
     val isAdmin = account.role == "admin" || account.role == "super_admin"
 
     var sessions by remember { mutableStateOf<List<PSJDigitalAttendanceSession>>(emptyList()) }
@@ -148,7 +154,12 @@ fun DigitalAttendanceScreen(
                                 Text("Tanggal: ${session.date}", fontSize = 12.sp)
                                 Text("Lokasi: ${session.location}", fontSize = 12.sp)
                                 if (session.bannerUrl.isNotBlank()) {
-                                    Text("Banner: tersedia", fontSize = 11.sp, color = Color.Gray)
+                                    AsyncImage(
+                                        model = session.bannerUrl,
+                                        contentDescription = "Banner ${session.title}",
+                                        modifier = Modifier.fillMaxWidth().height(130.dp),
+                                        contentScale = ContentScale.Crop
+                                    )
                                 }
                                 Spacer(Modifier.height(10.dp))
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -192,6 +203,25 @@ fun DigitalAttendanceScreen(
                     Spacer(Modifier.height(12.dp))
                     if (isAdmin) {
                         Text("Total mengisi: ${records.size}", fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            val csv = buildString {
+                                append("ID Anggota,Nama,Status,Waktu Absensi\\n")
+                                records.forEach { row ->
+                                    val safeName = row.memberName.replace("\"", "\"\"")
+                                    val time = if (row.submittedAt > 0L) SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale("id", "ID")).format(Date(row.submittedAt)) else ""
+                                    append("${row.memberId},\"$safeName\",${row.status},$time\\n")
+                                }
+                            }
+                            val send = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/csv"
+                                putExtra(Intent.EXTRA_SUBJECT, "Rekap Absensi - ${session.title}")
+                                putExtra(Intent.EXTRA_TEXT, csv)
+                            }
+                            context.startActivity(Intent.createChooser(send, "Bagikan Rekap CSV"))
+                        }) {
+                            Text("Bagikan Rekap CSV")
+                        }
                         Spacer(Modifier.height(8.dp))
                         if (records.isEmpty()) {
                             Text("Belum ada anggota yang mengisi absensi.")
