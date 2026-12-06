@@ -117,8 +117,8 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
         Row(Modifier.fillMaxWidth().background(UrcBlue).padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
-                Text("URC DARURAT", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Text("UNIT REAKSI CEPAT • PSJ COMMUNITY", color = Color.White.copy(alpha = .88f), fontSize = 10.sp)
+                Text("URC DARURAT", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
+                Text("UNIT REAKSI CEPAT • PSJ COMMUNITY", color = Color.White.copy(alpha = .88f), fontSize = 12.sp)
             }
             Text("🚨", fontSize = 26.sp)
         }
@@ -127,19 +127,19 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
             item {
                 Surface(color = Color(0xFFFFF3F1), shape = RoundedCornerShape(16.dp)) {
                     Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("URC DARURAT PSJ", color = UrcRed, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
-                        Text("\"Satu Keluarga, Satu Solidaritas\"", color = UrcDark, fontWeight = FontWeight.SemiBold, fontSize = 12.sp)
+                        Text("URC DARURAT PSJ", color = UrcRed, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
+                        Text("\"Satu Keluarga, Satu Solidaritas\"", color = UrcDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                         Spacer(Modifier.height(5.dp))
-                        Text("URC (Unit Reaksi Cepat) PSJ hadir membantu anggota yang mengalami kendala saat bekerja maupun dalam perjalanan.", color = UrcDark, fontSize = 12.sp, lineHeight = 18.sp)
+                        Text("URC (Unit Reaksi Cepat) PSJ hadir membantu anggota yang mengalami kendala saat bekerja maupun dalam perjalanan.", color = UrcDark, fontSize = 14.sp, lineHeight = 21.sp)
                         Spacer(Modifier.height(10.dp))
-                        Text("KONTAK PETUGAS SEMENTARA • ADMIN PSJ-006", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 10.sp)
+                        Text("KONTAK PETUGAS SEMENTARA • ADMIN PSJ-006", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         if (adminWhatsapp.isBlank()) {
-                            Text("Nomor WhatsApp PSJ-006 belum tersedia pada data anggota.", color = UrcMuted, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+                            Text("Nomor WhatsApp PSJ-006 belum tersedia pada data anggota.", color = UrcMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
                         } else {
                             val normalizedPhone = adminWhatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
                             Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + normalizedPhone))) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A))) { Text("WHATSAPP", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalizedPhone))) }, modifier = Modifier.weight(1f)) { Text("TELEPON", fontSize = 11.sp, fontWeight = FontWeight.Bold) }
+                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + normalizedPhone))) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A))) { Text("WHATSAPP", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalizedPhone))) }, modifier = Modifier.weight(1f)) { Text("TELEPON", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
                             }
                         }
                     }
@@ -149,7 +149,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                 item {
                     Surface(color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text("PANGGIL BANTUAN DARURAT", color = UrcDark, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("PANGGIL BANTUAN DARURAT", color = UrcDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                             Spacer(Modifier.height(10.dp))
                             Box {
                                 OutlinedButton(onClick = { showTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -164,13 +164,13 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                             OutlinedButton(onClick = { requestLocation() }, modifier = Modifier.fillMaxWidth()) { Text("⌖  AMBIL LOKASI SAYA", color = UrcBlue, fontWeight = FontWeight.Bold) }
                             OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian") }, placeholder = { Text("Jelaskan kondisi dan bantuan yang dibutuhkan") }, maxLines = 4)
                             OutlinedTextField(value = emergencyContact, onValueChange = { emergencyContact = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kontak alternatif (opsional)") }, singleLine = true)
-                            if (message.isNotBlank()) Text(message, color = UrcBlue, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
+                            if (message.isNotBlank()) Text(message, color = UrcBlue, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
                             Spacer(Modifier.height(10.dp))
                             Button(onClick = { showConfirm = true }, enabled = !sending && account.memberId.isNotBlank() && locationText.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = UrcRed), shape = RoundedCornerShape(12.dp)) {
                                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
                                 else Text("KIRIM PERMINTAAN BANTUAN", fontWeight = FontWeight.ExtraBold)
                             }
-                            Text("Untuk keadaan yang mengancam nyawa, hubungi layanan darurat resmi.", color = UrcMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 8.dp))
+                            Text("Untuk keadaan yang mengancam nyawa, hubungi layanan darurat resmi.", color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
                         }
                     }
                 }
@@ -179,23 +179,23 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                     Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(13.dp)) {
                             Text("PANEL PETUGAS URC", color = Color(0xFF176B3A), fontWeight = FontWeight.ExtraBold)
-                            Text("Laporan anggota dan pembaruan status penanganan.", color = UrcDark, fontSize = 11.sp)
+                            Text("Laporan anggota dan pembaruan status penanganan.", color = UrcDark, fontSize = 13.sp)
                         }
                     }
                 }
             }
             item {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (canManage) "DAFTAR LAPORAN MASUK" else "RIWAYAT PERMINTAAN SAYA", color = UrcDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { reloadKey++ }) { Text("MUAT ULANG", color = UrcBlue, fontSize = 10.sp) }
+                    Text(if (canManage) "DAFTAR LAPORAN MASUK" else "RIWAYAT PERMINTAAN SAYA", color = UrcDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                    TextButton(onClick = { reloadKey++ }) { Text("MUAT ULANG", color = UrcBlue, fontSize = 12.sp) }
                 }
             }
             if (loading) {
                 item { Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = UrcBlue) } }
             } else if (pageError.isNotBlank()) {
-                item { Text(pageError, color = UrcRed, fontSize = 12.sp) }
+                item { Text(pageError, color = UrcRed, fontSize = 14.sp) }
             } else if (reports.isEmpty()) {
-                item { Surface(color = Color.White, shape = RoundedCornerShape(14.dp)) { Text(if (canManage) "Belum ada permintaan bantuan masuk." else "Anda belum memiliki riwayat permintaan bantuan.", color = UrcMuted, modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = TextAlign.Center, fontSize = 12.sp) } }
+                item { Surface(color = Color.White, shape = RoundedCornerShape(14.dp)) { Text(if (canManage) "Belum ada permintaan bantuan masuk." else "Anda belum memiliki riwayat permintaan bantuan.", color = UrcMuted, modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = TextAlign.Center, fontSize = 14.sp) } }
             } else {
                 items(reports, key = { it.id }) { report ->
                     UrcReportCard(report, canManage,
@@ -251,9 +251,9 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
         Column(Modifier.fillMaxWidth().padding(13.dp)) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(Modifier.weight(1f)) {
-                    Text(report.emergencyType.uppercase(), color = UrcRed, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(report.memberName + " • " + report.memberId, color = UrcDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(report.location, color = UrcMuted, fontSize = 11.sp)
+                    Text(report.emergencyType.uppercase(), color = UrcRed, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(report.memberName + " • " + report.memberId, color = UrcDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(report.location, color = UrcMuted, fontSize = 13.sp)
                 }
                 Surface(color = when (report.status) {
                     "Bantuan Selesai" -> Color(0xFFE8F5E9)
@@ -261,24 +261,24 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
                     "Dibatalkan" -> Color(0xFFFFEBEE)
                     else -> UrcPale
                 }, shape = RoundedCornerShape(20.dp)) {
-                    Text(report.status, color = UrcDark, fontSize = 9.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
+                    Text(report.status, color = UrcDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
                 }
             }
-            if (report.description.isNotBlank()) Text(report.description, color = UrcDark, fontSize = 12.sp, modifier = Modifier.padding(top = 7.dp))
-            if (report.emergencyContact.isNotBlank()) Text("Kontak alternatif: " + report.emergencyContact, color = UrcMuted, fontSize = 10.sp)
-            if (report.responseNote.isNotBlank()) Text("Catatan petugas: " + report.responseNote, color = UrcBlue, fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+            if (report.description.isNotBlank()) Text(report.description, color = UrcDark, fontSize = 14.sp, modifier = Modifier.padding(top = 7.dp))
+            if (report.emergencyContact.isNotBlank()) Text("Kontak alternatif: " + report.emergencyContact, color = UrcMuted, fontSize = 12.sp)
+            if (report.responseNote.isNotBlank()) Text("Catatan petugas: " + report.responseNote, color = UrcBlue, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = onOpenMap, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("LIHAT PETA", fontSize = 10.sp) }
+                OutlinedButton(onClick = onOpenMap, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("LIHAT PETA", fontSize = 12.sp) }
                 if (canManage) {
                     Box {
-                        OutlinedButton(onClick = { statusMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("UBAH STATUS ▾", fontSize = 10.sp) }
+                        OutlinedButton(onClick = { statusMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("UBAH STATUS ▾", fontSize = 12.sp) }
                         DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
-                            UrcStatuses.forEach { status -> DropdownMenuItem(text = { Text(status, fontSize = 12.sp) }, onClick = { statusMenu = false; onChangeStatus(status) }) }
+                            UrcStatuses.forEach { status -> DropdownMenuItem(text = { Text(status, fontSize = 14.sp) }, onClick = { statusMenu = false; onChangeStatus(status) }) }
                         }
                     }
                 }
             }
-            if (canManage && report.handlerName.isNotBlank()) Text("Ditangani: " + report.handlerName, color = UrcMuted, fontSize = 10.sp, modifier = Modifier.padding(top = 5.dp))
+            if (canManage && report.handlerName.isNotBlank()) Text("Ditangani: " + report.handlerName, color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
         }
     }
 }
