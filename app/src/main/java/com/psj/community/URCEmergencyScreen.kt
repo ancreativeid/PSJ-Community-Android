@@ -149,9 +149,9 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     UrcTypes.forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { selectedType = type; showTypeMenu = false }) }
                                 }
                             }
-                            OutlinedTextField(value = locationText, onValueChange = { locationText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi kejadian / koordinat") }, placeholder = { Text("Contoh: Jl. Raya Bogor atau -6.123456, 106.123456") }, minLines = 2, maxLines = 3)
+                            OutlinedTextField(value = locationText, onValueChange = { locationText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi kejadian / koordinat") }, placeholder = { Text("Contoh: Jl. Raya Bogor atau -6.123456, 106.123456") }, maxLines = 3)
                             OutlinedButton(onClick = { requestLocation() }, modifier = Modifier.fillMaxWidth()) { Text("⌖  AMBIL LOKASI SAYA", color = UrcBlue, fontWeight = FontWeight.Bold) }
-                            OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian") }, placeholder = { Text("Jelaskan kondisi dan bantuan yang dibutuhkan") }, minLines = 2, maxLines = 4)
+                            OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian") }, placeholder = { Text("Jelaskan kondisi dan bantuan yang dibutuhkan") }, maxLines = 4)
                             OutlinedTextField(value = emergencyContact, onValueChange = { emergencyContact = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kontak alternatif (opsional)") }, singleLine = true)
                             if (message.isNotBlank()) Text(message, color = UrcBlue, fontSize = 11.sp, modifier = Modifier.padding(top = 7.dp))
                             Spacer(Modifier.height(10.dp))
