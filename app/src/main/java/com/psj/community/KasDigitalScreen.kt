@@ -3,6 +3,7 @@
 package com.psj.community
 
 import android.net.Uri
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -104,6 +105,7 @@ private fun kasRupiah(value: Long): String =
 
 @Composable
 fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
@@ -193,7 +195,13 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             }
                             Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = KasDark, fontSize = 12.sp)
                             if (row.note.isNotBlank()) Text(row.note, color = KasDark, fontSize = 13.sp)
-                            if (row.proofUrl.isNotBlank()) Text("Bukti transaksi tersimpan", color = KasBlue, fontSize = 11.sp)
+                            if (row.proofUrl.isNotBlank()) {
+                                TextButton(onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(row.proofUrl)))
+                                    }.onFailure { error = "Tidak dapat membuka bukti transaksi." }
+                                }) { Text("Lihat bukti transaksi", color = KasBlue, fontSize = 11.sp) }
+                            }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
                                 TextButton(onClick = {
