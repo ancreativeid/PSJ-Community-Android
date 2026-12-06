@@ -828,4 +828,3 @@ fun EventScreen(
         )
     }
 }
-```
