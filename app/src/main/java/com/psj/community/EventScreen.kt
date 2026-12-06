@@ -1,4 +1,3 @@
-```kotlin
 package com.psj.community
 
 import coil.compose.AsyncImage
@@ -308,7 +307,7 @@ fun EventScreen(
                             // KHUSUS ADMIN DAN SUPER ADMIN
                             if (isAdmin) {
                                 Spacer(Modifier.height(10.dp))
-                                HorizontalDivider()
+                                Divider()
                                 Spacer(Modifier.height(8.dp))
 
                                 Button(
@@ -447,7 +446,7 @@ fun EventScreen(
                             onValueChange = { attendanceReason = it },
                             label = { Text("Alasan Tidak Hadir") },
                             modifier = Modifier.fillMaxWidth(),
-                            minLines = 2
+                            maxLines = 4
                         )
                     }
 
@@ -828,4 +827,3 @@ fun EventScreen(
         )
     }
 }
-```
