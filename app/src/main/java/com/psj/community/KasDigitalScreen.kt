@@ -3,6 +3,7 @@
 package com.psj.community
 
 import android.net.Uri
+import android.content.ContentResolver
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -25,7 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
-import com.google.firebase.storage.FirebaseStorage
+import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
@@ -48,7 +49,6 @@ private data class KasTransaction(
 
 private class KasRepository {
     private val root = FirebaseDatabase.getInstance(KAS_DB_URL).reference.child("kas")
-    private val storage = FirebaseStorage.getInstance()
 
     suspend fun load(category: String): List<KasTransaction> {
         val snap = root.child(category).child("transactions").get().await()
@@ -67,19 +67,15 @@ private class KasRepository {
 
     suspend fun delete(row: KasTransaction) {
         root.child(row.category).child("transactions").child(row.id).removeValue().await()
-        if (row.proofPath.isNotBlank()) runCatching { storage.reference.child(row.proofPath).delete().await() }
     }
 
-    suspend fun uploadProof(category: String, transactionId: String, uri: Uri): Pair<String, String> {
-        val path = "kas/$category/$transactionId/${System.currentTimeMillis()}.jpg"
-        val ref = storage.reference.child(path)
-        ref.putFile(uri).await()
-        return ref.downloadUrl.await().toString() to path
+    suspend fun uploadProof(contentResolver: ContentResolver, uri: Uri): String {
+        return CloudinaryUploader.uploadImage(contentResolver, uri)
     }
 
-    suspend fun attachProof(row: KasTransaction, url: String, path: String) {
+    suspend fun attachProof(row: KasTransaction, url: String) {
         root.child(row.category).child("transactions").child(row.id)
-            .updateChildren(mapOf("proofUrl" to url, "proofPath" to path)).await()
+            .updateChildren(mapOf("proofUrl" to url, "proofPath" to "")).await()
     }
 
     suspend fun seedInitialData() {
@@ -119,6 +115,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var showSeedConfirm by remember { mutableStateOf(false) }
     var pendingProof by remember { mutableStateOf<KasTransaction?>(null) }
     var uploadingId by remember { mutableStateOf("") }
+    var newProofUri by remember { mutableStateOf<Uri?>(null) }
+    var savingNewTransaction by remember { mutableStateOf(false) }
 
     fun refresh() {
         scope.launch {
@@ -130,13 +128,15 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         }
     }
 
+    val addProofPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri -> newProofUri = uri }
+
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         val row = pendingProof
         if (uri != null && row != null) scope.launch {
             uploadingId = row.id
             try {
-                val (url, path) = repo.uploadProof(row.category, row.id, uri)
-                repo.attachProof(row, url, path)
+                val url = repo.uploadProof(context.contentResolver, uri)
+                repo.attachProof(row, url)
                 refresh()
             } catch (e: Exception) { error = "Unggah bukti gagal: ${e.localizedMessage}" }
             finally { uploadingId = ""; pendingProof = null }
@@ -202,6 +202,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                     }.onFailure { error = "Tidak dapat membuka bukti transaksi." }
                                 }) { Text("Lihat bukti transaksi", color = KasBlue, fontSize = 11.sp) }
                             }
+                            } else if (row.type == "PENGELUARAN") {
+                                Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFB3261E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
                                 TextButton(onClick = {
@@ -225,7 +228,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         var note by remember { mutableStateOf("") }
         var dialogError by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { showAdd = false },
+            onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } },
             title = { Text("Tambah Transaksi") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -236,6 +239,12 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(date, { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, placeholder = { Text("Contoh: 2026-12-07") }, singleLine = true)
                     OutlinedTextField(note, { note = it }, label = { Text("Catatan") })
+                    if (type == "PENGELUARAN") {
+                        OutlinedButton(onClick = { addProofPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), enabled = !savingNewTransaction) {
+                            Text(if (newProofUri == null) "PILIH FOTO BUKTI TRANSAKSI *" else "GANTI FOTO BUKTI TRANSAKSI")
+                        }
+                        Text(if (newProofUri == null) "Wajib melampirkan foto bukti sebelum menyimpan pengeluaran." else "Foto bukti sudah dipilih.", color = if (newProofUri == null) Color(0xFFB3261E) else Color(0xFF167044), fontSize = 11.sp)
+                    }
                     if (dialogError.isNotBlank()) Text(dialogError, color = Color.Red, fontSize = 12.sp)
                 }
             },
@@ -244,16 +253,24 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
                     else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
                     else scope.launch {
+                        savingNewTransaction = true
+                        dialogError = ""
                         try {
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), createdAt = System.currentTimeMillis(), createdBy = uid))
+                            val proofUrl = if (type == "PENGELUARAN") {
+                                repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
+                            } else ""
+                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid))
                             showAdd = false
+                            newProofUri = null
                             refresh()
                         } catch (e: Exception) { dialogError = e.localizedMessage ?: "Gagal menyimpan transaksi." }
+                        finally { savingNewTransaction = false }
                     }
-                }) { Text("Simpan") }
+                }, enabled = !savingNewTransaction) { Text(if (savingNewTransaction) "Mengunggah..." else "Simpan") }
             },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
         )
     }
 
