@@ -55,6 +55,14 @@ fun ProfileApprovalScreen(
     var processing by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
+    // Pemulihan akun anggota lama yang belum memiliki UID / accounts/{uid}.
+    var showAccountSyncDialog by remember { mutableStateOf(false) }
+    var syncMemberId by remember { mutableStateOf("") }
+    var syncEmail by remember { mutableStateOf("") }
+    var syncMemberName by remember { mutableStateOf("") }
+    var syncLoading by remember { mutableStateOf(false) }
+    var syncMessage by remember { mutableStateOf("") }
+
     val database = remember {
         FirebaseDatabase.getInstance(APPROVAL_DATABASE).reference
     }
@@ -283,6 +291,22 @@ fun ProfileApprovalScreen(
             style = MaterialTheme.typography.bodySmall
         )
 
+        Spacer(Modifier.height(8.dp))
+
+        OutlinedButton(
+            onClick = {
+                syncMemberId = ""
+                syncEmail = ""
+                syncMemberName = ""
+                syncMessage = ""
+                showAccountSyncDialog = true
+            },
+            enabled = !processing && !syncLoading,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text("SINKRONISASI AKUN ANGGOTA LAMA")
+        }
+
         Spacer(Modifier.height(14.dp))
 
         if (account.role != "super_admin") {
@@ -433,6 +457,193 @@ fun ProfileApprovalScreen(
                 }
             }
         }
+    }
+
+    if (showAccountSyncDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!syncLoading) showAccountSyncDialog = false
+            },
+            title = { Text("Sinkronisasi Akun Anggota") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Gunakan untuk anggota lama yang sudah tercatat aktif tetapi belum memiliki akun login. Data anggota tidak dibuat ulang."
+                    )
+                    OutlinedTextField(
+                        value = syncMemberId,
+                        onValueChange = {
+                            syncMemberId = it.uppercase().filter { ch ->
+                                ch.isLetterOrDigit() || ch == '-'
+                            }.take(7)
+                            syncEmail = ""
+                            syncMemberName = ""
+                            syncMessage = ""
+                        },
+                        label = { Text("ID Anggota") },
+                        placeholder = { Text("Contoh: PSJ-031") },
+                        singleLine = true,
+                        enabled = !syncLoading
+                    )
+                    if (syncEmail.isNotBlank()) {
+                        Text("Nama: $syncMemberName")
+                        Text("Email terdaftar: $syncEmail")
+                    }
+                    if (syncMessage.isNotBlank()) {
+                        Text(
+                            syncMessage,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    TextButton(
+                        enabled = !syncLoading &&
+                            syncMemberId.matches(Regex("PSJ-\\d{3}")) &&
+                            syncEmail.isBlank(),
+                        onClick = {
+                            scope.launch {
+                                syncLoading = true
+                                syncMessage = ""
+                                try {
+                                    val snapshot = database
+                                        .child("members")
+                                        .child("active")
+                                        .child(syncMemberId)
+                                        .get()
+                                        .await()
+                                    if (!snapshot.exists()) {
+                                        throw Exception("ID anggota tidak ditemukan pada members/active.")
+                                    }
+                                    val status = snapshot.child("status")
+                                        .getValue(String::class.java).orEmpty()
+                                    val aktif = snapshot.child("aktif")
+                                        .getValue(Boolean::class.java)
+                                    if (aktif == false ||
+                                        (status.isNotBlank() &&
+                                            !status.equals("aktif", true) &&
+                                            !status.equals("active", true))
+                                    ) {
+                                        throw Exception("Status anggota tidak aktif.")
+                                    }
+                                    syncEmail = snapshot.child("email")
+                                        .getValue(String::class.java).orEmpty().trim()
+                                    syncMemberName = snapshot.child("name")
+                                        .getValue(String::class.java)
+                                        ?: snapshot.child("nama")
+                                            .getValue(String::class.java).orEmpty()
+                                    if (syncEmail.isBlank()) {
+                                        throw Exception("Email anggota belum tersedia pada data aktif.")
+                                    }
+                                    syncMessage = "Data anggota ditemukan. Periksa email sebelum sinkronisasi."
+                                } catch (e: Exception) {
+                                    syncMessage = e.message ?: "Gagal membaca data anggota."
+                                } finally {
+                                    syncLoading = false
+                                }
+                            }
+                        }
+                    ) {
+                        Text("CARI DATA")
+                    }
+                    Button(
+                        enabled = !syncLoading &&
+                            syncMemberId.matches(Regex("PSJ-\\d{3}")) &&
+                            syncEmail.isNotBlank(),
+                        onClick = {
+                            scope.launch {
+                                syncLoading = true
+                                syncMessage = ""
+                                try {
+                                    val currentUser = com.google.firebase.auth.FirebaseAuth
+                                        .getInstance().currentUser
+                                        ?: throw Exception("Sesi Super Admin tidak ditemukan.")
+                                    val idToken = currentUser.getIdToken(false).await().token
+                                        ?: throw Exception("Token Super Admin tidak tersedia.")
+                                    val resultText = withContext(Dispatchers.IO) {
+                                        val connection = URL(
+                                            "https://psj-community-api-v2.ancreative-id.workers.dev"
+                                        ).openConnection() as HttpURLConnection
+                                        try {
+                                            connection.requestMethod = "POST"
+                                            connection.connectTimeout = 20000
+                                            connection.readTimeout = 60000
+                                            connection.doOutput = true
+                                            connection.setRequestProperty("Content-Type", "application/json")
+                                            connection.setRequestProperty("Authorization", "Bearer $idToken")
+                                            val body = JSONObject().apply {
+                                                put("action", "approveMemberEmailChange")
+                                                put("memberId", syncMemberId)
+                                                put("email", syncEmail)
+                                            }
+                                            connection.outputStream.use {
+                                                it.write(body.toString().toByteArray(Charsets.UTF_8))
+                                            }
+                                            val statusCode = connection.responseCode
+                                            val stream = if (statusCode in 200..299) {
+                                                connection.inputStream
+                                            } else {
+                                                connection.errorStream
+                                            }
+                                            val response = stream?.bufferedReader()
+                                                ?.use { it.readText() }.orEmpty()
+                                            if (statusCode !in 200..299) {
+                                                val error = try {
+                                                    JSONObject(response).optString(
+                                                        "message",
+                                                        "Sinkronisasi akun gagal."
+                                                    )
+                                                } catch (_: Exception) {
+                                                    "Sinkronisasi akun gagal."
+                                                }
+                                                throw Exception(error)
+                                            }
+                                            response
+                                        } finally {
+                                            connection.disconnect()
+                                        }
+                                    }
+                                    val payload = JSONObject(resultText)
+                                    if (!payload.optBoolean("success", false)) {
+                                        throw Exception(
+                                            payload.optString("message", "Sinkronisasi akun gagal.")
+                                        )
+                                    }
+                                    syncMessage = if (payload.optBoolean("emailSent", false)) {
+                                        "BERHASIL. Akun ${syncMemberId} sudah disinkronkan. Link pengaturan password dikirim ke ${syncEmail}."
+                                    } else {
+                                        "Akun ${syncMemberId} berhasil disinkronkan, tetapi email password belum terkirim. Minta Super Admin memeriksa pengiriman email."
+                                    }
+                                } catch (e: Exception) {
+                                    syncMessage = e.message ?: "Sinkronisasi akun gagal."
+                                } finally {
+                                    syncLoading = false
+                                }
+                            }
+                        }
+                    ) {
+                        if (syncLoading) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(18.dp),
+                                strokeWidth = 2.dp
+                            )
+                        } else {
+                            Text("SINKRONKAN")
+                        }
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !syncLoading,
+                    onClick = { showAccountSyncDialog = false }
+                ) {
+                    Text("TUTUP")
+                }
+            }
+        )
     }
 }
 
