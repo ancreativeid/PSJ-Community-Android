@@ -293,6 +293,11 @@ fun ProfileApprovalScreen(
 
         Spacer(Modifier.height(8.dp))
 
+        if (account.role != "super_admin") {
+            Text("Halaman ini hanya dapat diakses Super Admin.")
+            return@Column
+        }
+
         OutlinedButton(
             onClick = {
                 syncMemberId = ""
@@ -308,11 +313,6 @@ fun ProfileApprovalScreen(
         }
 
         Spacer(Modifier.height(14.dp))
-
-        if (account.role != "super_admin") {
-            Text("Halaman ini hanya dapat diakses Super Admin.")
-            return@Column
-        }
 
         if (message.isNotBlank()) {
             Text(
