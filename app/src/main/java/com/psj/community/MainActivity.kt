@@ -9,6 +9,7 @@ import com.psj.community.data.repository.PSJEventRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.psj.community.ProposalScreen
 import com.psj.community.ui.screens.OrganizationScreen
 import com.psj.community.ui.screens.RegistrationApprovalScreen
 import android.os.Bundle
@@ -992,14 +993,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "📄",
-                        title = "Proposal Otomatis"
+                        title = "Proposal Otomatis",
+                        selected = selectedMenu == "Proposal Otomatis"
                     ) {
-                        openDrawerMenu(
-                            "Proposal Otomatis",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Proposal Otomatis"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerDivider()
@@ -1162,6 +1160,12 @@ fun DashboardScreen(
 
             KasDigitalScreen(
                 account = account,
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "Proposal Otomatis") {
+
+            ProposalScreen(
                 onBack = { selectedMenu = "Beranda" }
             )
 
