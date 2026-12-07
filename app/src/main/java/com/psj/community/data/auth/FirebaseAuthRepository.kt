@@ -46,9 +46,11 @@ class FirebaseAuthRepository {
                 snapshot.getValue(UserAccount::class.java)
                     ?: throw Exception("Data profil akun tidak valid.")
 
-            if (!account.status.equals("active", ignoreCase = true)) {
+            if (!account.status.equals("active", ignoreCase = true) ||
+                !account.role.equals("super_admin", ignoreCase = true)
+            ) {
                 auth.signOut()
-                throw Exception("Akun tidak aktif. Hubungi Admin PSJ.")
+                throw Exception("Login email hanya untuk Super Admin. Admin masuk menggunakan ID anggota dan password.")
             }
 
             Result.success(account)
@@ -131,7 +133,8 @@ class FirebaseAuthRepository {
                 ?: throw Exception("Data profil akun tidak valid.")
 
             if (!account.status.equals("active", ignoreCase = true) ||
-                account.role != "member" ||
+                !(account.role.equals("member", ignoreCase = true) ||
+                  account.role.equals("admin", ignoreCase = true)) ||
                 account.memberId != memberId.trim().uppercase()
             ) {
                 auth.signOut()
