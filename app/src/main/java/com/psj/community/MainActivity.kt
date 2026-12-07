@@ -10,6 +10,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import com.psj.community.ProposalScreen
+import com.psj.community.ResignationScreen
 import com.psj.community.ui.screens.OrganizationScreen
 import com.psj.community.ui.screens.RegistrationApprovalScreen
 import android.os.Bundle
@@ -1017,14 +1018,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "📤",
-                        title = "Pengunduran Diri"
+                        title = "Pengunduran Diri",
+                        selected = selectedMenu == "Pengunduran Diri"
                     ) {
-                        openDrawerMenu(
-                            "Pengunduran Diri",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Pengunduran Diri"
+                        scope.launch { drawerState.close() }
                     }
 
                     DrawerDivider()
@@ -1166,6 +1164,13 @@ fun DashboardScreen(
         } else if (selectedMenu == "Proposal Otomatis") {
 
             ProposalScreen(
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "Pengunduran Diri") {
+
+            ResignationScreen(
+                account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
 
