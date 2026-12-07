@@ -335,7 +335,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF68748A))
             ) {
                 Text(
-                    "🎊  Version 2.0 - Anniversary Edition  🎊",
+                    "🎊  Version 5.0 - Anniversary Edition  🎊",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
