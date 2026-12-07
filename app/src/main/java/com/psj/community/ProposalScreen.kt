@@ -180,6 +180,7 @@ fun ProposalScreen(onBack: () -> Unit) {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ProposalFormField(label: String, value: String, update: (String) -> Unit, lines: Int = 1) {
     OutlinedTextField(
