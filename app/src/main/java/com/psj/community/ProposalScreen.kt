@@ -67,7 +67,7 @@ fun ProposalScreen(onBack: () -> Unit) {
     fun reload() {
         scope.launch {
             loading = true
-            val result = repository.getProposals()
+            val result = repository.getProposals(canManage)
             result.fold(
                 onSuccess = { all -> proposals = if (canManage) all else all.filter { it.status == "published" }; error = "" },
                 onFailure = { error = it.localizedMessage ?: "Gagal memuat proposal." }
