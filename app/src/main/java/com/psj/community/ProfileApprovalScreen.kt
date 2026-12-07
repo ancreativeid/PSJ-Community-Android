@@ -25,6 +25,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.net.URL
+import java.net.HttpURLConnection
+import org.json.JSONObject
 
 private const val APPROVAL_DATABASE =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -151,10 +153,71 @@ fun ProfileApprovalScreen(
                 val updates = mutableMapOf<String, Any?>()
 
                 if (approved) {
-                    item.changes.forEach { (field, value) ->
-                        updates[
-                            "members/active/${item.memberId}/$field"
-                        ] = value
+                    // Email harus diselaraskan ke Firebase Authentication melalui Worker
+                    // yang memverifikasi sesi Super Admin.
+                    val requestedEmail = item.changes["email"].orEmpty().trim()
+                    val currentEmail = database
+                        .child("members")
+                        .child("active")
+                        .child(item.memberId)
+                        .child("email")
+                        .get()
+                        .await()
+                        .getValue(String::class.java)
+                        .orEmpty()
+                        .trim()
+
+                    if (requestedEmail.isNotBlank() &&
+                        !requestedEmail.equals(currentEmail, ignoreCase = true)
+                    ) {
+                        val currentUser = com.google.firebase.auth.FirebaseAuth
+                            .getInstance().currentUser
+                            ?: throw Exception("Sesi Super Admin tidak ditemukan.")
+                        val idToken = currentUser.getIdToken(false).await().token
+                            ?: throw Exception("Token Super Admin tidak tersedia.")
+
+                        val workerResult = withContext(Dispatchers.IO) {
+                            val connection = URL(
+                                "https://psj-community-api-v2.ancreative-id.workers.dev"
+                            ).openConnection() as HttpURLConnection
+                            try {
+                                connection.requestMethod = "POST"
+                                connection.connectTimeout = 20000
+                                connection.readTimeout = 30000
+                                connection.doOutput = true
+                                connection.setRequestProperty("Content-Type", "application/json")
+                                connection.setRequestProperty("Authorization", "Bearer $idToken")
+                                val body = JSONObject().apply {
+                                    put("action", "approveMemberEmailChange")
+                                    put("memberId", item.memberId)
+                                    put("email", requestedEmail)
+                                }
+                                connection.outputStream.use {
+                                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                                }
+                                val status = connection.responseCode
+                                val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                                if (status !in 200..299) {
+                                    val message = try {
+                                        JSONObject(text).optString("message", "Gagal memperbarui email anggota.")
+                                    } catch (_: Exception) {
+                                        "Gagal memperbarui email anggota."
+                                    }
+                                    throw Exception(message)
+                                }
+                                JSONObject(text)
+                            } finally {
+                                connection.disconnect()
+                            }
+                        }
+                        if (!workerResult.optBoolean("success", false)) {
+                            throw Exception(workerResult.optString("message", "Gagal memperbarui email anggota."))
+                        }
+                    }
+
+                    item.changes.filterKeys { it != "email" }.forEach { (field, value) ->
+                        updates["members/active/${item.memberId}/$field"] = value
                     }
                 }
 
