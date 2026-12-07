@@ -442,14 +442,16 @@ fun LoginScreen(
     onLoginSuccess: (UserAccount) -> Unit,
     onRegistration: () -> Unit
 ) {
-    var email by remember { mutableStateOf("") }
+    var memberId by remember { mutableStateOf("") }
+    var adminEmail by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var showPassword by remember { mutableStateOf(false) }
+    var adminLoginMode by remember { mutableStateOf(false) }
+    var logoTaps by remember { mutableIntStateOf(0) }
     var rememberMe by remember { mutableStateOf(true) }
     var errorMessage by remember { mutableStateOf("") }
     var infoMessage by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
-
     val scope = rememberCoroutineScope()
 
     Column(
@@ -466,17 +468,25 @@ fun LoginScreen(
                 .widthIn(max = 190.dp)
                 .fillMaxWidth()
                 .height(90.dp)
+                .clickable {
+                    logoTaps++
+                    if (logoTaps >= 5) {
+                        adminLoginMode = !adminLoginMode
+                        logoTaps = 0
+                        errorMessage = ""
+                        infoMessage = ""
+                        password = ""
+                    }
+                }
         )
 
         Spacer(Modifier.height(6.dp))
-
         Text(
             "PSJ COMMUNITY",
             color = PSJBlue,
             fontSize = 25.sp,
             fontWeight = FontWeight.ExtraBold
         )
-
         Spacer(Modifier.height(18.dp))
 
         Surface(
@@ -490,81 +500,68 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    "LOGIN ANGGOTA",
+                    if (adminLoginMode) "LOGIN PENGURUS" else "LOGIN ANGGOTA",
                     color = PSJBlue,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
-
                 Spacer(Modifier.height(6.dp))
-
                 Text(
-                    "Masukan Email dan Password Anda untuk masuk ke Aplikasi",
+                    if (adminLoginMode)
+                        "Masuk menggunakan email dan password pengurus."
+                    else
+                        "Masuk menggunakan ID-PSJ dan password anggota.",
                     color = PSJDark,
                     fontSize = 13.sp,
                     textAlign = TextAlign.Center
                 )
-
                 Spacer(Modifier.height(18.dp))
 
-                OutlinedTextField(
-                    value = email,
-                    onValueChange = {
-                        email = it
-                        errorMessage = ""
-                        infoMessage = ""
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text("Email", color = PSJBlue)
-                    },
-                    placeholder = {
-                        Text(
-                            "Masukkan email terdaftar",
-                            color = PSJMuted
+                if (adminLoginMode) {
+                    OutlinedTextField(
+                        value = adminEmail,
+                        onValueChange = {
+                            adminEmail = it
+                            errorMessage = ""
+                            infoMessage = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Email Pengurus", color = PSJBlue) },
+                        placeholder = { Text("Masukkan email terdaftar", color = PSJMuted) },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(
+                            textColor = PSJDark,
+                            focusedBorderColor = PSJBlue,
+                            unfocusedBorderColor = PSJMuted,
+                            cursorColor = PSJBlue
                         )
-                    },
-                    singleLine = true,
-                    enabled = !isLoading,
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Email
-                    ),
-                    colors = TextFieldDefaults.outlinedTextFieldColors(
-                        textColor = PSJDark,
-                        focusedBorderColor = PSJBlue,
-                        unfocusedBorderColor = PSJMuted,
-                        cursorColor = PSJBlue
                     )
-                )
-
-                Spacer(Modifier.height(10.dp))
-
-                OutlinedTextField(
-                    value = "",
-                    onValueChange = {},
-                    modifier = Modifier.fillMaxWidth(),
-                    readOnly = true,
-                    label = {
-                        Text("ID PSJ", color = PSJBlue)
-                    },
-                    placeholder = {
-                        Text(
-                            "Otomatis muncul setelah akun dikenali",
-                            color = PSJMuted,
-                            fontSize = 12.sp
+                } else {
+                    OutlinedTextField(
+                        value = memberId,
+                        onValueChange = {
+                            memberId = it.uppercase().filter { ch -> ch.isLetterOrDigit() || ch == '-' }.take(7)
+                            errorMessage = ""
+                            infoMessage = ""
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("ID Anggota", color = PSJBlue) },
+                        placeholder = { Text("Contoh: PSJ-006", color = PSJMuted) },
+                        singleLine = true,
+                        enabled = !isLoading,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Ascii),
+                        colors = TextFieldDefaults.outlinedTextFieldColors(
+                            textColor = PSJDark,
+                            focusedBorderColor = PSJBlue,
+                            unfocusedBorderColor = PSJMuted,
+                            cursorColor = PSJBlue
                         )
-                    },
-                    singleLine = true,
-                    colors = TextFieldDefaults.outlinedTextFieldColors(
-                        disabledTextColor = PSJDark,
-                        disabledBorderColor = PSJMuted,
-                        disabledLabelColor = PSJBlue
-                    ),
-                    enabled = false
-                )
+                    )
+                }
 
                 Spacer(Modifier.height(10.dp))
-
                 OutlinedTextField(
                     value = password,
                     onValueChange = {
@@ -572,22 +569,12 @@ fun LoginScreen(
                         errorMessage = ""
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    label = {
-                        Text("Password", color = PSJBlue)
-                    },
+                    label = { Text("Password", color = PSJBlue) },
                     singleLine = true,
                     enabled = !isLoading,
-                    visualTransformation = if (showPassword) {
-                        VisualTransformation.None
-                    } else {
-                        PasswordVisualTransformation()
-                    },
+                    visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        TextButton(
-                            onClick = {
-                                showPassword = !showPassword
-                            }
-                        ) {
+                        TextButton(onClick = { showPassword = !showPassword }) {
                             Text(
                                 if (showPassword) "SEMBUNYIKAN" else "LIHAT",
                                 color = PSJBlue,
@@ -596,9 +583,7 @@ fun LoginScreen(
                             )
                         }
                     },
-                    keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Password
-                    ),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                     colors = TextFieldDefaults.outlinedTextFieldColors(
                         textColor = PSJDark,
                         focusedBorderColor = PSJBlue,
@@ -608,115 +593,91 @@ fun LoginScreen(
                 )
 
                 Spacer(Modifier.height(8.dp))
-
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(
                             checked = rememberMe,
-                            onCheckedChange = {
-                                rememberMe = it
-                            },
-                            colors = CheckboxDefaults.colors(
-                                checkedColor = PSJBlue
-                            )
+                            onCheckedChange = { rememberMe = it },
+                            colors = CheckboxDefaults.colors(checkedColor = PSJBlue)
                         )
-
-                        Text(
-                            "Ingat saya",
-                            color = PSJDark,
-                            fontSize = 13.sp
-                        )
+                        Text("Ingat saya", color = PSJDark, fontSize = 13.sp)
                     }
 
                     TextButton(
-                        enabled = email.contains("@") && !isLoading,
+                        enabled = !isLoading && if (adminLoginMode) adminEmail.contains("@") else memberId.matches(Regex("PSJ-\\d{3}")),
                         onClick = {
                             scope.launch {
-                                infoMessage = ""
                                 errorMessage = ""
-
-                                try {
-                                    FirebaseAuth.getInstance()
-                                        .sendPasswordResetEmail(email.trim())
-                                        .await()
-
-                                    infoMessage =
-                                        "Link reset password telah dikirim ke email."
-                                } catch (e: Exception) {
-                                    errorMessage = e.localizedMessage
-                                        ?: "Tidak dapat mengirim reset password."
+                                infoMessage = ""
+                                isLoading = true
+                                if (adminLoginMode) {
+                                    try {
+                                        FirebaseAuth.getInstance()
+                                            .sendPasswordResetEmail(adminEmail.trim())
+                                            .await()
+                                        infoMessage = "Link reset password dikirim ke email pengurus."
+                                    } catch (e: Exception) {
+                                        errorMessage = e.localizedMessage ?: "Gagal mengirim reset password."
+                                    }
+                                } else {
+                                    authRepository.requestMemberPasswordReset(memberId).fold(
+                                        onSuccess = {
+                                            infoMessage = "Jika ID terdaftar, link pengaturan password dikirim ke email anggota."
+                                        },
+                                        onFailure = {
+                                            errorMessage = it.message ?: "Gagal meminta link password."
+                                        }
+                                    )
                                 }
+                                isLoading = false
                             }
                         }
                     ) {
-                        Text(
-                            "Lupa Password",
-                            color = PSJBlue,
-                            fontSize = 13.sp
-                        )
+                        Text("Lupa Password", color = PSJBlue, fontSize = 13.sp)
                     }
                 }
 
                 if (errorMessage.isNotBlank()) {
-                    Text(
-                        errorMessage,
-                        color = Color(0xFFB3261E),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-
+                    Text(errorMessage, color = Color(0xFFB3261E), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
                 }
-
                 if (infoMessage.isNotBlank()) {
-                    Text(
-                        infoMessage,
-                        color = Color(0xFF167044),
-                        fontSize = 12.sp,
-                        textAlign = TextAlign.Center
-                    )
-
+                    Text(infoMessage, color = Color(0xFF167044), fontSize = 12.sp, textAlign = TextAlign.Center)
                     Spacer(Modifier.height(6.dp))
                 }
 
                 Button(
                     onClick = {
-                        if (email.isBlank() || password.isBlank()) {
-                            errorMessage =
+                        val valid = if (adminLoginMode) adminEmail.contains("@") else memberId.matches(Regex("PSJ-\\d{3}"))
+                        if (!valid || password.isBlank()) {
+                            errorMessage = if (adminLoginMode)
                                 "Email dan password wajib diisi."
+                            else
+                                "Masukkan ID-PSJ yang benar dan password."
                         } else {
                             scope.launch {
                                 isLoading = true
                                 errorMessage = ""
-
-                                val result = authRepository.login(
-                                    email = email.trim(),
-                                    password = password
-                                )
-
+                                val result = if (adminLoginMode) {
+                                    authRepository.login(adminEmail.trim(), password)
+                                } else {
+                                    authRepository.loginMember(memberId, password)
+                                }
                                 isLoading = false
-
                                 result.fold(
-                                    onSuccess = {
-                                        onLoginSuccess(it)
-                                    },
+                                    onSuccess = { onLoginSuccess(it) },
                                     onFailure = {
-                                        errorMessage = it.message
-                                            ?: "Login gagal. Periksa email dan password."
+                                        errorMessage = it.message ?: "Login gagal. Periksa data masuk."
                                     }
                                 )
                             }
                         }
                     },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp),
+                    modifier = Modifier.fillMaxWidth().height(50.dp),
                     enabled = !isLoading,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = PSJBlue,
@@ -731,42 +692,46 @@ fun LoginScreen(
                             strokeWidth = 2.dp
                         )
                     } else {
-                        Text(
-                            "LOGIN",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp
-                        )
+                        Text("LOGIN", fontWeight = FontWeight.Bold, fontSize = 16.sp)
                     }
                 }
 
-                Spacer(Modifier.height(8.dp))
-
-                Text(
-                    "Belum punya akun? Hubungi Pengurus",
-                    color = PSJDark,
-                    fontSize = 12.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                OutlinedButton(
-                    onClick = onRegistration,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 8.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = PSJBlue
-                    )
-                ) {
+                if (adminLoginMode) {
+                    TextButton(
+                        onClick = {
+                            adminLoginMode = false
+                            password = ""
+                            errorMessage = ""
+                            infoMessage = ""
+                        }
+                    ) {
+                        Text("Kembali ke Login Anggota", color = PSJBlue)
+                    }
+                } else {
+                    Spacer(Modifier.height(8.dp))
                     Text(
-                        "+  Formulir Pendaftaran Anggota",
-                        fontWeight = FontWeight.Bold
+                        "Belum punya akun? Hubungi Pengurus",
+                        color = PSJDark,
+                        fontSize = 12.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    OutlinedButton(
+                        onClick = onRegistration,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PSJBlue)
+                    ) {
+                        Text("+  Formulir Pendaftaran Anggota", fontWeight = FontWeight.Bold)
+                    }
+                    Text(
+                        "Login Pengurus: ketuk logo PSJ 5 kali.",
+                        color = PSJMuted,
+                        fontSize = 10.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = 8.dp)
                     )
                 }
 
-                TextButton(
-                    onClick = onBack,
-                    enabled = !isLoading
-                ) {
+                TextButton(onClick = onBack, enabled = !isLoading) {
                     Text("Kembali", color = PSJBlue)
                 }
             }
