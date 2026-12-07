@@ -53,8 +53,10 @@ fun MemberProfileRequestForm(
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
+    // Anggota boleh mengajukan perubahan data miliknya sendiri.
+    // Persetujuan tetap dilakukan oleh Super Admin.
     val allowedRole =
-        account.role == "admin" || account.role == "super_admin"
+        account.role == "member" || account.role == "admin" || account.role == "super_admin"
 
     AlertDialog(
         onDismissRequest = {
