@@ -118,4 +118,15 @@ class PSJProposalRepository {
             Result.failure(e)
         }
     }
+
+    // Menghapus proposal. Akses dibatasi oleh Firebase Rules untuk admin PSJ.
+    suspend fun deleteProposal(proposalId: String): Result<Boolean> {
+        return try {
+            if (proposalId.isBlank()) throw Exception("ID proposal tidak valid")
+            database.child(proposalId).removeValue().await()
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
 }
