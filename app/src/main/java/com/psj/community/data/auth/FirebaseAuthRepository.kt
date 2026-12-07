@@ -12,6 +12,10 @@ import java.net.URL
 
 class FirebaseAuthRepository {
 
+    private companion object {
+        const val ADMIN_PSJ_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
+    }
+
     private val auth = FirebaseAuth.getInstance()
 
     private val database =
@@ -132,13 +136,34 @@ class FirebaseAuthRepository {
             val account = snapshot.getValue(UserAccount::class.java)
                 ?: throw Exception("Data profil akun tidak valid.")
 
-            if (!account.status.equals("active", ignoreCase = true) ||
-                !(account.role.equals("member", ignoreCase = true) ||
-                  account.role.equals("admin", ignoreCase = true)) ||
-                account.memberId != memberId.trim().uppercase()
-            ) {
+            val normalizedId = memberId.trim().uppercase()
+            val normalizedRole = account.role.trim().lowercase()
+            val normalizedStatus = account.status.trim().lowercase()
+
+            // Akun Admin PSJ-006 adalah akun terpisah dari akun Super Admin.
+            // Login Admin PSJ-006 tetap melalui ID + password, dengan UID Admin
+            // yang sudah ditetapkan; sesi ini tidak dinaikkan menjadi Super Admin.
+            val isPsj006Admin =
+                normalizedId == "PSJ-006" &&
+                uid == ADMIN_PSJ_UID &&
+                normalizedRole == "admin"
+
+            val isRegularMemberOrAdmin =
+                normalizedRole in setOf("member", "admin") &&
+                account.memberId.trim().uppercase() == normalizedId
+
+            val isActive = normalizedStatus in setOf("active", "aktif")
+
+            if (!isActive || !(isPsj006Admin || isRegularMemberOrAdmin)) {
                 auth.signOut()
-                throw Exception("Akun anggota tidak aktif atau data ID tidak sesuai.")
+                throw Exception(
+                    when {
+                        !isActive -> "Akun tidak aktif. Hubungi Super Admin PSJ."
+                        normalizedId == "PSJ-006" && uid != ADMIN_PSJ_UID ->
+                            "Akun PSJ-006 tidak cocok dengan akun Admin PSJ."
+                        else -> "Role akun atau ID anggota tidak sesuai."
+                    }
+                )
             }
 
             Result.success(account)
