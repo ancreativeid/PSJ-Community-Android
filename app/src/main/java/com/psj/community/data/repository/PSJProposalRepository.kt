@@ -11,9 +11,9 @@ class PSJProposalRepository {
     ).reference.child("proposals")
 
     // Mengambil seluruh proposal.
-    suspend fun getProposals(): Result<List<PSJProposal>> {
+    suspend fun getProposals(canManage: Boolean): Result<List<PSJProposal>> {
         return try {
-            val snapshot = database.get().await()
+            val source = if (canManage) database else database.parent?.child("publishedProposals")\n                ?: throw Exception("Referensi proposal tidak tersedia")\n            val snapshot = source.get().await()
 
             val proposals = snapshot.children.mapNotNull { child ->
                 val id = child.key ?: return@mapNotNull null
@@ -106,12 +106,26 @@ class PSJProposalRepository {
                 throw Exception("Data atau status proposal tidak valid")
             }
 
-            database.child(proposalId).updateChildren(
+            val source = database.child(proposalId)
+            val snapshot = source.get().await()
+            if (!snapshot.exists()) throw Exception("Proposal tidak ditemukan")
+            val now = System.currentTimeMillis()
+            source.updateChildren(
                 mapOf(
                     "status" to status,
-                    "updatedAt" to System.currentTimeMillis()
+                    "updatedAt" to now
                 )
             ).await()
+
+            val publishedRef = database.parent?.child("publishedProposals")?.child(proposalId)
+                ?: throw Exception("Referensi publikasi tidak tersedia")
+            if (status == "published") {
+                val proposal = snapshot.getValue(PSJProposal::class.java)
+                    ?: throw Exception("Data proposal tidak valid")
+                publishedRef.setValue(proposal.copy(id = proposalId, status = "published", updatedAt = now)).await()
+            } else {
+                publishedRef.removeValue().await()
+            }
 
             Result.success(true)
         } catch (e: Exception) {
