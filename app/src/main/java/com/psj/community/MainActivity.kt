@@ -11,6 +11,8 @@ import java.util.Date
 import java.util.Locale
 import com.psj.community.ProposalScreen
 import com.psj.community.ResignationScreen
+import com.psj.community.NotificationScreen
+import com.psj.community.data.repository.PSJNotificationRepository
 import com.psj.community.ui.screens.OrganizationScreen
 import com.psj.community.ui.screens.RegistrationApprovalScreen
 import android.os.Bundle
@@ -694,6 +696,8 @@ fun DashboardScreen(
     val scope = rememberCoroutineScope()
 
     var selectedMenu by remember { mutableStateOf("Beranda") }
+    var unreadNotificationCount by remember { mutableIntStateOf(0) }
+    val notificationRepository = remember { PSJNotificationRepository() }
     var currentSlide by remember { mutableStateOf(0) }
 
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
@@ -722,6 +726,14 @@ fun DashboardScreen(
     }
     var kasLoading by remember { mutableStateOf(true) }
     var kasError by remember { mutableStateOf("") }
+
+    LaunchedEffect(selectedMenu, currentUid) {
+        if (selectedMenu == "Beranda" && currentUid.isNotBlank()) {
+            notificationRepository.getNotifications(currentUid).onSuccess { items ->
+                unreadNotificationCount = items.count { !it.isRead }
+            }
+        }
+    }
 
     LaunchedEffect(selectedMenu) {
         if (selectedMenu != "Beranda") return@LaunchedEffect
@@ -1204,6 +1216,15 @@ fun DashboardScreen(
                 onBack = { selectedMenu = "Beranda" }
             )
 
+        } else if (selectedMenu == "Notifikasi") {
+
+            NotificationScreen(
+                uid = currentUid,
+                repository = notificationRepository,
+                onUnreadCountChanged = { unreadNotificationCount = it },
+                onBack = { selectedMenu = "Beranda" }
+            )
+
         } else {
 
             // HALAMAN UTAMA
@@ -1267,6 +1288,35 @@ fun DashboardScreen(
                             fontSize = 11.sp
                         )
                     }
+
+                    Surface(
+                        modifier = Modifier.size(42.dp).clickable {
+                            selectedMenu = "Notifikasi"
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        color = Color.White.copy(alpha = 0.15f)
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Text("🔔", fontSize = 20.sp)
+                            if (unreadNotificationCount > 0) {
+                                Box(
+                                    modifier = Modifier.align(Alignment.TopEnd)
+                                        .size(17.dp)
+                                        .background(Color(0xFFE53935), CircleShape),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        unreadNotificationCount.coerceAtMost(99).toString(),
+                                        color = Color.White,
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Spacer(Modifier.width(8.dp))
 
                     Column(
                         horizontalAlignment = Alignment.End
