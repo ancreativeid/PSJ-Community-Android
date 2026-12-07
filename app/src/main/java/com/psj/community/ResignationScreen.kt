@@ -47,10 +47,8 @@ fun ResignationScreen(
 
     suspend fun reload() {
         loading = true
-        repository.getResignations().fold(
-            onSuccess = { all ->
-                requests = if (isAdmin) all else all.filter { it.memberId == account.memberId }
-            },
+        repository.getResignations(account.memberId).fold(
+            onSuccess = { items -> requests = items },
             onFailure = { message = "Gagal memuat data: ${it.message}" }
         )
         loading = false
