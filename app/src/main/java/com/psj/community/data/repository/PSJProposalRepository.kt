@@ -13,7 +13,9 @@ class PSJProposalRepository {
     // Mengambil seluruh proposal.
     suspend fun getProposals(canManage: Boolean): Result<List<PSJProposal>> {
         return try {
-            val source = if (canManage) database else database.parent?.child("publishedProposals")\n                ?: throw Exception("Referensi proposal tidak tersedia")\n            val snapshot = source.get().await()
+            val source = if (canManage) database else (database.parent?.child("publishedProposals")
+                ?: throw Exception("Referensi proposal tidak tersedia"))
+            val snapshot = source.get().await()
 
             val proposals = snapshot.children.mapNotNull { child ->
                 val id = child.key ?: return@mapNotNull null
