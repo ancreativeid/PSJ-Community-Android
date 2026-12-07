@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.auth.FirebaseAuthRepository
 import com.psj.community.data.model.UserAccount
 import com.psj.community.ui.theme.MyComposeApplicationTheme
@@ -716,43 +717,72 @@ fun DashboardScreen(
         mutableStateOf("")
     }
 
+    var kasSummary by remember {
+        mutableStateOf(mapOf("bulanan" to 0L, "anniversary" to 0L, "solidaritas" to 0L))
+    }
+    var kasLoading by remember { mutableStateOf(true) }
+    var kasError by remember { mutableStateOf("") }
+
     LaunchedEffect(selectedMenu) {
         if (selectedMenu != "Beranda") return@LaunchedEffect
 
+        // Muat ulang acara komunitas setiap dashboard dibuka kembali.
+        eventLoading = true
+        eventError = ""
         try {
-            eventLoading = true
-            eventError = ""
-
-            val today = SimpleDateFormat(
-                "yyyy-MM-dd",
-                Locale.getDefault()
-            ).format(Date())
-
             val result = eventRepository.getEvents()
-
             result.fold(
                 onSuccess = { eventList ->
-                    val upcomingEvent = eventList
+                    val today = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                    nearestEvent = eventList
+                        .filter { it.date.isNotBlank() }
                         .filter { it.date >= today }
                         .minByOrNull { it.date + it.startTime }
-
-                    nearestEvent = upcomingEvent
-                        ?: eventList.maxByOrNull {
-                            it.date + it.startTime
-                        }
+                        ?: eventList.filter { it.date.isNotBlank() }
+                            .maxByOrNull { it.date + it.startTime }
                 },
-                onFailure = { error ->
+                onFailure = { err ->
                     nearestEvent = null
-                    eventError = error.localizedMessage
-                        ?: "Gagal memuat data acara."
+                    eventError = err.localizedMessage ?: "Gagal memuat data acara."
                 }
             )
         } catch (e: Exception) {
             nearestEvent = null
-            eventError = e.localizedMessage
-                ?: "Terjadi kesalahan saat memuat acara."
+            eventError = e.localizedMessage ?: "Terjadi kesalahan saat memuat acara."
         } finally {
             eventLoading = false
+        }
+
+        // Ringkasan kas dibaca langsung dari struktur yang dipakai menu Kas Digital.
+        kasLoading = true
+        kasError = ""
+        try {
+            val kasRoot = FirebaseDatabase.getInstance(
+                "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+            ).reference.child("kas")
+            val categories = listOf("bulanan", "anniversary", "solidaritas")
+            val totals = mutableMapOf<String, Long>()
+            for (category in categories) {
+                val snapshot = kasRoot.child(category).child("transactions").get().await()
+                var income = 0L
+                var expense = 0L
+                for (row in snapshot.children) {
+                    val type = row.child("type").getValue(String::class.java).orEmpty()
+                    val amount = row.child("amount").getValue(Long::class.java)
+                        ?: row.child("amount").getValue(Double::class.java)?.toLong()
+                        ?: 0L
+                    when (type.uppercase(Locale.ROOT)) {
+                        "PEMASUKAN" -> income += amount
+                        "PENGELUARAN" -> expense += amount
+                    }
+                }
+                totals[category] = income - expense
+            }
+            kasSummary = totals
+        } catch (e: Exception) {
+            kasError = e.localizedMessage ?: "Gagal memuat ringkasan kas."
+        } finally {
+            kasLoading = false
         }
     }
 
@@ -1408,19 +1438,19 @@ fun DashboardScreen(
                     ) {
                         KasDashboardCard(
                             "KAS BULANAN",
-                            "Rp0",
+                            if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["bulanan"] ?: 0L),
                             "💰"
                         )
 
                         KasDashboardCard(
                             "KAS ANNIVERSARY",
-                            "Rp0",
+                            if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["anniversary"] ?: 0L),
                             "🎉"
                         )
 
                         KasDashboardCard(
                             "KAS SOLIDARITAS",
-                            "Rp0",
+                            if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["solidaritas"] ?: 0L),
                             "🤝"
                         )
                     }
