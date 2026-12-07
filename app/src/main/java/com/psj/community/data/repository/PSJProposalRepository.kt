@@ -88,7 +88,27 @@ class PSJProposalRepository {
                 "updatedAt" to System.currentTimeMillis()
             )
 
-            database.child(proposal.id).updateChildren(updates).await()
+            val proposalRef = database.child(proposal.id)
+            val current = proposalRef.get().await()
+            if (!current.exists()) throw Exception("Proposal tidak ditemukan")
+
+            val now = System.currentTimeMillis()
+            val root = database.parent ?: throw Exception("Referensi database tidak tersedia")
+            val currentStatus = current.child("status").getValue(String::class.java) ?: "draft"
+            val synchronizedUpdates = mutableMapOf<String, Any?>()
+
+            updates.forEach { (key, value) ->
+                synchronizedUpdates["proposals/${proposal.id}/$key"] = value
+                if (currentStatus == "published") {
+                    synchronizedUpdates["publishedProposals/${proposal.id}/$key"] = value
+                }
+            }
+            synchronizedUpdates["proposals/${proposal.id}/updatedAt"] = now
+            if (currentStatus == "published") {
+                synchronizedUpdates["publishedProposals/${proposal.id}/updatedAt"] = now
+            }
+
+            root.updateChildren(synchronizedUpdates).await()
 
             Result.success(true)
         } catch (e: Exception) {
@@ -139,7 +159,12 @@ class PSJProposalRepository {
     suspend fun deleteProposal(proposalId: String): Result<Boolean> {
         return try {
             if (proposalId.isBlank()) throw Exception("ID proposal tidak valid")
-            database.child(proposalId).removeValue().await()
+            val root = database.parent ?: throw Exception("Referensi database tidak tersedia")
+            val removals = mapOf<String, Any?>(
+                "proposals/$proposalId" to null,
+                "publishedProposals/$proposalId" to null
+            )
+            root.updateChildren(removals).await()
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
