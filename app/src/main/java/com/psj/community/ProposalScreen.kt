@@ -83,7 +83,7 @@ fun ProposalScreen(onBack: () -> Unit) {
             TopAppBar(
                 title = { Text("PROPOSAL OTOMATIS", fontWeight = FontWeight.ExtraBold, color = Color.White, fontSize = 17.sp) },
                 navigationIcon = { TextButton(onClick = onBack) { Text("‹ KEMBALI", color = Color.White) } },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = ProposalBlue)
+                colors = TopAppBarDefaults.smallTopAppBarColors(containerColor = ProposalBlue)
             )
         },
         containerColor = ProposalPale
@@ -181,6 +181,17 @@ fun ProposalScreen(onBack: () -> Unit) {
 }
 
 @Composable
+private fun ProposalFormField(label: String, value: String, update: (String) -> Unit, lines: Int = 1) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = update,
+        label = { Text(label) },
+        modifier = Modifier.fillMaxWidth(),
+        maxLines = if (lines == 1) 1 else lines
+    )
+}
+
+@Composable
 private fun ProposalFormDialog(
     initial: PSJProposal?,
     onDismiss: () -> Unit,
@@ -208,24 +219,21 @@ private fun ProposalFormDialog(
         title = { Text(if (initial == null) "Buat Proposal" else "Edit Proposal", color = ProposalBlue, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.heightIn(max = 520.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                @Composable fun field(label: String, value: String, update: (String) -> Unit, lines: Int = 1) {
-                    OutlinedTextField(value, update, label = { Text(label) }, modifier = Modifier.fillMaxWidth(), minLines = lines, maxLines = if (lines == 1) 1 else 4)
-                }
-                field("Nomor Proposal", number, { number = it })
-                field("Judul Proposal", title, { title = it })
-                field("Nama Kegiatan", event, { event = it })
-                field("Tema", theme, { theme = it })
-                field("Latar Belakang", background, { background = it }, 3)
-                field("Tujuan Kegiatan", objectives, { objectives = it }, 3)
-                field("Tanggal Pelaksanaan", date, { date = it })
-                field("Waktu", time, { time = it })
-                field("Lokasi", location, { location = it })
-                field("Susunan Acara / Rundown", schedule, { schedule = it }, 4)
-                field("Sasaran / Jumlah Peserta", participants, { participants = it }, 2)
-                field("Rincian Anggaran (satu item per baris)", budget, { budget = it }, 4)
-                field("Total Anggaran (angka)", total, { total = it })
-                field("Sumber Dana", funding, { funding = it })
-                field("Penutup", closing, { closing = it }, 3)
+                ProposalFormField("Nomor Proposal", number, { number = it }, 1)
+                ProposalFormField("Judul Proposal", title, { title = it }, 1)
+                ProposalFormField("Nama Kegiatan", event, { event = it }, 1)
+                ProposalFormField("Tema", theme, { theme = it }, 1)
+                ProposalFormField("Latar Belakang", background, { background = it }, 3)
+                ProposalFormField("Tujuan Kegiatan", objectives, { objectives = it }, 3)
+                ProposalFormField("Tanggal Pelaksanaan", date, { date = it }, 1)
+                ProposalFormField("Waktu", time, { time = it }, 1)
+                ProposalFormField("Lokasi", location, { location = it }, 1)
+                ProposalFormField("Susunan Acara / Rundown", schedule, { schedule = it }, 4)
+                ProposalFormField("Sasaran / Jumlah Peserta", participants, { participants = it }, 2)
+                ProposalFormField("Rincian Anggaran (satu item per baris)", budget, { budget = it }, 4)
+                ProposalFormField("Total Anggaran (angka)", total, { total = it }, 1)
+                ProposalFormField("Sumber Dana", funding, { funding = it }, 1)
+                ProposalFormField("Penutup", closing, { closing = it }, 3)
                 if (validation.isNotBlank()) Text(validation, color = Color(0xFFB3261E), fontSize = 12.sp)
             }
         },
