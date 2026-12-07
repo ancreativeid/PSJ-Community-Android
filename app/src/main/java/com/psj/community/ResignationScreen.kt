@@ -145,7 +145,7 @@ fun ResignationScreen(
                     OutlinedTextField(
                         value = description, onValueChange = { description = it },
                         modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan tambahan (opsional)") },
-                        minLines = 3
+                        maxLines = 5
                     )
                     Button(
                         onClick = { submit() }, enabled = !busy && reason.isNotBlank(),
@@ -216,7 +216,7 @@ fun ResignationScreen(
                     OutlinedTextField(
                         value = reviewNote, onValueChange = { reviewNote = it },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Catatan (opsional)") }, minLines = 2
+                        label = { Text("Catatan (opsional)") }, maxLines = 4
                     )
                 }
             },
