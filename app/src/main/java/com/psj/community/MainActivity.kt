@@ -15,6 +15,7 @@ import com.psj.community.NotificationScreen
 import com.psj.community.data.repository.PSJNotificationRepository
 import com.psj.community.ui.screens.OrganizationScreen
 import com.psj.community.ui.screens.RegistrationApprovalScreen
+import com.psj.community.ui.screens.AdminManagementScreen
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -500,7 +501,7 @@ fun LoginScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 Text(
-                    if (adminLoginMode) "LOGIN PENGURUS" else "LOGIN ANGGOTA",
+                    if (adminLoginMode) "LOGIN SUPER ADMIN" else "LOGIN ANGGOTA",
                     color = PSJBlue,
                     fontSize = 20.sp,
                     fontWeight = FontWeight.ExtraBold
@@ -508,7 +509,7 @@ fun LoginScreen(
                 Spacer(Modifier.height(6.dp))
                 Text(
                     if (adminLoginMode)
-                        "Masuk menggunakan email dan password pengurus."
+                        "Masuk menggunakan email dan password Super Admin."
                     else
                         "Masuk menggunakan ID-PSJ dan password anggota.",
                     color = PSJDark,
@@ -526,7 +527,7 @@ fun LoginScreen(
                             infoMessage = ""
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        label = { Text("Email Pengurus", color = PSJBlue) },
+                        label = { Text("Email Super Admin", color = PSJBlue) },
                         placeholder = { Text("Masukkan email terdaftar", color = PSJMuted) },
                         singleLine = true,
                         enabled = !isLoading,
@@ -619,7 +620,7 @@ fun LoginScreen(
                                         FirebaseAuth.getInstance()
                                             .sendPasswordResetEmail(adminEmail.trim())
                                             .await()
-                                        infoMessage = "Link reset password dikirim ke email pengurus."
+                                        infoMessage = "Link reset password dikirim ke email Super Admin."
                                     } catch (e: Exception) {
                                         errorMessage = e.localizedMessage ?: "Gagal mengirim reset password."
                                     }
@@ -723,7 +724,7 @@ fun LoginScreen(
                         Text("+  Formulir Pendaftaran Anggota", fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        "Login Pengurus: ketuk logo PSJ 5 kali.",
+                        "Login Super Admin: ketuk logo PSJ 5 kali.",
                         color = PSJMuted,
                         fontSize = 10.sp,
                         textAlign = TextAlign.Center,
@@ -1000,7 +1001,16 @@ fun DashboardScreen(
                         }
                     }
 
-                    if (account.role == "super_admin") {
+                    if (currentUid == SUPER_ADMIN_UID) {
+                        DrawerMenuItem(
+                            icon = "⚙",
+                            title = "Kelola Admin",
+                            selected = selectedMenu == "Kelola Admin"
+                        ) {
+                            selectedMenu = "Kelola Admin"
+                            scope.launch { drawerState.close() }
+                        }
+
                         DrawerMenuItem(
                             icon = "🛡",
                             title = "Persetujuan Profil",
@@ -1204,6 +1214,17 @@ fun DashboardScreen(
                     selectedMenu = "Beranda"
                 }
             )
+
+        } else if (selectedMenu == "Kelola Admin") {
+
+            if (currentUid == SUPER_ADMIN_UID && account.memberId == "PSJ-006") {
+                AdminManagementScreen(
+                    account = account,
+                    onBack = { selectedMenu = "Beranda" }
+                )
+            } else {
+                selectedMenu = "Beranda"
+            }
 
         } else if (selectedMenu == "Persetujuan Profil") {
 
