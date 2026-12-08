@@ -1856,32 +1856,22 @@ Spacer(Modifier.height(10.dp))
                         }
                     }
 
+                    // Shortcut bottom navigation menggunakan tujuan menu yang sama
+                    // dengan sidebar agar tidak memiliki route terpisah.
                     DashboardNavItem(
                         "Absensi",
                         "✓",
-                        selectedMenu == "Absensi"
+                        selectedMenu == "Absensi Digital"
                     ) {
-                        selectedMenu = "Absensi"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Absensi Digital",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        selectedMenu = "Absensi Digital"
                     }
 
                     DashboardNavItem(
                         "Profil",
                         "👤",
-                        selectedMenu == "Profil"
+                        selectedMenu == "Profil PSJ"
                     ) {
-                        selectedMenu = "Profil"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Profil PSJ",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        selectedMenu = "Profil PSJ"
                     }
                 }
             }
