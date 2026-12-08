@@ -18,9 +18,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val RESIGN_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
-private const val RESIGN_ADMIN_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
-
 @Composable
 fun ResignationScreen(
     account: UserAccount,
@@ -28,8 +25,8 @@ fun ResignationScreen(
 ) {
     val repository = remember { PSJResignationRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val isSuperAdmin = uid == RESIGN_SUPER_ADMIN_UID
-    val isAdmin = isSuperAdmin || uid == RESIGN_ADMIN_UID
+    val isSuperAdmin = account.role.equals("super_admin", true) || uid == RESIGN_SUPER_ADMIN_UID
+    val isAdmin = isSuperAdmin || account.role.equals("admin", true)
     val scope = rememberCoroutineScope()
 
     var requests by remember { mutableStateOf<List<PSJResignation>>(emptyList()) }
