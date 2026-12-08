@@ -28,8 +28,8 @@ fun ResignationScreen(
 ) {
     val repository = remember { PSJResignationRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val isSuperAdmin = uid == RESIGN_SUPER_ADMIN_UID
-    val isAdmin = isSuperAdmin || uid == RESIGN_ADMIN_UID
+    val isSuperAdmin = account.role.equals("super_admin", true) || uid == RESIGN_SUPER_ADMIN_UID
+    val isAdmin = isSuperAdmin || account.role.equals("admin", true)
     val scope = rememberCoroutineScope()
 
     var requests by remember { mutableStateOf<List<PSJResignation>>(emptyList()) }
