@@ -168,29 +168,29 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() })
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("KAS DIGITAL PSJ", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Laporan pemasukan dan pengeluaran", color = Color.White, fontSize = 11.sp)
+                Text("KAS DIGITAL PSJ", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Laporan pemasukan dan pengeluaran", color = Color.White, fontSize = 14.sp)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             categories.forEach { (key, title) ->
-                FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 11.sp) })
+                FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) })
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("SALDO AKHIR " + categories.first { it.first == category }.second.uppercase(), color = KasDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(kasRupiah(balance), color = KasBlue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("SALDO AKHIR " + categories.first { it.first == category }.second.uppercase(), color = KasDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(kasRupiah(balance), color = KasBlue, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column { Text("Pemasukan", color = Color(0xFF167044), fontSize = 11.sp); Text(kasRupiah(income), color = KasDark, fontWeight = FontWeight.Bold) }
-                        Column { Text("Pengeluaran", color = Color(0xFFB3261E), fontSize = 11.sp); Text(kasRupiah(expense), color = KasDark, fontWeight = FontWeight.Bold) }
+                        Column { Text("Pemasukan", color = Color(0xFF167044), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(kasRupiah(income), color = Color(0xFF12643D), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("Pengeluaran", color = Color(0xFFB3261E), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(kasRupiah(expense), color = Color(0xFFB3261E), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
             Spacer(Modifier.height(14.dp))
-            Text("DAFTAR ANGGOTA PSJ", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            Text("DAFTAR ANGGOTA PSJ", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
             LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                 items(members, key = { it.id }) { member ->
                     val paid = rows.filter { it.type == "PEMASUKAN" && it.payerId == member.id }.sumOf { it.amount }
@@ -198,7 +198,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                         Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text("${member.id} • ${member.name}", color = KasDark, fontWeight = FontWeight.Bold)
-                                Text("Terbayar: ${kasRupiah(paid)}", color = Color(0xFF167044), fontSize = 12.sp)
+                                Text("Terbayar: ${kasRupiah(paid)}", color = Color(0xFF12643D), fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             }
                             if (canManage) Button(onClick = { selectedPayerId = member.id; selectedPayerName = member.name; selectedSource = "INTERNAL"; showAdd = true }) { Text("Isi Kas") }
                         }
@@ -207,7 +207,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             }
             if (category != "bulanan") TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "EXTERNAL"; showAdd = true }) { Text("+ Tambah Donatur") }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
                 if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
             }
             if (canManage && category != "bulanan" && rows.isEmpty() && !loading) {
@@ -221,11 +221,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
                         Column(Modifier.fillMaxWidth().padding(13.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(row.type, color = if (row.type == "PEMASUKAN") Color(0xFF167044) else Color(0xFFB3261E), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(kasRupiah(row.amount), color = KasDark, fontWeight = FontWeight.ExtraBold)
+                                Text(row.type, color = if (row.type == "PEMASUKAN") Color(0xFF12643D) else Color(0xFFD00000), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Text(kasRupiah(row.amount), color = if (row.type == "PENGELUARAN") Color(0xFFD00000) else Color(0xFF12643D), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                             }
-                            Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = KasDark, fontSize = 12.sp)
-                            if (row.note.isNotBlank()) Text(row.note, color = KasDark, fontSize = 13.sp)
+                            Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = Color(0xFF344054), fontSize = 14.sp)
+                            if (row.note.isNotBlank()) Text(row.note, color = Color(0xFF263238), fontSize = 15.sp)
                             if (row.proofUrl.isNotBlank()) {
                                 TextButton(onClick = {
                                     runCatching {
@@ -233,7 +233,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                     }.onFailure { error = "Tidak dapat membuka bukti transaksi." }
                                 }) { Text("Lihat bukti transaksi", color = KasBlue, fontSize = 11.sp) }
                             } else if (row.type == "PENGELUARAN") {
-                                Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFB3261E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFD00000), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
