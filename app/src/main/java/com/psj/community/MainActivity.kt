@@ -62,9 +62,6 @@ private val PSJMuted = Color(0xFF52657D)
 private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 
-private const val ADMIN_PSJ_UID =
-    "UeCyjzZDMfee8abpngslBfnwRev2"
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1029,7 +1026,12 @@ fun DashboardScreen(
                         }
                     }
 
-                    // MENU BARU: VERIFIKASI PENDAFTARAN
+                    // Menu operasional tampil otomatis untuk semua akun dengan role admin.
+                    if (canUseAdminFeatures) {
+                        DrawerDivider()
+                        DrawerSectionTitle("MENU ADMIN")
+                    }
+
                     if (canVerifyRegistration) {
                         DrawerMenuItem(
                             icon = "📝",
