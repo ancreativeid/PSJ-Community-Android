@@ -177,7 +177,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val balance = income - expense
     val visibleRows = rows.filter { row ->
         (filterDate.isBlank() || row.date == filterDate.trim()) &&
-        (filterMonth.isBlank() || row.date.startsWith(filterYear.takeIf { it.isNotBlank() }?.let { "$it-$filterMonth" } ?: filterMonth.padStart(2, '0'))) &&
+        (filterMonth.isBlank() || row.date.substring(5, 7).startsWith(filterMonth.padStart(2, '0'))) &&
         (filterYear.isBlank() || row.date.startsWith(filterYear.trim()))
     }
 
