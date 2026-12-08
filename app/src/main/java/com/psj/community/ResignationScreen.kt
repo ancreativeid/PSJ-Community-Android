@@ -18,9 +18,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private const val RESIGN_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
-private const val RESIGN_ADMIN_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
-
 @Composable
 fun ResignationScreen(
     account: UserAccount,
