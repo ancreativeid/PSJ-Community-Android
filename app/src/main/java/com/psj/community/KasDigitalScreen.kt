@@ -416,7 +416,7 @@ if (category != "bulanan") {
 
 private fun shareKasWhatsApp(context: android.content.Context, category: String, income: Long, expense: Long, balance: Long, count: Int) {
     val title = category.replaceFirstChar { it.uppercase() }
-    val message = "LAPORAN KAS PSJ - $title\nPemasukan: ${kasRupiah(income)}\\nPengeluaran: ${kasRupiah(expense)}\\nSaldo Akhir: ${kasRupiah(balance)}\\nJumlah transaksi: $count"
+    val message = "LAPORAN KAS PSJ - $title\nPemasukan: ${kasRupiah(income)}\nPengeluaran: ${kasRupiah(expense)}\nSaldo Akhir: ${kasRupiah(balance)}\nJumlah transaksi: $count"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         setPackage("com.whatsapp")
