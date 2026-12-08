@@ -33,12 +33,12 @@ private val ProposalPale = Color(0xFFEAF3FC)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ProposalScreen(onBack: () -> Unit) {
+fun ProposalScreen(account: UserAccount, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { PSJProposalRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val canManage = uid == PROPOSAL_SUPER_ADMIN || uid == PROPOSAL_ADMIN
+    val canManage = account.role.equals("admin", true) || account.role.equals("super_admin", true)
 
     var proposals by remember { mutableStateOf<List<PSJProposal>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
