@@ -69,11 +69,10 @@ fun RegistrationApprovalScreen(
 
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
-    val isSuperAdmin =
+    val isSuperAdmin = account.role.equals("super_admin", true) ||
         uid == "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 
-    val isAdmin =
-        uid == "UeCyjzZDMfee8abpngslBfnwRev2"
+    val isAdmin = isSuperAdmin || account.role.equals("admin", true)
 
     var registrations by remember {
         mutableStateOf<List<PSJRegistration>>(emptyList())
