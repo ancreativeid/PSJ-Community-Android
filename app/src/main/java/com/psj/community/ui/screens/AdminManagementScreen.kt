@@ -51,7 +51,7 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
     }
 
     LaunchedEffect(uid) {
-        if (uid == ADMIN_PANEL_SUPER_UID && account.memberId == "PSJ-006") load()
+        if (uid == ADMIN_PANEL_SUPER_UID) load()
         else {
             error = "Akses hanya untuk Super Admin PSJ-006."
             loading = false
