@@ -228,7 +228,7 @@ fun RegistrationApprovalScreen(
                     if (isSuperAdmin) {
                         "SUPER ADMIN PSJ"
                     } else {
-                        "ADMIN PSJ-006"
+                        "ADMIN ${account.memberId.ifBlank { "PSJ" }}"
                     },
                     color = RegistrationBlue,
                     fontSize = 11.sp,
@@ -265,7 +265,7 @@ fun RegistrationApprovalScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Akses ditolak. Halaman ini hanya untuk Admin PSJ-006 dan Super Admin.",
+                        "Akses ditolak. Halaman ini hanya untuk Admin dan Super Admin PSJ.",
                         color = RegistrationRed,
                         textAlign = TextAlign.Center
                     )
