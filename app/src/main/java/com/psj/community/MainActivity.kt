@@ -764,9 +764,14 @@ fun DashboardScreen(
 
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
-    val canVerifyRegistration =
-        currentUid == SUPER_ADMIN_UID ||
-            currentUid == ADMIN_PSJ_UID
+    // Hak akses operasional mengikuti role pada accounts/{uid}.
+    // Dengan demikian setiap anggota yang diangkat menjadi Admin otomatis
+    // memperoleh kemampuan operasional yang sama tanpa menambahkan UID manual.
+    val isSuperAdmin = currentUid == SUPER_ADMIN_UID ||
+        account.role.trim().equals("super_admin", ignoreCase = true)
+    val isAdmin = account.role.trim().equals("admin", ignoreCase = true)
+    val canUseAdminFeatures = isSuperAdmin || isAdmin
+    val canVerifyRegistration = canUseAdminFeatures
 
     var eventLoading by remember {
         mutableStateOf(true)
@@ -1001,7 +1006,7 @@ fun DashboardScreen(
                         }
                     }
 
-                    if (currentUid == SUPER_ADMIN_UID) {
+                    if (isSuperAdmin) {
                         DrawerMenuItem(
                             icon = "⚙",
                             title = "Kelola Admin",
@@ -1217,7 +1222,7 @@ fun DashboardScreen(
 
         } else if (selectedMenu == "Kelola Admin") {
 
-            if (currentUid == SUPER_ADMIN_UID) {
+            if (isSuperAdmin) {
                 AdminManagementScreen(
                     account = account,
                     onBack = { selectedMenu = "Beranda" }
@@ -1247,8 +1252,7 @@ fun DashboardScreen(
         } else if (selectedMenu == "Dokumentasi") {
 
             DokumentasiScreen(
-                canManage = currentUid == SUPER_ADMIN_UID ||
-                    currentUid == ADMIN_PSJ_UID,
+                canManage = canUseAdminFeatures,
                 onBack = {
                     selectedMenu = "Beranda"
                 }
@@ -1258,7 +1262,7 @@ fun DashboardScreen(
 
             URCEmergencyScreen(
                 account = account,
-                canManage = currentUid == SUPER_ADMIN_UID || currentUid == ADMIN_PSJ_UID,
+                canManage = canUseAdminFeatures,
                 onBack = { selectedMenu = "Beranda" }
             )
 
