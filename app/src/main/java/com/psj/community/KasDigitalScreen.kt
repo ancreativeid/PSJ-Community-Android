@@ -29,6 +29,8 @@ import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
+import com.psj.community.data.model.PSJMemberProfile
+import com.psj.community.data.repository.MemberRepository
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
 import java.util.Locale
@@ -44,7 +46,8 @@ private data class KasTransaction(
     val id: String = "", val category: String = "", val type: String = "",
     val amount: Long = 0L, val date: String = "", val note: String = "",
     val proofUrl: String = "", val proofPath: String = "",
-    val createdAt: Long = 0L, val createdBy: String = ""
+    val createdAt: Long = 0L, val createdBy: String = "",
+    val source: String = "INTERNAL", val payerId: String = "", val payerName: String = ""
 )
 
 private class KasRepository {
@@ -104,6 +107,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
+    val memberRepo = remember { MemberRepository() }
+    var members by remember { mutableStateOf<List<PSJMemberProfile>>(emptyList()) }
+    var selectedPayerId by remember { mutableStateOf("") }
+    var selectedPayerName by remember { mutableStateOf("") }
+    var selectedSource by remember { mutableStateOf("INTERNAL") }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
     // Pengelolaan Kas hanya untuk Super Admin dan Bendahara PSJ-006.
     // Admin lain dan anggota tetap memiliki akses baca sesuai Firebase Rules.
@@ -150,6 +158,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     }
 
     LaunchedEffect(category) { refresh() }
+    LaunchedEffect(Unit) { memberRepo.getActiveMembers().onSuccess { members = it }.onFailure { error = it.localizedMessage ?: "Gagal memuat anggota." } }
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
     val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
     val balance = income - expense
@@ -181,6 +190,22 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Text("DAFTAR ANGGOTA PSJ", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+            LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(members, key = { it.id }) { member ->
+                    val paid = rows.filter { it.type == "PEMASUKAN" && it.payerId == member.id }.sumOf { it.amount }
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${member.id} • ${member.name}", color = KasDark, fontWeight = FontWeight.Bold)
+                                Text("Terbayar: ${kasRupiah(paid)}", color = Color(0xFF167044), fontSize = 12.sp)
+                            }
+                            if (canManage) Button(onClick = { selectedPayerId = member.id; selectedPayerName = member.name; selectedSource = "INTERNAL"; showAdd = true }) { Text("Isi Kas") }
+                        }
+                    }
+                }
+            }
+            if (category != "bulanan") TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "EXTERNAL"; showAdd = true }) { Text("+ Tambah Donatur") }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
@@ -243,7 +268,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     }
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(date, { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, placeholder = { Text("Contoh: 2026-12-07") }, singleLine = true)
-                    OutlinedTextField(note, { note = it }, label = { Text("Catatan") })
+                    if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") OutlinedTextField(note.substringBefore("|"), { note = it + "|" + note.substringAfter("|", "") }, label = { Text("Nama donatur") }, singleLine = true)
+                    OutlinedTextField(if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") note.substringAfter("|", "") else note, { value -> note = if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") note.substringBefore("|") + "|" + value else value }, label = { Text("Keterangan") })
                     if (type == "PENGELUARAN") {
                         OutlinedButton(onClick = { addProofPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), enabled = !savingNewTransaction) {
                             Text(if (newProofUri == null) "PILIH FOTO BUKTI TRANSAKSI *" else "GANTI FOTO BUKTI TRANSAKSI")
@@ -266,7 +292,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             val proofUrl = if (type == "PENGELUARAN") {
                                 repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
                             } else ""
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid))
+                            val donorName = if (selectedSource == "EXTERNAL") note.substringBefore("|").trim() else ""
+                            val description = if (selectedSource == "EXTERNAL") note.substringAfter("|", "").trim() else note.trim()
+                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = description, proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid, source = selectedSource, payerId = selectedPayerId.ifBlank { if (donorName.isNotBlank()) "DONATUR-${System.currentTimeMillis()}" else "" }, payerName = if (selectedSource == "EXTERNAL") donorName else selectedPayerName))
                             showAdd = false
                             newProofUri = null
                             refresh()
