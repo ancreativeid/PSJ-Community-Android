@@ -1294,6 +1294,7 @@ fun DashboardScreen(
         } else if (selectedMenu == "Proposal Otomatis") {
 
             ProposalScreen(
+                account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
 
