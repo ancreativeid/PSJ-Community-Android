@@ -1859,29 +1859,19 @@ Spacer(Modifier.height(10.dp))
                     DashboardNavItem(
                         "Absensi",
                         "✓",
-                        selectedMenu == "Absensi"
+                        selectedMenu == "Absensi Digital"
                     ) {
-                        selectedMenu = "Absensi"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Absensi Digital",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        // Gunakan tujuan menu yang sama dengan sidebar.
+                        selectedMenu = "Absensi Digital"
                     }
 
                     DashboardNavItem(
                         "Profil",
                         "👤",
-                        selectedMenu == "Profil"
+                        selectedMenu == "Profil PSJ"
                     ) {
-                        selectedMenu = "Profil"
-
-                        Toast.makeText(
-                            context,
-                            "Menu Profil PSJ",
-                            Toast.LENGTH_SHORT
-                        ).show()
+                        // Profil bawah membuka halaman Profil PSJ yang sama dengan sidebar.
+                        selectedMenu = "Profil PSJ"
                     }
                 }
             }

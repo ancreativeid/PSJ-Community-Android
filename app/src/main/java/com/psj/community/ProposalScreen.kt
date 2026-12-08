@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.psj.community.data.model.PSJProposal
+import com.psj.community.data.model.UserAccount
 import com.psj.community.data.repository.PSJProposalRepository
 import kotlinx.coroutines.launch
 import java.io.ByteArrayOutputStream
