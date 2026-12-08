@@ -105,7 +105,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val canManage = uid == KAS_SUPER_ADMIN_UID || uid == KAS_ADMIN_UID
+    val canManage = account.role.equals("admin", true) || account.role.equals("super_admin", true)
     val categories = listOf("bulanan" to "Bulanan", "anniversary" to "Anniversary", "solidaritas" to "Solidaritas")
     var category by remember { mutableStateOf("anniversary") }
     var rows by remember { mutableStateOf<List<KasTransaction>>(emptyList()) }
