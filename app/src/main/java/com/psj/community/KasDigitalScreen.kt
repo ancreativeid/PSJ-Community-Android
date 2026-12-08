@@ -170,7 +170,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         } else pendingProof = null
     }
 
-    LaunchedEffect(category) { refresh() }
+    LaunchedEffect(category) { if (category == "bulanan") selectedSource = "INTERNAL"; refresh() }
     LaunchedEffect(Unit) { memberRepo.getActiveMembers().onSuccess { members = it }.onFailure { error = it.localizedMessage ?: "Gagal memuat anggota." } }
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
     val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
@@ -223,7 +223,25 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     }
                 }
             }
-            if (category != "bulanan") TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "EXTERNAL"; showAdd = true }) { Text("+ Tambah Donatur") }
+            
+if (category != "bulanan") {
+    Text("DONATUR EKSTERNAL", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    val donors = rows.filter { it.source == "EXTERNAL" && it.type == "PEMASUKAN" }.groupBy { it.payerId.ifBlank { it.payerName } }
+    if (donors.isEmpty()) Text("Belum ada donatur eksternal.", color = KasDark, fontSize = 13.sp)
+    donors.forEach { (_, donorRows) ->
+        val donor = donorRows.first()
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(donor.payerName.ifBlank { "Donatur" }, color = KasDark, fontWeight = FontWeight.Bold)
+                    Text("${donorRows.size} transaksi", color = KasDark, fontSize = 12.sp)
+                }
+                Text(kasRupiah(donorRows.sumOf { it.amount }), color = Color(0xFF12643D), fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "EXTERNAL"; showAdd = true }) { Text("+ Tambah Donatur") }
+}
             Text("FILTER PERIODE", color = KasDark, fontWeight = FontWeight.Bold, fontSize = 15.sp)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedTextField(filterDate, { filterDate = it }, modifier = Modifier.weight(1.4f), label = { Text("Tanggal") }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true)
@@ -236,7 +254,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
-                if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
+                if (canManage) TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "INTERNAL"; showAdd = true }) { Text("+ Transaksi") }
             }
             if (canManage && category != "bulanan" && rows.isEmpty() && !loading) {
                 OutlinedButton(onClick = { showSeedConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Muat Data Awal PSJ") }
@@ -354,6 +372,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
                     else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (selectedSource == "EXTERNAL" && (category == "bulanan" || type != "PEMASUKAN")) dialogError = "Donatur eksternal hanya dapat dicatat sebagai pemasukan Anniversary atau Solidaritas."
+                    else if (selectedSource == "EXTERNAL" && note.substringBefore("|").trim().isBlank()) dialogError = "Nama donatur wajib diisi."
                     else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
                     else scope.launch {
                         savingNewTransaction = true
