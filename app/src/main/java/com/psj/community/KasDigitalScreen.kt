@@ -5,6 +5,11 @@ package com.psj.community
 import android.net.Uri
 import android.content.ContentResolver
 import android.content.Intent
+import android.graphics.pdf.PdfDocument
+import android.graphics.Paint
+import androidx.core.content.FileProvider
+import java.io.File
+import java.io.FileOutputStream
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -29,6 +34,8 @@ import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
+import com.psj.community.data.model.PSJMemberProfile
+import com.psj.community.data.repository.MemberRepository
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
 import java.util.Locale
@@ -44,7 +51,8 @@ private data class KasTransaction(
     val id: String = "", val category: String = "", val type: String = "",
     val amount: Long = 0L, val date: String = "", val note: String = "",
     val proofUrl: String = "", val proofPath: String = "",
-    val createdAt: Long = 0L, val createdBy: String = ""
+    val createdAt: Long = 0L, val createdBy: String = "",
+    val source: String = "INTERNAL", val payerId: String = "", val payerName: String = ""
 )
 
 private class KasRepository {
@@ -63,6 +71,10 @@ private class KasRepository {
         val id = ref.key ?: error("ID transaksi gagal dibuat.")
         ref.setValue(row.copy(id = id)).await()
         return id
+    }
+
+    suspend fun update(row: KasTransaction) {
+        root.child(row.category).child("transactions").child(row.id).setValue(row).await()
     }
 
     suspend fun delete(row: KasTransaction) {
@@ -104,6 +116,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
+    val memberRepo = remember { MemberRepository() }
+    var members by remember { mutableStateOf<List<PSJMemberProfile>>(emptyList()) }
+    var selectedPayerId by remember { mutableStateOf("") }
+    var selectedPayerName by remember { mutableStateOf("") }
+    var selectedSource by remember { mutableStateOf("INTERNAL") }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
     // Pengelolaan Kas hanya untuk Super Admin dan Bendahara PSJ-006.
     // Admin lain dan anggota tetap memiliki akses baca sesuai Firebase Rules.
@@ -123,6 +140,10 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var uploadingId by remember { mutableStateOf("") }
     var newProofUri by remember { mutableStateOf<Uri?>(null) }
     var savingNewTransaction by remember { mutableStateOf(false) }
+    var filterDate by remember { mutableStateOf("") }
+    var filterMonth by remember { mutableStateOf("") }
+    var filterYear by remember { mutableStateOf("") }
+    var editingRow by remember { mutableStateOf<KasTransaction?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -149,58 +170,113 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         } else pendingProof = null
     }
 
-    LaunchedEffect(category) { refresh() }
+    LaunchedEffect(category) { if (category == "bulanan") selectedSource = "INTERNAL"; refresh() }
+    LaunchedEffect(Unit) { memberRepo.getActiveMembers().onSuccess { members = it }.onFailure { error = it.localizedMessage ?: "Gagal memuat anggota." } }
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
     val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
     val balance = income - expense
+    val visibleRows = rows.filter { row ->
+        (filterDate.isBlank() || row.date == filterDate.trim()) &&
+        (filterMonth.isBlank() || (row.date.length >= 7 && row.date.substring(5, 7) == filterMonth.padStart(2, '0'))) &&
+        (filterYear.isBlank() || row.date.startsWith(filterYear.trim()))
+    }
 
     Column(Modifier.fillMaxSize().background(KasBg)) {
         Row(Modifier.fillMaxWidth().background(KasBlue).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() })
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("KAS DIGITAL PSJ", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Laporan pemasukan dan pengeluaran", color = Color.White, fontSize = 11.sp)
+                Text("KAS DIGITAL PSJ", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Laporan pemasukan dan pengeluaran", color = Color.White, fontSize = 14.sp)
             }
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             categories.forEach { (key, title) ->
-                FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 11.sp) })
+                FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 14.sp, fontWeight = FontWeight.SemiBold) })
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
             Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(16.dp)) {
                 Column(Modifier.fillMaxWidth().padding(16.dp)) {
-                    Text("SALDO AKHIR " + categories.first { it.first == category }.second.uppercase(), color = KasDark, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text(kasRupiah(balance), color = KasBlue, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("SALDO AKHIR " + categories.first { it.first == category }.second.uppercase(), color = KasDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                    Text(kasRupiah(balance), color = KasBlue, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold)
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Column { Text("Pemasukan", color = Color(0xFF167044), fontSize = 11.sp); Text(kasRupiah(income), color = KasDark, fontWeight = FontWeight.Bold) }
-                        Column { Text("Pengeluaran", color = Color(0xFFB3261E), fontSize = 11.sp); Text(kasRupiah(expense), color = KasDark, fontWeight = FontWeight.Bold) }
+                        Column { Text("Pemasukan", color = Color(0xFF167044), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(kasRupiah(income), color = Color(0xFF12643D), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text("Pengeluaran", color = Color(0xFFB3261E), fontSize = 14.sp, fontWeight = FontWeight.SemiBold); Text(kasRupiah(expense), color = Color(0xFFB3261E), fontSize = 16.sp, fontWeight = FontWeight.Bold) }
                     }
                 }
             }
             Spacer(Modifier.height(14.dp))
+            Text("DAFTAR ANGGOTA PSJ", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+            LazyColumn(Modifier.heightIn(max = 240.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                items(members, key = { it.id }) { member ->
+                    val paid = rows.filter { it.type == "PEMASUKAN" && it.payerId == member.id }.sumOf { it.amount }
+                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(12.dp)) {
+                        Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("${member.id} • ${member.name}", color = KasDark, fontWeight = FontWeight.Bold)
+                                Text("Terbayar: ${kasRupiah(paid)}", color = Color(0xFF12643D), fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            }
+                            if (canManage) Button(onClick = { selectedPayerId = member.id; selectedPayerName = member.name; selectedSource = "INTERNAL"; showAdd = true }) { Text("Isi Kas") }
+                        }
+                    }
+                }
+            }
+            
+if (category != "bulanan") {
+    Text("DONATUR EKSTERNAL", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
+    val donors = rows.filter { it.source == "EXTERNAL" && it.type == "PEMASUKAN" }.groupBy { it.payerName.trim().lowercase(Locale.ROOT) }
+    if (donors.isEmpty()) Text("Belum ada donatur eksternal.", color = KasDark, fontSize = 13.sp)
+    donors.forEach { (_, donorRows) ->
+        val donor = donorRows.first()
+        Card(colors = CardDefaults.cardColors(containerColor = Color.White), modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.fillMaxWidth().padding(10.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                Column(Modifier.weight(1f)) {
+                    Text(donor.payerName.ifBlank { "Donatur" }, color = KasDark, fontWeight = FontWeight.Bold)
+                    Text("${donorRows.size} transaksi", color = KasDark, fontSize = 12.sp)
+                }
+                Text(kasRupiah(donorRows.sumOf { it.amount }), color = Color(0xFF12643D), fontWeight = FontWeight.Bold)
+            }
+        }
+    }
+    TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "EXTERNAL"; showAdd = true }) { Text("+ Tambah Donatur") }
+}
+            Text("FILTER PERIODE", color = KasDark, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(filterDate, { filterDate = it }, modifier = Modifier.weight(1.4f), label = { Text("Tanggal") }, placeholder = { Text("YYYY-MM-DD") }, singleLine = true)
+                OutlinedTextField(filterMonth, { filterMonth = it.filter(Char::isDigit).take(2) }, modifier = Modifier.weight(0.7f), label = { Text("Bulan") }, placeholder = { Text("MM") }, singleLine = true)
+                OutlinedTextField(filterYear, { filterYear = it.filter(Char::isDigit).take(4) }, modifier = Modifier.weight(0.9f), label = { Text("Tahun") }, placeholder = { Text("YYYY") }, singleLine = true)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { filterDate = ""; filterMonth = ""; filterYear = "" }) { Text("Reset filter") }
+                Text("Tampil: ${visibleRows.size} transaksi", color = KasDark, modifier = Modifier.padding(top = 12.dp))
+            }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
-                if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
+                Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp)
+                if (canManage) TextButton(onClick = { selectedPayerId = ""; selectedPayerName = ""; selectedSource = "INTERNAL"; showAdd = true }) { Text("+ Transaksi") }
             }
             if (canManage && category != "bulanan" && rows.isEmpty() && !loading) {
                 OutlinedButton(onClick = { showSeedConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Muat Data Awal PSJ") }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { shareKasReport(context, category, visibleRows, "csv") }, modifier = Modifier.weight(1f)) { Text("Ekspor Excel") }
+                OutlinedButton(onClick = { shareKasReport(context, category, visibleRows, "pdf") }, modifier = Modifier.weight(1f)) { Text("Ekspor PDF") }
+                OutlinedButton(onClick = { shareKasWhatsApp(context, category, income, expense, balance, visibleRows.size) }, modifier = Modifier.weight(1f)) { Text("WhatsApp") }
+            }
             if (loading) Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
-            if (!loading && rows.isEmpty()) Text("Belum ada data pemasukan atau pengeluaran.", color = KasDark, modifier = Modifier.padding(vertical = 18.dp))
+            if (!loading && visibleRows.isEmpty()) Text("Tidak ada transaksi pada periode ini.", color = KasDark, modifier = Modifier.padding(vertical = 18.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(rows, key = { it.id }) { row ->
+                items(visibleRows, key = { it.id }) { row ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
                         Column(Modifier.fillMaxWidth().padding(13.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(row.type, color = if (row.type == "PEMASUKAN") Color(0xFF167044) else Color(0xFFB3261E), fontWeight = FontWeight.Bold, fontSize = 12.sp)
-                                Text(kasRupiah(row.amount), color = KasDark, fontWeight = FontWeight.ExtraBold)
+                                Text(row.type, color = if (row.type == "PEMASUKAN") Color(0xFF12643D) else Color(0xFFD00000), fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+                                Text(kasRupiah(row.amount), color = if (row.type == "PENGELUARAN") Color(0xFFD00000) else Color(0xFF12643D), fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                             }
-                            Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = KasDark, fontSize = 12.sp)
-                            if (row.note.isNotBlank()) Text(row.note, color = KasDark, fontSize = 13.sp)
+                            Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = Color(0xFF344054), fontSize = 14.sp)
+                            if (row.note.isNotBlank()) Text(row.note, color = Color(0xFF263238), fontSize = 15.sp)
                             if (row.proofUrl.isNotBlank()) {
                                 TextButton(onClick = {
                                     runCatching {
@@ -208,9 +284,10 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                     }.onFailure { error = "Tidak dapat membuka bukti transaksi." }
                                 }) { Text("Lihat bukti transaksi", color = KasBlue, fontSize = 11.sp) }
                             } else if (row.type == "PENGELUARAN") {
-                                Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFB3261E), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                Text("⚠ Bukti transaksi belum diunggah", color = Color(0xFFD00000), fontSize = 13.sp, fontWeight = FontWeight.Bold)
                             }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
+                                TextButton(onClick = { editingRow = row }) { Text("Edit", color = KasBlue) }
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
                                 TextButton(onClick = {
                                     scope.launch {
@@ -224,6 +301,42 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 }
             }
         }
+    }
+
+    if (editingRow != null) {
+        val original = editingRow!!
+        var editAmount by remember(original.id) { mutableStateOf(original.amount.toString()) }
+        var editDate by remember(original.id) { mutableStateOf(original.date) }
+        var editNote by remember(original.id) { mutableStateOf(original.note) }
+        var editError by remember(original.id) { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { editingRow = null },
+            title = { Text("Edit Transaksi") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(original.type, color = if (original.type == "PENGELUARAN") Color.Red else Color(0xFF12643D), fontWeight = FontWeight.Bold)
+                    OutlinedTextField(editAmount, { editAmount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
+                    OutlinedTextField(editDate, { editDate = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
+                    OutlinedTextField(editNote, { editNote = it }, label = { Text("Keterangan") })
+                    if (editError.isNotBlank()) Text(editError, color = Color.Red)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val amountValue = editAmount.toLongOrNull()
+                    if (amountValue == null || amountValue <= 0L) editError = "Nominal harus lebih dari Rp0."
+                    else if (!editDate.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) editError = "Format tanggal harus YYYY-MM-DD."
+                    else scope.launch {
+                        try {
+                            repo.update(original.copy(amount = amountValue, date = editDate, note = editNote.trim()))
+                            editingRow = null
+                            refresh()
+                        } catch (e: Exception) { editError = e.localizedMessage ?: "Gagal mengubah transaksi." }
+                    }
+                }) { Text("Simpan Perubahan") }
+            },
+            dismissButton = { TextButton(onClick = { editingRow = null }) { Text("Batal") } }
+        )
     }
 
     if (showAdd) {
@@ -243,7 +356,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     }
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(date, { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, placeholder = { Text("Contoh: 2026-12-07") }, singleLine = true)
-                    OutlinedTextField(note, { note = it }, label = { Text("Catatan") })
+                    if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") OutlinedTextField(note.substringBefore("|"), { note = it + "|" + note.substringAfter("|", "") }, label = { Text("Nama donatur") }, singleLine = true)
+                    OutlinedTextField(if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") note.substringAfter("|", "") else note, { value -> note = if (selectedSource == "EXTERNAL" && type == "PEMASUKAN") note.substringBefore("|") + "|" + value else value }, label = { Text("Keterangan") })
                     if (type == "PENGELUARAN") {
                         OutlinedButton(onClick = { addProofPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth(), enabled = !savingNewTransaction) {
                             Text(if (newProofUri == null) "PILIH FOTO BUKTI TRANSAKSI *" else "GANTI FOTO BUKTI TRANSAKSI")
@@ -258,6 +372,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
                     else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (selectedSource == "EXTERNAL" && (category == "bulanan" || type != "PEMASUKAN")) dialogError = "Donatur eksternal hanya dapat dicatat sebagai pemasukan Anniversary atau Solidaritas."
+                    else if (selectedSource == "EXTERNAL" && note.substringBefore("|").trim().isBlank()) dialogError = "Nama donatur wajib diisi."
                     else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
                     else scope.launch {
                         savingNewTransaction = true
@@ -266,7 +382,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             val proofUrl = if (type == "PENGELUARAN") {
                                 repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
                             } else ""
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid))
+                            val donorName = if (selectedSource == "EXTERNAL") note.substringBefore("|").trim() else ""
+                            val description = if (selectedSource == "EXTERNAL") note.substringAfter("|", "").trim() else note.trim()
+                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = description, proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid, source = selectedSource, payerId = selectedPayerId.ifBlank { if (donorName.isNotBlank()) "DONATUR-${System.currentTimeMillis()}" else "" }, payerName = if (selectedSource == "EXTERNAL") donorName else selectedPayerName))
                             showAdd = false
                             newProofUri = null
                             refresh()
@@ -293,4 +411,67 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         },
         dismissButton = { TextButton(onClick = { showSeedConfirm = false }) { Text("Batal") } }
     )
+}
+
+
+private fun shareKasWhatsApp(context: android.content.Context, category: String, income: Long, expense: Long, balance: Long, count: Int) {
+    val title = category.replaceFirstChar { it.uppercase() }
+    val message = "LAPORAN KAS PSJ - $title\nPemasukan: ${kasRupiah(income)}\nPengeluaran: ${kasRupiah(expense)}\nSaldo Akhir: ${kasRupiah(balance)}\nJumlah transaksi: $count"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        setPackage("com.whatsapp")
+        putExtra(Intent.EXTRA_TEXT, message)
+    }
+    runCatching { context.startActivity(intent) }.onFailure {
+        context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"; putExtra(Intent.EXTRA_TEXT, message)
+        }, "Bagikan laporan kas"))
+    }
+}
+
+private fun shareKasReport(context: android.content.Context, category: String, rows: List<KasTransaction>, format: String) {
+    runCatching {
+        val file = if (format == "csv") {
+            File(context.cacheDir, "Laporan_Kas_${category}.csv").apply {
+                writeText(buildString {
+                    appendLine("Tanggal,Jenis,Sumber,ID/Nama,Nominal,Keterangan")
+                    rows.forEach { row ->
+                        val fields = listOf(row.date, row.type, row.source, "${row.payerId} ${row.payerName}".trim(), row.amount.toString(), row.note)
+                        appendLine(fields.joinToString(",") { "\"${it.replace("\"", "\"\"")}\"" })
+                    }
+                })
+            }
+        } else {
+            File(context.cacheDir, "Laporan_Kas_${category}.pdf").apply {
+                val document = PdfDocument()
+                val paint = Paint().apply { textSize = 10f }
+                val titlePaint = Paint().apply { textSize = 16f; isFakeBoldText = true }
+                val page = document.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+                var y = 40f
+                page.canvas.drawText("LAPORAN KAS PSJ - ${category.uppercase()}", 30f, y, titlePaint)
+                y += 28f
+                page.canvas.drawText("Tanggal | Jenis | Nominal | Nama / Keterangan", 30f, y, paint)
+                y += 20f
+                rows.forEach { row ->
+                    if (y > 810f) return@forEach
+                    val line = "${row.date} | ${row.type} | ${kasRupiah(row.amount)} | ${row.payerName.ifBlank { row.note }}".take(95)
+                    page.canvas.drawText(line, 30f, y, paint)
+                    y += 16f
+                }
+                document.finishPage(page)
+                FileOutputStream(this).use { document.writeTo(it) }
+                document.close()
+            }
+        }
+        val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+        val mime = if (format == "csv") "text/csv" else "application/pdf"
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = mime
+            putExtra(Intent.EXTRA_STREAM, uri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        }
+        context.startActivity(Intent.createChooser(send, "Bagikan laporan Kas PSJ"))
+    }.onFailure {
+        android.widget.Toast.makeText(context, "Gagal menyiapkan laporan: ${it.localizedMessage}", android.widget.Toast.LENGTH_LONG).show()
+    }
 }
