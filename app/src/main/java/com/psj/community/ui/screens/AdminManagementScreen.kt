@@ -53,11 +53,13 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
     LaunchedEffect(uid) {
         if (uid == ADMIN_PANEL_SUPER_UID) load()
         else {
-            error = "Akses hanya untuk Super Admin PSJ-006."
+            error = "Akses hanya untuk akun Super Admin PSJ."
             loading = false
         }
     }
 
+    // PSJ-006 adalah Admin khusus dan selalu dihitung dalam kuota,
+    // tetapi hak Admin-nya tidak boleh dicabut dari layar ini.
     val adminCount = members.count { it.role.equals("admin", true) }
     Column(Modifier.fillMaxSize().background(AdminLight)) {
         Column(Modifier.fillMaxWidth().background(AdminBlue).padding(18.dp)) {
@@ -87,17 +89,35 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
                 items(members, key = { it.memberId }) { member ->
                     val isAdmin = member.role.equals("admin", true)
                     val isSuperAdmin = member.role.equals("super_admin", true)
+                    val isProtectedAdmin = member.memberId.equals("PSJ-006", true)
                     Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(14.dp)) {
                         Row(Modifier.fillMaxWidth().padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                             Column(Modifier.weight(1f)) {
                                 Text(member.name.ifBlank { "Nama belum tersedia" }, color = AdminDark, fontWeight = FontWeight.Bold, fontSize = 14.sp)
                                 Text(member.memberId, color = AdminBlue, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                                Text(when { isSuperAdmin -> "SUPER ADMIN"; isAdmin -> "ADMIN"; else -> "ANGGOTA" },
-                                    color = if (isAdmin || isSuperAdmin) Color(0xFF167044) else Color(0xFF52657D), fontSize = 11.sp)
+                                Text(
+                                    when {
+                                        isSuperAdmin -> "SUPER ADMIN"
+                                        isProtectedAdmin -> "ADMIN KHUSUS • TIDAK DAPAT DICABUT"
+                                        isAdmin -> "ADMIN"
+                                        else -> "ANGGOTA"
+                                    },
+                                    color = if (isAdmin || isSuperAdmin) Color(0xFF167044) else Color(0xFF52657D),
+                                    fontSize = 11.sp
+                                )
                             }
-                            if (!isSuperAdmin && member.active) {
-                                if (isAdmin) OutlinedButton(onClick = { confirmMember = member }, enabled = workingId.isBlank()) { Text("CABUT") }
-                                else Button(onClick = { confirmMember = member }, enabled = workingId.isBlank() && adminCount < 5) { Text("JADIKAN ADMIN") }
+                            if (!isSuperAdmin && !isProtectedAdmin && member.active) {
+                                if (isAdmin) {
+                                    OutlinedButton(
+                                        onClick = { confirmMember = member },
+                                        enabled = workingId.isBlank()
+                                    ) { Text("CABUT") }
+                                } else {
+                                    Button(
+                                        onClick = { confirmMember = member },
+                                        enabled = workingId.isBlank() && adminCount < 5
+                                    ) { Text("JADIKAN ADMIN") }
+                                }
                             }
                         }
                     }

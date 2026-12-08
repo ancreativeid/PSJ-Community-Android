@@ -69,11 +69,10 @@ fun RegistrationApprovalScreen(
 
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
-    val isSuperAdmin =
+    val isSuperAdmin = account.role.equals("super_admin", true) ||
         uid == "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 
-    val isAdmin =
-        uid == "UeCyjzZDMfee8abpngslBfnwRev2"
+    val isAdmin = isSuperAdmin || account.role.equals("admin", true)
 
     var registrations by remember {
         mutableStateOf<List<PSJRegistration>>(emptyList())
@@ -229,7 +228,7 @@ fun RegistrationApprovalScreen(
                     if (isSuperAdmin) {
                         "SUPER ADMIN PSJ"
                     } else {
-                        "ADMIN PSJ-006"
+                        "ADMIN ${account.memberId.ifBlank { "PSJ" }}"
                     },
                     color = RegistrationBlue,
                     fontSize = 11.sp,
@@ -266,7 +265,7 @@ fun RegistrationApprovalScreen(
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        "Akses ditolak. Halaman ini hanya untuk Admin PSJ-006 dan Super Admin.",
+                        "Akses ditolak. Halaman ini hanya untuk Admin dan Super Admin PSJ.",
                         color = RegistrationRed,
                         textAlign = TextAlign.Center
                     )

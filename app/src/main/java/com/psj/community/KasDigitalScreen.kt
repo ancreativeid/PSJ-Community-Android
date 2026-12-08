@@ -105,7 +105,13 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val canManage = uid == KAS_SUPER_ADMIN_UID || uid == KAS_ADMIN_UID
+    // Pengelolaan Kas hanya untuk Super Admin dan Bendahara PSJ-006.
+    // Admin lain dan anggota tetap memiliki akses baca sesuai Firebase Rules.
+    val isSuperAdmin = uid == KAS_SUPER_ADMIN_UID ||
+        account.role.trim().equals("super_admin", ignoreCase = true)
+    val isTreasurer = account.memberId.equals("PSJ-006", ignoreCase = true) &&
+        uid == KAS_ADMIN_UID
+    val canManage = isSuperAdmin || isTreasurer
     val categories = listOf("bulanan" to "Bulanan", "anniversary" to "Anniversary", "solidaritas" to "Solidaritas")
     var category by remember { mutableStateOf("anniversary") }
     var rows by remember { mutableStateOf<List<KasTransaction>>(emptyList()) }
