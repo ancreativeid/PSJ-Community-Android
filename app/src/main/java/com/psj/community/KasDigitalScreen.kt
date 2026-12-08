@@ -177,7 +177,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val balance = income - expense
     val visibleRows = rows.filter { row ->
         (filterDate.isBlank() || row.date == filterDate.trim()) &&
-        (filterMonth.isBlank() || row.date.substring(5, 7).startsWith(filterMonth.padStart(2, '0'))) &&
+        (filterMonth.isBlank() || (row.date.length >= 7 && row.date.substring(5, 7) == filterMonth.padStart(2, '0'))) &&
         (filterYear.isBlank() || row.date.startsWith(filterYear.trim()))
     }
 
@@ -226,7 +226,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             
 if (category != "bulanan") {
     Text("DONATUR EKSTERNAL", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 15.sp)
-    val donors = rows.filter { it.source == "EXTERNAL" && it.type == "PEMASUKAN" }.groupBy { it.payerId.ifBlank { it.payerName } }
+    val donors = rows.filter { it.source == "EXTERNAL" && it.type == "PEMASUKAN" }.groupBy { it.payerName.trim().lowercase(Locale.ROOT) }
     if (donors.isEmpty()) Text("Belum ada donatur eksternal.", color = KasDark, fontSize = 13.sp)
     donors.forEach { (_, donorRows) ->
         val donor = donorRows.first()
@@ -416,7 +416,7 @@ if (category != "bulanan") {
 
 private fun shareKasWhatsApp(context: android.content.Context, category: String, income: Long, expense: Long, balance: Long, count: Int) {
     val title = category.replaceFirstChar { it.uppercase() }
-    val message = "LAPORAN KAS PSJ - $title\\nPemasukan: ${kasRupiah(income)}\\nPengeluaran: ${kasRupiah(expense)}\\nSaldo Akhir: ${kasRupiah(balance)}\\nJumlah transaksi: $count"
+    val message = "LAPORAN KAS PSJ - $title\nPemasukan: ${kasRupiah(income)}\\nPengeluaran: ${kasRupiah(expense)}\\nSaldo Akhir: ${kasRupiah(balance)}\\nJumlah transaksi: $count"
     val intent = Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         setPackage("com.whatsapp")
