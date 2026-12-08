@@ -1217,7 +1217,7 @@ fun DashboardScreen(
 
         } else if (selectedMenu == "Kelola Admin") {
 
-            if (currentUid == SUPER_ADMIN_UID && account.memberId == "PSJ-006") {
+            if (currentUid == SUPER_ADMIN_UID) {
                 AdminManagementScreen(
                     account = account,
                     onBack = { selectedMenu = "Beranda" }
