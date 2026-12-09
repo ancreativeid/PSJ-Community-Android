@@ -211,14 +211,15 @@ class PSJResignationRepository {
             .equalTo(memberId)
             .get()
             .await()
+        // Akun login bersifat opsional: anggota lama mungkin hanya memiliki
+        // profil keanggotaan. Jika akun ditemukan, nonaktifkan juga aksesnya.
+        // Jika tidak ditemukan, arsipkan profil tanpa menggagalkan proses.
         val accountEntry = accounts.children.firstOrNull { entry ->
             entry.key != uid &&
                 !entry.child("role").getValue(String::class.java)
                     .orEmpty().equals("super_admin", true)
-        } ?: throw Exception("Akun anggota $memberId tidak ditemukan.")
-
-        val accountUid = accountEntry.key
-            ?: throw Exception("UID akun anggota tidak ditemukan.")
+        }
+        val accountUid = accountEntry?.key
         val now = System.currentTimeMillis()
 
         memberData["status"] = "inactive"
@@ -229,12 +230,14 @@ class PSJResignationRepository {
         memberData["nonaktifNote"] = note.trim()
         memberData["nonaktifSource"] = "super_admin"
 
-        val updates = mapOf<String, Any?>(
+        val updates = mutableMapOf<String, Any?>(
             "members/inactive/$memberId" to memberData,
-            "members/active/$memberId" to null,
-            "accounts/$accountUid/status" to "inactive",
-            "accounts/$accountUid/updatedAt" to now
+            "members/active/$memberId" to null
         )
+        if (!accountUid.isNullOrBlank()) {
+            updates["accounts/$accountUid/status"] = "inactive"
+            updates["accounts/$accountUid/updatedAt"] = now
+        }
         root.updateChildren(updates).await()
         Result.success(true)
     } catch (e: Exception) {
