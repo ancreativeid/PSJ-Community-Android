@@ -4,6 +4,11 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.graphics.BitmapFactory
+import androidx.core.content.FileProvider
+import java.io.File
+import java.net.URL
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -255,21 +260,44 @@ fun QRISScreen(
 
             Button(
                 onClick = {
-                    val localUri = qrisUri
-                    val shareIntent = if (localUri != null && sharedQrisUrl.isBlank()) {
-                        Intent(Intent.ACTION_SEND).apply {
-                            type = "image/*"
-                            putExtra(Intent.EXTRA_STREAM, localUri)
-                            clipData = ClipData.newUri(context.contentResolver, "QRIS PSJ", localUri)
-                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                        }
-                    } else {
-                        Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_TEXT, "QRIS resmi PSJ Community:\n$sharedQrisUrl")
+                    scope.launch {
+                        try {
+                            val imageToShare = if (sharedQrisUrl.isNotBlank()) {
+                                withContext(Dispatchers.IO) {
+                                    val bitmap = URL(sharedQrisUrl).openStream().use {
+                                        BitmapFactory.decodeStream(it)
+                                    } ?: throw Exception("Gambar QRIS tidak dapat diunduh.")
+                                    val folder = File(context.cacheDir, "qris_share").apply { mkdirs() }
+                                    val file = File(folder, "qris_psj.jpg")
+                                    file.outputStream().use { output ->
+                                        bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, output)
+                                    }
+                                    FileProvider.getUriForFile(
+                                        context,
+                                        "${context.packageName}.fileprovider",
+                                        file
+                                    )
+                                }
+                            } else {
+                                qrisUri ?: throw Exception("QRIS belum tersedia.")
+                            }
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "image/*"
+                                putExtra(Intent.EXTRA_STREAM, imageToShare)
+                                clipData = ClipData.newUri(
+                                    context.contentResolver,
+                                    "QRIS PSJ",
+                                    imageToShare
+                                )
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(
+                                Intent.createChooser(shareIntent, "Kirim QRIS PSJ melalui WhatsApp")
+                            )
+                        } catch (e: Exception) {
+                            message = "Gagal membagikan QRIS: ${e.message ?: "kesalahan tidak diketahui"}"
                         }
                     }
-                    context.startActivity(Intent.createChooser(shareIntent, "Bagikan QRIS PSJ"))
                 },
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 enabled = sharedQrisUrl.isNotBlank() || qrisUri != null,
