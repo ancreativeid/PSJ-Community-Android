@@ -5,6 +5,7 @@ import com.google.firebase.database.DataSnapshot
 import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ValueEventListener
+import com.google.firebase.database.Query
 import com.psj.community.data.model.PSJEmergencyReport
 import kotlinx.coroutines.tasks.await
 import java.text.SimpleDateFormat
@@ -41,7 +42,8 @@ class PSJEmergencyRepository {
     ).reference.child("urc")
 
     fun observeReports(memberId: String, canManage: Boolean, onChange: (List<PSJEmergencyReport>) -> Unit, onError: (String) -> Unit): ValueEventListener {
-        val ref = root.child("permintaan")
+        val ref: Query = if (canManage) root.child("permintaan")
+            else root.child("permintaan").orderByChild("memberId").equalTo(memberId)
         val listener = object : ValueEventListener {
             override fun onDataChange(snapshot: DataSnapshot) {
                 val rows = snapshot.children.mapNotNull { child ->
@@ -71,11 +73,18 @@ class PSJEmergencyRepository {
         val ticket = "URC-$year-${key.filter { it.isLetterOrDigit() }.takeLast(6).uppercase(Locale.US)}"
         val now = System.currentTimeMillis()
         val saved = report.copy(id = key, ticketNumber = ticket, status = "Menunggu Petugas", createdAt = now, updatedAt = now)
-        root.child("permintaan").child(key).setValue(saved).await()
-        root.child("riwayat").child(key).setValue(saved).await()
-        root.child("notifikasi").child("petugas").child(key).setValue(
-            mapOf("ticketNumber" to ticket, "memberId" to report.memberId, "category" to report.emergencyType, "createdAt" to now, "read" to false)
-        ).await()
+        val updates = mapOf<String, Any>(
+            "permintaan/$key" to saved,
+            "riwayat/$key" to saved,
+            "notifikasi/petugas/$key" to mapOf(
+                "ticketNumber" to ticket,
+                "memberId" to report.memberId,
+                "category" to report.emergencyType,
+                "createdAt" to now,
+                "read" to false
+            )
+        )
+        root.updateChildren(updates).await()
         ticket
     }
 
