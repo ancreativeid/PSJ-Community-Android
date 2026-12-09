@@ -2,12 +2,17 @@
 
 package com.psj.community
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.dp
 import com.google.firebase.auth.FirebaseAuth
 import com.psj.community.data.model.PSJResignation
@@ -108,20 +113,27 @@ fun ResignationScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().padding(16.dp)) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            TextButton(onClick = onBack) { Text("← KEMBALI") }
+    Column(Modifier.fillMaxSize().background(Color(0xFFFFF4F7))) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFFE6005C)).padding(16.dp),
+            verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
+        ) {
+            Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Medium,
+                modifier = Modifier.clickable { onBack() })
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text("PENGUNDURAN DIRI", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text(
+                    if (isAdmin) "Verifikasi dan keputusan pengajuan anggota."
+                    else "Ajukan pengunduran diri dari keanggotaan PSJ.",
+                    color = Color.White, fontSize = 14.sp
+                )
+            }
             TextButton(enabled = !loading && !busy, onClick = { scope.launch { reload() } }) {
-                Text("MUAT ULANG")
+                Text("MUAT ULANG", color = Color.White, fontWeight = FontWeight.Bold)
             }
         }
-        Text("PENGUNDURAN DIRI", style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.primary)
-        Text(
-            if (isAdmin) "Verifikasi dan keputusan pengajuan anggota."
-            else "Ajukan pengunduran diri dari keanggotaan PSJ.",
-            style = MaterialTheme.typography.bodySmall
-        )
+        Column(Modifier.fillMaxSize().padding(16.dp)) {
         Spacer(Modifier.height(12.dp))
         if (!isAdmin) {
             Card(Modifier.fillMaxWidth()) {
@@ -199,6 +211,7 @@ fun ResignationScreen(
                     }
                 }
             }
+        }
         }
     }
 

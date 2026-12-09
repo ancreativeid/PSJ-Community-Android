@@ -37,10 +37,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AttendanceBlue = Color(0xFF0756A5)
-private val AttendanceDark = Color(0xFF172B4D)
-private val AttendanceMuted = Color(0xFF52657D)
-private val AttendanceBg = Color(0xFFEAF3FC)
+private val AttendanceBlue = Color(0xFFE6005C)
+private val AttendanceDark = Color(0xFF262129)
+private val AttendanceMuted = Color(0xFF625B65)
+private val AttendanceBg = Color(0xFFFFF4F7)
 
 private data class PSJGuestAttendance(
     val id: String = "",

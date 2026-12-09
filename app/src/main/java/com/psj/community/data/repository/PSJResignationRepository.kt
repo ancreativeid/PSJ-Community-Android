@@ -172,4 +172,76 @@ class PSJResignationRepository {
     } catch (e: Exception) {
         Result.failure(e)
     }
+
+    /**
+     * Menonaktifkan anggota secara langsung oleh Super Admin tanpa formulir resign.
+     * Profil dipindahkan utuh ke members/inactive sebagai arsip, bukan dihapus.
+     * Role akun tetap disimpan; hanya status akses yang diubah menjadi inactive.
+     */
+    suspend fun deactivateMember(
+        memberId: String,
+        note: String = ""
+    ): Result<Boolean> = try {
+        val uid = FirebaseAuth.getInstance().currentUser?.uid
+            ?: throw Exception("Silakan login terlebih dahulu.")
+        if (uid != SUPER_ADMIN_UID) {
+            throw Exception("Hanya Super Admin PSJ-006 yang dapat menonaktifkan anggota.")
+        }
+        if (!memberId.matches(Regex("PSJ-\\d{3}"))) {
+            throw Exception("ID anggota tidak valid.")
+        }
+        if (memberId == "PSJ-006") {
+            throw Exception("Akun khusus PSJ-006 tidak dapat dinonaktifkan dari menu ini.")
+        }
+
+        val activeRef = root.child("members").child("active").child(memberId)
+        val memberSnapshot = activeRef.get().await()
+        if (!memberSnapshot.exists()) {
+            throw Exception("Anggota $memberId tidak ditemukan dalam daftar aktif.")
+        }
+
+        val memberData = (memberSnapshot.value as? Map<*, *>)
+            ?.entries
+            ?.associate { it.key.toString() to it.value }
+            ?.toMutableMap()
+            ?: throw Exception("Data profil anggota tidak dapat dibaca.")
+
+        val accounts = root.child("accounts")
+            .orderByChild("memberId")
+            .equalTo(memberId)
+            .get()
+            .await()
+        // Akun login bersifat opsional: anggota lama mungkin hanya memiliki
+        // profil keanggotaan. Jika akun ditemukan, nonaktifkan juga aksesnya.
+        // Jika tidak ditemukan, arsipkan profil tanpa menggagalkan proses.
+        val accountEntry = accounts.children.firstOrNull { entry ->
+            entry.key != uid &&
+                !entry.child("role").getValue(String::class.java)
+                    .orEmpty().equals("super_admin", true)
+        }
+        val accountUid = accountEntry?.key
+        val now = System.currentTimeMillis()
+
+        memberData["status"] = "inactive"
+        memberData["aktif"] = false
+        memberData["statusKeanggotaan"] = "Tidak Aktif"
+        memberData["nonaktifAt"] = now
+        memberData["nonaktifBy"] = uid
+        memberData["nonaktifNote"] = note.trim()
+        memberData["nonaktifSource"] = "super_admin"
+
+        val updates = mutableMapOf<String, Any?>(
+            "members/inactive/$memberId" to memberData,
+            "members/active/$memberId" to null
+        )
+        if (!accountUid.isNullOrBlank()) {
+            updates["accounts/$accountUid/status"] = "inactive"
+            updates["accounts/$accountUid/updatedAt"] = now
+        }
+        root.updateChildren(updates).await()
+        Result.success(true)
+    } catch (e: Exception) {
+        Result.failure(e)
+    }
+
 }

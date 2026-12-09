@@ -226,6 +226,13 @@ fun ProfileApprovalScreen(
 
                     item.changes.filterKeys { it != "email" }.forEach { (field, value) ->
                         updates["members/active/${item.memberId}/$field"] = value
+
+                        // Samakan nama field jabatan agar pembacaan lama dan baru konsisten.
+                        // Role akun (admin/super_admin/member) tidak disentuh.
+                        if (field == "position" || field == "jabatan") {
+                            updates["members/active/${item.memberId}/position"] = value
+                            updates["members/active/${item.memberId}/jabatan"] = value
+                        }
                     }
                 }
 

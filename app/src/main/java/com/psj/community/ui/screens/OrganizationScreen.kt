@@ -1,6 +1,5 @@
 package com.psj.community.ui.screens
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -8,9 +7,17 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CalendarToday
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material.icons.filled.Groups
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Divider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,23 +25,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.Image
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.graphics.vector.ImageVector
 import com.psj.community.R
 
-private val PsjNavy = Color(0xFF102B46)
-private val PsjBlue = Color(0xFF174A70)
-private val PsjGreen = Color(0xFF2E8B57)
-private val PsjPale = Color(0xFFF3F7F5)
-private val PsjText = Color(0xFF263746)
+private val PsjInk = Color(0xFF111014)
+private val PsjBlack = Color(0xFF1A171C)
+private val PsjPink = Color(0xFFE6005C)
+private val PsjPinkDark = Color(0xFFB90049)
+private val PsjOrange = Color(0xFFFF9A2E)
+private val PsjPale = Color(0xFFFFF4F7)
+private val PsjText = Color(0xFF262129)
+private val PsjMuted = Color(0xFF625B65)
+private val PsjLine = Color(0xFFF0DDE4)
+
+private val PsjFontFamily = FontFamily(
+    Font(R.font.poppins_regular, FontWeight.Normal),
+    Font(R.font.poppins_medium, FontWeight.Medium),
+    Font(R.font.poppins_semibold, FontWeight.SemiBold),
+    Font(R.font.poppins_bold, FontWeight.Bold)
+)
 
 @Composable
 fun OrganizationScreen(onBack: () -> Unit) {
-
     val missions = listOf(
         "Membangun persaudaraan yang solid, kompak, dan saling menghargai.",
         "Berbagi informasi yang bermanfaat seputar pekerjaan dan perkopian.",
@@ -48,44 +69,52 @@ fun OrganizationScreen(onBack: () -> Unit) {
             .fillMaxSize()
             .background(PsjPale)
     ) {
-
-        // HEADER PROFIL PSJ
+        // Header mengikuti warna utama logo PSJ: hitam, fuchsia, dan oranye.
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(
-                    Brush.verticalGradient(
-                        listOf(PsjNavy, PsjBlue)
+                    Brush.horizontalGradient(
+                        listOf(PsjInk, PsjPinkDark, PsjPink)
                     )
                 )
-                .padding(18.dp)
+                .padding(horizontal = 18.dp, vertical = 18.dp)
         ) {
             Column {
-
-                Text(
-                    text = "‹   KEMBALI",
+                Row(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .clickable { onBack() }
-                        .padding(vertical = 8.dp),
-                    color = Color.White,
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                        .padding(vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "‹",
+                        color = Color.White,
+                        fontFamily = PsjFontFamily,
+                        fontSize = 30.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "KEMBALI",
+                        color = Color.White,
+                        fontFamily = PsjFontFamily,
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
 
                 Spacer(Modifier.height(18.dp))
 
-                Row(
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
                     Surface(
                         modifier = Modifier.size(88.dp),
                         shape = RoundedCornerShape(16.dp),
                         color = Color.White
                     ) {
                         Image(
-                            painter = painterResource(
-                                id = R.drawable.psj_logo
-                            ),
+                            painter = painterResource(id = R.drawable.psj_logo),
                             contentDescription = "Logo Resmi PSJ",
                             modifier = Modifier
                                 .fillMaxSize()
@@ -96,28 +125,31 @@ fun OrganizationScreen(onBack: () -> Unit) {
 
                     Spacer(Modifier.width(16.dp))
 
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "PENCARI SPXINSTANT",
                             color = Color.White,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontFamily = PsjFontFamily,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 22.sp
                         )
-
                         Text(
                             text = "JABODETABEK",
-                            color = Color(0xFFBDE7CE),
-                            fontSize = 18.sp,
-                            fontWeight = FontWeight.Bold
+                            color = PsjOrange,
+                            fontFamily = PsjFontFamily,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.Bold,
+                            lineHeight = 25.sp
                         )
-
-                        Spacer(Modifier.height(6.dp))
-
+                        Spacer(Modifier.height(7.dp))
                         Text(
                             text = "SOLID • PROFESIONAL • MAJU",
                             color = Color.White,
+                            fontFamily = PsjFontFamily,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.Medium,
+                            lineHeight = 16.sp
                         )
                     }
                 }
@@ -128,53 +160,50 @@ fun OrganizationScreen(onBack: () -> Unit) {
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+                .padding(horizontal = 16.dp, vertical = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(13.dp)
         ) {
-
-            // TANGGAL BERDIRI
-            ProfileCard("TANGGAL BERDIRI", "▦") {
+            ProfileCard("TANGGAL BERDIRI", Icons.Filled.CalendarToday) {
                 Text(
                     text = "Sabtu, 25 Oktober 2025",
-                    color = PsjNavy,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
+                    color = PsjInk,
+                    fontFamily = PsjFontFamily,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    lineHeight = 23.sp
                 )
             }
 
-            // SEJARAH
-            ProfileCard("SEJARAH SINGKAT", "◷") {
+            ProfileCard("SEJARAH SINGKAT", Icons.Filled.History) {
                 Text(
                     text = "Pencari Spxinstant Jabodetabek (PSJ) berawal dari semangat untuk membangun ruang persaudaraan bagi para driver di wilayah Jabodetabek. PSJ menjadi wadah untuk saling mengenal, berbagi informasi, berkoordinasi, dan memberikan dukungan dalam suasana kekeluargaan.",
                     color = PsjText,
+                    fontFamily = PsjFontFamily,
                     fontSize = 13.sp,
-                    lineHeight = 21.sp
+                    lineHeight = 22.sp
                 )
             }
 
-            // IDENTITAS
-            ProfileCard("IDENTITAS PSJ", "●") {
+            ProfileCard("IDENTITAS PSJ", Icons.Filled.Groups) {
                 InfoLine("Nama Komunitas", "Pencari Spxinstant Jabodetabek")
                 InfoLine("Singkatan", "PSJ")
                 InfoLine("Wilayah", "Jakarta, Bogor, Depok, Tangerang, Bekasi")
                 InfoLine("Slogan", "Solid • Profesional • Maju")
             }
 
-            // VISI
-            ProfileCard("VISI", "✦") {
+            ProfileCard("VISI", Icons.Filled.Visibility) {
                 Text(
                     text = "“Pencari Spxinstant Jabodetabek (PSJ) Komunitas yang solid, profesional dan saling mendukung.”",
-                    color = PsjNavy,
+                    color = PsjInk,
+                    fontFamily = PsjFontFamily,
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    lineHeight = 22.sp
+                    fontWeight = FontWeight.Medium,
+                    lineHeight = 23.sp
                 )
             }
 
-            // MISI
-            ProfileCard("LIMA MISI PSJ", "⚑") {
+            ProfileCard("LIMA MISI PSJ", Icons.Filled.Flag) {
                 missions.forEachIndexed { index, mission ->
-
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -182,16 +211,16 @@ fun OrganizationScreen(onBack: () -> Unit) {
                         verticalAlignment = Alignment.Top
                     ) {
                         Surface(
-                            modifier = Modifier.size(28.dp),
+                            modifier = Modifier.size(30.dp),
                             shape = CircleShape,
-                            color = Color(0xFFE6F3EB)
+                            color = PsjPink.copy(alpha = 0.10f)
                         ) {
-                            Box(
-                                contentAlignment = Alignment.Center
-                            ) {
+                            Box(contentAlignment = Alignment.Center) {
                                 Text(
                                     text = "${index + 1}",
-                                    color = PsjGreen,
+                                    color = PsjPinkDark,
+                                    fontFamily = PsjFontFamily,
+                                    fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -201,55 +230,60 @@ fun OrganizationScreen(onBack: () -> Unit) {
                             text = mission,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(start = 11.dp, top = 3.dp),
+                                .padding(start = 11.dp, top = 2.dp),
                             color = PsjText,
+                            fontFamily = PsjFontFamily,
                             fontSize = 13.sp,
-                            lineHeight = 20.sp
+                            lineHeight = 21.sp
                         )
                     }
 
                     if (index != missions.lastIndex) {
-                        Divider(color = Color(0xFFE8EEEB))
+                        Divider(color = PsjLine)
                     }
                 }
             }
 
-            // PENUTUP
             Card(
                 modifier = Modifier.fillMaxWidth(),
                 shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = PsjNavy
-                )
+                colors = CardDefaults.cardColors(containerColor = PsjInk),
+                elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(22.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(22.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Text(
-                        text = "✧",
-                        color = Color(0xFFBDE7CE),
-                        fontSize = 28.sp
+                    Icon(
+                        imageVector = Icons.Filled.Favorite,
+                        contentDescription = "Ikon kebersamaan PSJ",
+                        tint = PsjOrange,
+                        modifier = Modifier.size(30.dp)
                     )
-
+                    Spacer(Modifier.height(9.dp))
                     Text(
                         text = "KELUARGA BESAR PSJ",
                         color = Color.White,
-                        fontWeight = FontWeight.ExtraBold,
-                        fontSize = 16.sp
+                        fontFamily = PsjFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp,
+                        textAlign = TextAlign.Center
                     )
-
                     Spacer(Modifier.height(8.dp))
-
                     Text(
                         text = "Satu keluarga, saling menguatkan, tumbuh dan maju bersama.",
                         color = Color.White,
-                        textAlign = TextAlign.Center,
+                        fontFamily = PsjFontFamily,
                         fontSize = 12.sp,
-                        lineHeight = 19.sp
+                        lineHeight = 20.sp,
+                        textAlign = TextAlign.Center
                     )
                 }
             }
+
+            Spacer(Modifier.height(4.dp))
         }
     }
 }
@@ -257,68 +291,81 @@ fun OrganizationScreen(onBack: () -> Unit) {
 @Composable
 private fun ProfileCard(
     title: String,
-    symbol: String,
+    icon: ImageVector,
     content: @Composable () -> Unit
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = symbol,
-                    color = PsjGreen,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(40.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = PsjPink.copy(alpha = 0.10f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = PsjPinkDark,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                }
 
                 Text(
                     text = title,
-                    modifier = Modifier.padding(start = 10.dp),
-                    color = PsjNavy,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 12.dp),
+                    color = PsjInk,
+                    fontFamily = PsjFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 14.sp,
+                    lineHeight = 20.sp
+                )
+
+                Box(
+                    modifier = Modifier
+                        .width(5.dp)
+                        .height(26.dp)
+                        .background(PsjOrange, RoundedCornerShape(3.dp))
                 )
             }
 
-            Spacer(Modifier.height(13.dp))
+            Spacer(Modifier.height(14.dp))
             content()
         }
     }
 }
 
 @Composable
-private fun InfoLine(
-    label: String,
-    value: String
-) {
+private fun InfoLine(label: String, value: String) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(vertical = 5.dp)
+            .padding(vertical = 6.dp)
     ) {
         Text(
             text = label,
-            color = Color.Gray,
-            fontSize = 11.sp
+            color = PsjMuted,
+            fontFamily = PsjFontFamily,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            lineHeight = 18.sp
         )
-
+        Spacer(Modifier.height(2.dp))
         Text(
             text = value,
             color = PsjText,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold
+            fontFamily = PsjFontFamily,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            lineHeight = 21.sp
         )
     }
 }

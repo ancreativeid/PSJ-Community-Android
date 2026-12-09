@@ -14,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -27,258 +28,423 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.ValueEventListener
 import com.psj.community.data.model.PSJEmergencyReport
 import com.psj.community.data.model.UserAccount
-import com.psj.community.data.repository.MemberRepository
 import com.psj.community.data.repository.PSJEmergencyRepository
+import com.psj.community.data.repository.UrcChatMessage
+import com.psj.community.data.repository.UrcOfficer
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val UrcBlue = Color(0xFF0756A5)
-private val UrcPale = Color(0xFFEAF3FC)
-private val UrcDark = Color(0xFF172B4D)
-private val UrcMuted = Color(0xFF52657D)
+private val UrcNavy = Color(0xFFFFF4F7)
+private val UrcPanel = Color(0xFFFFFFFF)
 private val UrcRed = Color(0xFFB3261E)
-private val UrcTypes = listOf("Kecelakaan", "Kendaraan mogok", "Ban bocor", "Gangguan keamanan", "Kesehatan", "Kehilangan barang", "Darurat lainnya")
-private val UrcStatuses = listOf("Menunggu Respons", "Sedang Ditangani", "Bantuan Selesai", "Dibatalkan")
+private val UrcOrange = Color(0xFFFF9A2E)
+private val UrcGreen = Color(0xFF17834A)
+private val UrcBlue = Color(0xFFE6005C)
+private val UrcWhite = Color(0xFF262129)
+private val UrcMuted = Color(0xFF625B65)
+private val UrcRegions = listOf("Semua", "All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor")
+private val UrcStatuses = listOf("Menunggu Petugas", "Petugas Ditemukan", "Dalam Perjalanan", "Sedang Ditangani", "Selesai")
 
 @Composable
 fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val repository = remember { PSJEmergencyRepository() }
-    val memberRepository = remember { MemberRepository() }
-    var selectedType by remember { mutableStateOf(UrcTypes.first()) }
-    var locationText by remember { mutableStateOf("") }
+    val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    val role = account.role.ifBlank { "anggota" }
+    var selectedTab by remember { mutableStateOf("Bantuan") }
+    var category by remember { mutableStateOf("PRIORITAS") }
+    var location by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
-    var emergencyContact by remember { mutableStateOf("") }
-    var adminWhatsapp by remember { mutableStateOf("") }
-    var reports by remember { mutableStateOf<List<PSJEmergencyReport>>(emptyList()) }
+    var phone by remember { mutableStateOf("") }
+    var reports by remember { mutableStateOf(emptyList<PSJEmergencyReport>()) }
+    var officers by remember { mutableStateOf(emptyList<UrcOfficer>()) }
+    var regionFilter by remember { mutableStateOf("Semua") }
+    var statusFilter by remember { mutableStateOf("Semua") }
+    var search by remember { mutableStateOf("") }
+    var selectedReport by remember { mutableStateOf<PSJEmergencyReport?>(null) }
     var loading by remember { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
-    var pageError by remember { mutableStateOf("") }
-    var message by remember { mutableStateOf("") }
-    var showConfirm by remember { mutableStateOf(false) }
-    var showTypeMenu by remember { mutableStateOf(false) }
-    var reloadKey by remember { mutableIntStateOf(0) }
-
-    fun loadReports() {
-        scope.launch {
-            loading = true
-            pageError = ""
-            repository.getReports(account.memberId, canManage).fold(
-                onSuccess = { reports = it },
-                onFailure = { pageError = it.localizedMessage ?: "Gagal memuat laporan URC." }
-            )
-            loading = false
-        }
-    }
-
-    LaunchedEffect(reloadKey, account.memberId, canManage) {
-        loadReports()
-        // Kontak sementara URC diambil dari data anggota PSJ-006.
-        memberRepository.getActiveMember("PSJ-006").fold(
-            onSuccess = { adminWhatsapp = it?.whatsapp.orEmpty() },
-            onFailure = { adminWhatsapp = "" }
-        )
-    }
-
-    fun applyLastKnownLocation() {
-        val manager = context.getSystemService(LocationManager::class.java)
-        val found = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstNotNullOfOrNull { provider ->
-            try {
-                if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null
-            } catch (_: SecurityException) { null }
-        }
-        if (found != null) {
-            locationText = String.format(Locale.US, "%.6f, %.6f", found.latitude, found.longitude)
-            message = "Lokasi berhasil diambil. Periksa sebelum mengirim."
-        } else {
-            message = "Lokasi belum tersedia. Aktifkan GPS dan coba lagi, atau isi lokasi manual."
-        }
-    }
+    var notice by remember { mutableStateOf("") }
+    var listener by remember { mutableStateOf<ValueEventListener?>(null) }
+    var showCategory by remember { mutableStateOf(false) }
+    var showRegion by remember { mutableStateOf(false) }
+    var showStatus by remember { mutableStateOf(false) }
 
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
-            applyLastKnownLocation()
-        } else {
-            message = "Izin lokasi tidak diberikan. Lokasi dapat diisi secara manual."
-        }
+            val manager = context.getSystemService(LocationManager::class.java)
+            val found = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstNotNullOfOrNull { provider ->
+                try { if (manager.isProviderEnabled(provider)) manager.getLastKnownLocation(provider) else null } catch (_: SecurityException) { null }
+            }
+            if (found != null) location = String.format(Locale.US, "%.6f, %.6f", found.latitude, found.longitude)
+            else notice = "Lokasi belum tersedia. Aktifkan GPS atau isi manual."
+        } else notice = "Izin lokasi ditolak. Silakan isi lokasi secara manual."
     }
 
-    fun requestLocation() {
-        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-        if (fine || coarse) applyLastKnownLocation()
-        else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+    DisposableEffect(account.memberId, canManage) {
+        val activeListener = repository.observeReports(account.memberId, canManage, { rows ->
+            reports = rows
+            loading = false
+        }, { error ->
+            notice = "Gagal memuat laporan: $error"
+            loading = false
+        })
+        listener = activeListener
+        onDispose { repository.removeReportsListener(account.memberId, canManage, activeListener) }
     }
 
-    Column(Modifier.fillMaxSize().background(UrcPale)) {
-        Row(Modifier.fillMaxWidth().background(UrcBlue).padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() }.padding(end = 12.dp))
+    LaunchedEffect(Unit) {
+        repository.getOfficers().onSuccess { officers = it }
+            .onFailure { notice = "Data petugas belum dapat dimuat: ${it.localizedMessage}" }
+    }
+
+    val activeReports = reports.filter { it.status != "Selesai" }
+    val displayedReports = if (selectedTab == "Riwayat") reports else activeReports
+
+    Column(Modifier.fillMaxSize().background(UrcNavy)) {
+        Row(
+            Modifier.fillMaxWidth().background(UrcPanel).padding(horizontal = 15.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("‹", color = UrcWhite, fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onBack() }.padding(end = 13.dp))
             Column(Modifier.weight(1f)) {
-                Text("URC DARURAT", color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.ExtraBold)
-                Text("UNIT REAKSI CEPAT • PSJ COMMUNITY", color = Color.White.copy(alpha = .88f), fontSize = 12.sp)
+                Text("URC DARURAT", color = UrcWhite, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text("UNIT REAKSI CEPAT • PSJ COMMUNITY", color = UrcMuted, fontSize = 12.sp)
             }
-            Text("🚨", fontSize = 26.sp)
+            Text("🛡️", fontSize = 25.sp)
+        }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf("Bantuan", "Monitoring", "Riwayat").forEach { tab ->
+                val allowed = tab != "Monitoring" || canManage
+                if (allowed) {
+                    Surface(
+                        modifier = Modifier.weight(1f).clickable { selectedTab = tab },
+                        color = if (selectedTab == tab) UrcBlue else UrcPanel,
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text(tab, color = UrcWhite, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 12.dp), fontSize = 15.sp)
+                    }
+                }
+            }
         }
 
-        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            item {
-                Surface(color = Color(0xFFFFF3F1), shape = RoundedCornerShape(16.dp)) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                        Text("URC DARURAT PSJ", color = UrcRed, fontWeight = FontWeight.ExtraBold, fontSize = 19.sp)
-                        Text("\"Satu Keluarga, Satu Solidaritas\"", color = UrcDark, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Spacer(Modifier.height(5.dp))
-                        Text("URC (Unit Reaksi Cepat) PSJ hadir membantu anggota yang mengalami kendala saat bekerja maupun dalam perjalanan.", color = UrcDark, fontSize = 14.sp, lineHeight = 21.sp)
-                        Spacer(Modifier.height(10.dp))
-                        Text("KONTAK PETUGAS SEMENTARA • ADMIN PSJ-006", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        if (adminWhatsapp.isBlank()) {
-                            Text("Nomor WhatsApp PSJ-006 belum tersedia pada data anggota.", color = UrcMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
-                        } else {
-                            val normalizedPhone = adminWhatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
-                            Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + normalizedPhone))) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A))) { Text("WHATSAPP", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalizedPhone))) }, modifier = Modifier.weight(1f)) { Text("TELEPON", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                            }
+        when (selectedTab) {
+            "Bantuan" -> {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        UrcCard(borderColor = UrcBlue) {
+                            Text("URC DARURAT PSJ", color = UrcWhite, fontWeight = FontWeight.ExtraBold, fontSize = 20.sp)
+                            Text("Satu Keluarga, Satu Solidaritas", color = UrcOrange, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            Text("Pusat bantuan anggota saat bekerja maupun dalam perjalanan. Pilih kategori respons dan kirim lokasi agar petugas dapat membantu.", color = UrcMuted, fontSize = 15.sp, lineHeight = 19.sp)
                         }
                     }
-                }
-            }
-            if (!canManage) {
-                item {
-                    Surface(color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
-                        Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text("PANGGIL BANTUAN DARURAT", color = UrcDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                            Spacer(Modifier.height(10.dp))
-                            Box {
-                                OutlinedButton(onClick = { showTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
-                                    Text(selectedType, modifier = Modifier.weight(1f), textAlign = TextAlign.Start, color = UrcDark)
-                                    Text("⌄", color = UrcBlue)
-                                }
-                                DropdownMenu(expanded = showTypeMenu, onDismissRequest = { showTypeMenu = false }) {
-                                    UrcTypes.forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { selectedType = type; showTypeMenu = false }) }
+                    item {
+                        Button(onClick = { selectedTab = "Bantuan" }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = UrcRed), shape = RoundedCornerShape(14.dp)) {
+                            Text("MINTA BANTUAN SEKARANG", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                        }
+                    }
+                    item {
+                        UrcCard(borderColor = UrcOrange) {
+                            Text("FORMULIR PERMINTAAN BANTUAN", color = UrcWhite, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            Text("Nama: ${account.displayName}   •   ID: ${account.memberId}", color = UrcMuted, fontSize = 14.sp)
+                            ExposedDropdownMenuBox(expanded = showCategory, onExpandedChange = { showCategory = it }) {
+                                OutlinedTextField(value = category, onValueChange = {}, readOnly = true, label = { Text("Kategori bantuan") }, modifier = Modifier.fillMaxWidth().menuAnchor())
+                                ExposedDropdownMenu(expanded = showCategory, onDismissRequest = { showCategory = false }) {
+                                    listOf("DARURAT", "PRIORITAS", "BIASA").forEach { item ->
+                                        DropdownMenuItem(text = { Text(item) }, onClick = { category = item; showCategory = false })
+                                    }
                                 }
                             }
-                            OutlinedTextField(value = locationText, onValueChange = { locationText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi kejadian / koordinat") }, placeholder = { Text("Contoh: Jl. Raya Bogor atau -6.123456, 106.123456") }, maxLines = 3)
-                            OutlinedButton(onClick = { requestLocation() }, modifier = Modifier.fillMaxWidth()) { Text("⌖  AMBIL LOKASI SAYA", color = UrcBlue, fontWeight = FontWeight.Bold) }
-                            OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian") }, placeholder = { Text("Jelaskan kondisi dan bantuan yang dibutuhkan") }, maxLines = 4)
-                            OutlinedTextField(value = emergencyContact, onValueChange = { emergencyContact = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kontak alternatif (opsional)") }, singleLine = true)
-                            if (message.isNotBlank()) Text(message, color = UrcBlue, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
-                            Spacer(Modifier.height(10.dp))
-                            Button(onClick = { showConfirm = true }, enabled = !sending && account.memberId.isNotBlank() && locationText.isNotBlank(), modifier = Modifier.fillMaxWidth().height(48.dp), colors = ButtonDefaults.buttonColors(containerColor = UrcRed), shape = RoundedCornerShape(12.dp)) {
+                            OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor telepon / WhatsApp") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Lokasi kejadian") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
+                            OutlinedButton(onClick = {
+                                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                                if (fine || coarse) {
+                                    val manager = context.getSystemService(LocationManager::class.java)
+                                    val found = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstNotNullOfOrNull { p -> try { if (manager.isProviderEnabled(p)) manager.getLastKnownLocation(p) else null } catch (_: SecurityException) { null } }
+                                    if (found != null) location = String.format(Locale.US, "%.6f, %.6f", found.latitude, found.longitude) else notice = "GPS belum mendapatkan posisi."
+                                } else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                            }, modifier = Modifier.fillMaxWidth()) { Text("BAGIKAN / AMBIL LOKASI GPS") }
+                            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan / kronologi") }, modifier = Modifier.fillMaxWidth(), maxLines = 6)
+                            Text("Unggah foto laporan sementara belum tersedia. Fitur ini akan diaktifkan setelah Firebase Storage tersedia.", color = UrcMuted, fontSize = 13.sp)
+                            Button(
+                                onClick = {
+                                    scope.launch {
+                                        sending = true
+                                        notice = ""
+                                        val report = PSJEmergencyReport(
+                                            memberUid = uid, memberId = account.memberId, memberName = account.displayName,
+                                            whatsapp = phone, emergencyType = category, incidentType = description.take(80),
+                                            location = location.trim(), description = description.trim()
+                                        )
+                                        repository.submitReport(report).fold(
+                                            onSuccess = { ticket ->
+                                                notice = "Laporan terkirim. Nomor tiket: $ticket"
+                                                location = ""; description = ""; phone = ""
+                                                selectedTab = "Riwayat"
+                                            },
+                                            onFailure = { notice = it.localizedMessage ?: "Gagal mengirim laporan." }
+                                        )
+                                        sending = false
+                                    }
+                                },
+                                enabled = !sending && account.memberId.isNotBlank() && location.isNotBlank() && description.isNotBlank(),
+                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = UrcRed)
+                            ) {
                                 if (sending) CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
-                                else Text("KIRIM PERMINTAAN BANTUAN", fontWeight = FontWeight.ExtraBold)
+                                else Text("KIRIM PERMINTAAN", fontWeight = FontWeight.ExtraBold)
                             }
-                            Text("Untuk keadaan yang mengancam nyawa, hubungi layanan darurat resmi.", color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+                            if (notice.isNotBlank()) Text(notice, color = UrcOrange, fontSize = 14.sp)
                         }
                     }
-                }
-            } else {
-                item {
-                    Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(14.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                            Text("PANEL PETUGAS URC", color = Color(0xFF176B3A), fontWeight = FontWeight.ExtraBold)
-                            Text("Laporan anggota dan pembaruan status penanganan.", color = UrcDark, fontSize = 13.sp)
+                    item {
+                        UrcCard(borderColor = UrcGreen) {
+                            Text("KONTAK CEPAT URC", color = UrcWhite, fontWeight = FontWeight.ExtraBold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(onClick = {
+                                    val coords = location.ifBlank { "Lokasi belum diisi" }
+                                    val text = "Saya membutuhkan bantuan URC PSJ. Lokasi: $coords"
+                                    context.startActivity(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text); setPackage("com.whatsapp") })
+                                }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = UrcGreen)) { Text("WA LOKASI", fontSize = 13.sp) }
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officers.firstOrNull()?.phone ?: ""}"))) }, modifier = Modifier.weight(1f)) { Text("TELP PETUGAS", fontSize = 13.sp) }
+                            }
                         }
                     }
-                }
-            }
-            item {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (canManage) "DAFTAR LAPORAN MASUK" else "RIWAYAT PERMINTAAN SAYA", color = UrcDark, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                    TextButton(onClick = { reloadKey++ }) { Text("MUAT ULANG", color = UrcBlue, fontSize = 12.sp) }
-                }
-            }
-            if (loading) {
-                item { Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = UrcBlue) } }
-            } else if (pageError.isNotBlank()) {
-                item { Text(pageError, color = UrcRed, fontSize = 14.sp) }
-            } else if (reports.isEmpty()) {
-                item { Surface(color = Color.White, shape = RoundedCornerShape(14.dp)) { Text(if (canManage) "Belum ada permintaan bantuan masuk." else "Anda belum memiliki riwayat permintaan bantuan.", color = UrcMuted, modifier = Modifier.fillMaxWidth().padding(18.dp), textAlign = TextAlign.Center, fontSize = 14.sp) } }
-            } else {
-                items(reports, key = { it.id }) { report ->
-                    UrcReportCard(report, canManage,
-                        onOpenMap = {
-                            val query = Uri.encode(report.location)
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + query)))
-                        },
-                        onChangeStatus = { status ->
-                            scope.launch {
-                                repository.updateReportStatus(report.id, status, FirebaseAuth.getInstance().currentUser?.uid.orEmpty(), account.displayName, "").fold(
-                                    onSuccess = { reloadKey++ },
-                                    onFailure = { message = it.localizedMessage ?: "Gagal memperbarui status." }
+                    item {
+                        UrcCard(borderColor = UrcBlue) {
+                            Text("TIM URC PSJ • ${officers.size} PERSONEL", color = UrcWhite, fontWeight = FontWeight.ExtraBold)
+                            ExposedDropdownMenuBox(expanded = showRegion, onExpandedChange = { showRegion = it }) {
+                                OutlinedTextField(value = regionFilter, onValueChange = {}, readOnly = true, label = { Text("Filter wilayah") }, modifier = Modifier.fillMaxWidth().menuAnchor())
+                                ExposedDropdownMenu(expanded = showRegion, onDismissRequest = { showRegion = false }) {
+                                    UrcRegions.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { regionFilter = item; showRegion = false }) }
+                                }
+                            }
+                            val visibleOfficers = officers.filter {
+                                regionFilter == "Semua" || it.region.equals(regionFilter, true)
+                            }
+                            val positionOrder = listOf(
+                                "PEMBINA", "KETUA", "WAKIL KETUA",
+                                "KETUA URC", "WAKIL URC", "TEAM URC"
+                            )
+                            if (visibleOfficers.isEmpty()) {
+                                Text(
+                                    "Belum ada anggota aktif yang mengisi jabatan URC dan melengkapi WhatsApp di profil.",
+                                    color = UrcMuted,
+                                    fontSize = 14.sp
                                 )
                             }
+                            positionOrder.forEach { position ->
+                                val positionMembers = visibleOfficers.filter { it.position == position }
+                                if (positionMembers.isNotEmpty()) {
+                                    Text(
+                                        position,
+                                        color = UrcOrange,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp)
+                                    )
+                                    val groupedMembers = if (position == "TEAM URC") {
+                                        positionMembers.groupBy { it.region }.toSortedMap(
+                                            compareBy { listOf("All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor").indexOf(it).let { n -> if (n < 0) 99 else n } }
+                                        )
+                                    } else {
+                                        mapOf("" to positionMembers)
+                                    }
+                                    groupedMembers.forEach { (region, rows) ->
+                                        if (position == "TEAM URC") {
+                                            Text(region.uppercase(Locale.ROOT), color = UrcMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        rows.forEach { officer ->
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    officer.name,
+                                                    color = UrcWhite,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 14.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "WhatsApp",
+                                                    color = UrcGreen,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.clickable {
+                                                        openUrcWhatsApp(context, officer.whatsapp)
+                                                    }.padding(8.dp)
+                                                )
+                                            }
+                                            Divider(color = UrcMuted.copy(alpha = .18f))
+                                        }
+                                    }
+                                }
+                            }
                         }
-                    )
+                    }
+                }
+            }
+            "Monitoring" -> {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    item {
+                        UrcCard(borderColor = UrcRed) {
+                            Text("MONITORING URC PSJ", color = UrcWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("Hak akses: Pengurus / Koordinator / Admin / Petugas berwenang", color = UrcMuted, fontSize = 13.sp)
+                            Text("LIVE MONITOR • DATA FIREBASE REALTIME", color = UrcGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        }
+                    }
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+                            UrcStat("DARURAT", activeReports.count { it.emergencyType == "DARURAT" }, UrcRed, Modifier.weight(1f))
+                            UrcStat("PRIORITAS", activeReports.count { it.emergencyType == "PRIORITAS" }, UrcOrange, Modifier.weight(1f))
+                            UrcStat("BIASA", activeReports.count { it.emergencyType == "BIASA" }, UrcGreen, Modifier.weight(1f))
+                        }
+                    }
+                    item { Text("PERMINTAAN AKTIF (${activeReports.size})", color = UrcWhite, fontWeight = FontWeight.ExtraBold) }
+                    if (loading) item { CircularProgressIndicator(color = UrcBlue) }
+                    items(activeReports, key = { it.id }) { report ->
+                        UrcReportItem(report, canManage, onStatus = { status ->
+                            scope.launch {
+                                repository.updateStatus(report, status, uid, account.displayName).onSuccess { notice = "Status diperbarui." }.onFailure { notice = it.localizedMessage ?: "Gagal memperbarui." }
+                            }
+                        }, onChat = { selectedReport = report }, onMap = { openUrcMap(context, report.location) })
+                    }
+                }
+            }
+            else -> {
+                LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    item {
+                        UrcCard(borderColor = UrcBlue) {
+                            Text("RIWAYAT PERMINTAAN URC", color = UrcWhite, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            OutlinedTextField(value = search, onValueChange = { search = it }, label = { Text("Cari nama / nomor tiket") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
+                            ExposedDropdownMenuBox(expanded = showStatus, onExpandedChange = { showStatus = it }) {
+                                OutlinedTextField(value = statusFilter, onValueChange = {}, readOnly = true, label = { Text("Filter status") }, modifier = Modifier.fillMaxWidth().menuAnchor())
+                                ExposedDropdownMenu(expanded = showStatus, onDismissRequest = { showStatus = false }) {
+                                    (listOf("Semua") + UrcStatuses).forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { statusFilter = item; showStatus = false }) }
+                                }
+                            }
+                        }
+                    }
+                    items(reports.filter {
+                        (statusFilter == "Semua" || it.status == statusFilter) &&
+                        (search.isBlank() || it.memberName.contains(search, true) || it.ticketNumber.contains(search, true))
+                    }, key = { it.id }) { report ->
+                        UrcReportItem(report, canManage, onStatus = { status ->
+                            scope.launch { repository.updateStatus(report, status, uid, account.displayName).onFailure { notice = it.localizedMessage ?: "Gagal memperbarui." } }
+                        }, onChat = { selectedReport = report }, onMap = { openUrcMap(context, report.location) })
+                    }
                 }
             }
         }
     }
 
-    if (showConfirm) {
-        AlertDialog(onDismissRequest = { if (!sending) showConfirm = false },
-            title = { Text("Konfirmasi bantuan darurat") },
-            text = { Text("Kirim laporan " + selectedType + " dengan lokasi:\n" + locationText + "\n\nLokasi akan dibagikan kepada petugas URC untuk penanganan.") },
-            confirmButton = {
-                TextButton(enabled = !sending, onClick = {
-                    showConfirm = false
-                    scope.launch {
-                        sending = true
-                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = "", emergencyType = selectedType, location = locationText.trim(), description = description.trim(), emergencyContact = emergencyContact.trim())
-                        repository.submitReport(report).fold(
-                            onSuccess = {
-                                message = "Permintaan bantuan berhasil dikirim ke URC."
-                                locationText = ""; description = ""; emergencyContact = ""
-                                reloadKey++
-                            },
-                            onFailure = { message = it.localizedMessage ?: "Gagal mengirim permintaan." }
-                        )
-                        sending = false
-                    }
-                }) { Text("YA, KIRIM", color = UrcRed, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton = { TextButton(onClick = { showConfirm = false }, enabled = !sending) { Text("PERIKSA LAGI") } }
-        )
+    if (selectedReport != null) {
+        UrcChatDialog(account, role, selectedReport!!, repository, onClose = { selectedReport = null })
     }
 }
 
 @Composable
-private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpenMap: () -> Unit, onChangeStatus: (String) -> Unit) {
-    var statusMenu by remember(report.id) { mutableStateOf(false) }
-    Surface(color = Color.White, shape = RoundedCornerShape(15.dp), shadowElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().padding(13.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                Column(Modifier.weight(1f)) {
-                    Text(report.emergencyType.uppercase(), color = UrcRed, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
-                    Text(report.memberName + " • " + report.memberId, color = UrcDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
-                    Text(report.location, color = UrcMuted, fontSize = 13.sp)
-                }
-                Surface(color = when (report.status) {
-                    "Bantuan Selesai" -> Color(0xFFE8F5E9)
-                    "Sedang Ditangani" -> Color(0xFFFFF3E0)
-                    "Dibatalkan" -> Color(0xFFFFEBEE)
-                    else -> UrcPale
-                }, shape = RoundedCornerShape(20.dp)) {
-                    Text(report.status, color = UrcDark, fontSize = 11.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp))
-                }
+private fun UrcCard(borderColor: Color, content: @Composable ColumnScope.() -> Unit) {
+    Surface(color = UrcPanel, shape = RoundedCornerShape(16.dp), border = androidx.compose.foundation.BorderStroke(1.dp, borderColor), shadowElevation = 2.dp) {
+        Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+    }
+}
+
+@Composable
+private fun UrcStat(label: String, count: Int, color: Color, modifier: Modifier = Modifier) {
+    Surface(modifier, color = UrcPanel, shape = RoundedCornerShape(13.dp), border = androidx.compose.foundation.BorderStroke(1.dp, color)) {
+        Column(Modifier.padding(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(count.toString(), color = color, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+            Text(label, color = UrcWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+private fun UrcReportItem(report: PSJEmergencyReport, canManage: Boolean, onStatus: (String) -> Unit, onChat: () -> Unit, onMap: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    UrcCard(borderColor = when (report.emergencyType) { "DARURAT" -> UrcRed; "PRIORITAS" -> UrcOrange; else -> UrcGreen }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(report.emergencyType, color = when (report.emergencyType) { "DARURAT" -> UrcRed; "PRIORITAS" -> UrcOrange; else -> UrcGreen }, fontWeight = FontWeight.ExtraBold)
+                Text(report.ticketNumber, color = UrcMuted, fontSize = 13.sp)
             }
-            if (report.description.isNotBlank()) Text(report.description, color = UrcDark, fontSize = 14.sp, modifier = Modifier.padding(top = 7.dp))
-            if (report.emergencyContact.isNotBlank()) Text("Kontak alternatif: " + report.emergencyContact, color = UrcMuted, fontSize = 12.sp)
-            if (report.responseNote.isNotBlank()) Text("Catatan petugas: " + report.responseNote, color = UrcBlue, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 8.dp)) {
-                OutlinedButton(onClick = onOpenMap, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("LIHAT PETA", fontSize = 12.sp) }
-                if (canManage) {
-                    Box {
-                        OutlinedButton(onClick = { statusMenu = true }, contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp)) { Text("UBAH STATUS ▾", fontSize = 12.sp) }
-                        DropdownMenu(expanded = statusMenu, onDismissRequest = { statusMenu = false }) {
-                            UrcStatuses.forEach { status -> DropdownMenuItem(text = { Text(status, fontSize = 14.sp) }, onClick = { statusMenu = false; onChangeStatus(status) }) }
-                        }
+            Text(report.status, color = UrcWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        }
+        Text("${report.memberName} • ${report.memberId}", color = UrcWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Text(report.location, color = UrcMuted, fontSize = 14.sp)
+        if (report.description.isNotBlank()) Text(report.description, color = UrcWhite, fontSize = 14.sp)
+        Text("Petugas: ${report.handlerName.ifBlank { "Belum ditugaskan" }}", color = UrcMuted, fontSize = 13.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            OutlinedButton(onClick = onMap, modifier = Modifier.weight(1f)) { Text("PETA", fontSize = 13.sp) }
+            Button(onClick = onChat, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = UrcBlue)) { Text("MONITOR CHAT", fontSize = 13.sp) }
+            if (canManage) {
+                Box {
+                    OutlinedButton(onClick = { expanded = true }) { Text("STATUS ▾", fontSize = 12.sp) }
+                    DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                        UrcStatuses.forEach { status -> DropdownMenuItem(text = { Text(status) }, onClick = { expanded = false; onStatus(status) }) }
                     }
                 }
             }
-            if (canManage && report.handlerName.isNotBlank()) Text("Ditangani: " + report.handlerName, color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
         }
     }
+}
+
+@Composable
+private fun UrcChatDialog(account: UserAccount, role: String, report: PSJEmergencyReport, repository: PSJEmergencyRepository, onClose: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var messages by remember { mutableStateOf(emptyList<UrcChatMessage>()) }
+    var draft by remember { mutableStateOf("") }
+    var error by remember { mutableStateOf("") }
+    val key = report.id
+    DisposableEffect(key) {
+        val listener = repository.observeChat(key, { messages = it }, { error = it })
+        onDispose { repository.removeChatListener(key, listener) }
+    }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text("LIVE CHAT • ${report.ticketNumber}") },
+        text = {
+            Column(Modifier.fillMaxWidth()) {
+                Text("${report.memberName} • ${report.status}", fontSize = 13.sp)
+                LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    items(messages, key = { it.id }) { msg ->
+                        Surface(color = if (msg.senderUid == FirebaseAuth.getInstance().currentUser?.uid) Color(0xFFFFE0EB) else Color(0xFFF7E9EF), shape = RoundedCornerShape(10.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(9.dp)) {
+                                Text(msg.senderName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                                Text(msg.message, fontSize = 15.sp)
+                            }
+                        }
+                    }
+                }
+                if (error.isNotBlank()) Text(error, color = UrcRed, fontSize = 13.sp)
+                OutlinedTextField(value = draft, onValueChange = { draft = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Tulis pesan") })
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                val text = draft.trim()
+                if (text.isNotBlank()) scope.launch {
+                    repository.sendChat(key, account.memberId, account.displayName, role, text).onSuccess { draft = "" }.onFailure { error = it.localizedMessage ?: "Pesan gagal dikirim." }
+                }
+            }) { Text("KIRIM") }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text("TUTUP") } }
+    )
+}
+
+private fun openUrcMap(context: android.content.Context, location: String) {
+    val query = Uri.encode(location)
+    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=$query")))
+}
+
+private fun openUrcWhatsApp(context: android.content.Context, phone: String) {
+    val normalized = phone.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
+    if (normalized.isNotBlank()) context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$normalized")))
 }

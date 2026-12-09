@@ -29,8 +29,8 @@ import java.util.Locale
 
 private const val PROPOSAL_SUPER_ADMIN = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 private const val PROPOSAL_ADMIN = "UeCyjzZDMfee8abpngslBfnwRev2"
-private val ProposalBlue = Color(0xFF0756A5)
-private val ProposalPale = Color(0xFFEAF3FC)
+private val ProposalBlue = Color(0xFFE6005C)
+private val ProposalPale = Color(0xFFFFF4F7)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
