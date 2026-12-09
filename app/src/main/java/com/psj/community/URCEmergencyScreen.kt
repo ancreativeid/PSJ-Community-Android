@@ -166,7 +166,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                 }
                             }
                             OutlinedTextField(value = phone, onValueChange = { phone = it }, label = { Text("Nomor telepon / WhatsApp") }, modifier = Modifier.fillMaxWidth(), singleLine = true)
-                            OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Lokasi kejadian") }, modifier = Modifier.fillMaxWidth(), minLines = 2)
+                            OutlinedTextField(value = location, onValueChange = { location = it }, label = { Text("Lokasi kejadian") }, modifier = Modifier.fillMaxWidth(), maxLines = 4)
                             OutlinedButton(onClick = {
                                 val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                                 val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -176,7 +176,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     if (found != null) location = String.format(Locale.US, "%.6f, %.6f", found.latitude, found.longitude) else notice = "GPS belum mendapatkan posisi."
                                 } else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                             }, modifier = Modifier.fillMaxWidth()) { Text("📍 BAGIKAN / AMBIL LOKASI GPS") }
-                            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan / kronologi") }, modifier = Modifier.fillMaxWidth(), minLines = 3)
+                            OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan / kronologi") }, modifier = Modifier.fillMaxWidth(), maxLines = 6)
                             OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedPhoto == null) "📷 PILIH FOTO (OPSIONAL)" else "FOTO TERPILIH • GANTI FOTO") }
                             if (selectedPhoto != null) Text("Foto siap diunggah saat laporan dikirim.", color = UrcMuted, fontSize = 11.sp)
                             Button(
@@ -254,7 +254,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     Text("WA", color = UrcGreen, modifier = Modifier.clickable { openUrcWhatsApp(context, officer.whatsapp) }.padding(7.dp), fontWeight = FontWeight.Bold)
                                     Text("☎", color = UrcBlue, modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officer.phone}"))) }.padding(7.dp))
                                 }
-                                HorizontalDivider(color = UrcMuted.copy(alpha = .18f))
+                                Divider(color = UrcMuted.copy(alpha = .18f))
                             }
                         }
                     }
