@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.net.URL
 
@@ -71,6 +72,7 @@ fun MemberListScreen(
     account: UserAccount,
     onBack: () -> Unit
 ) {
+    val scope = rememberCoroutineScope()
     var members by remember {
         mutableStateOf<List<PSJMemberItem>>(emptyList())
     }
@@ -825,7 +827,7 @@ fun MemberListScreen(
                         TextButton(
                             enabled = !deactivating,
                             onClick = {
-                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                scope.launch {
                                     deactivating = true
                                     deactivateMessage = ""
                                     resignationRepository.deactivateMember(
