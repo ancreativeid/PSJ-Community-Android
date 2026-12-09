@@ -2,7 +2,7 @@ name: Android Build
 
 on:
   push:
-    branches: [feature/kas-digital-ledger-v2]
+    branches: [feature/kas-digital-ledger-v2, feature/urc-darurat-realtime]
   pull_request:
     branches: [main]
   workflow_dispatch:
