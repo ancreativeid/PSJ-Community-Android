@@ -51,8 +51,8 @@ android {
         applicationId = "com.psj.community"
         minSdk = 24
         targetSdk = 36
-        versionCode = 209
-        versionName = "2.09"
+        versionCode = 30
+        versionName = "0.30"
 
         vectorDrawables {
             useSupportLibrary = true
