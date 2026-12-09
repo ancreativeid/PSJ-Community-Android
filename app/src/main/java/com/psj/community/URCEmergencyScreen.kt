@@ -44,7 +44,7 @@ private val UrcOrange = Color(0xFFFF9800)
 private val UrcGreen = Color(0xFF2EAD69)
 private val UrcBlue = Color(0xFF2388E8)
 private val UrcWhite = Color(0xFFF4F7FC)
-private val UrcMuted = Color(0xFFB7C5D9)
+private val UrcMuted = Color(0xFFD5E2F2)
 private val UrcRegions = listOf("Semua", "Jakarta", "Tangerang Kota", "Tangerang Kabupaten", "Bekasi", "Depok", "Bogor")
 private val UrcStatuses = listOf("Menunggu Petugas", "Petugas Ditemukan", "Dalam Perjalanan", "Sedang Ditangani", "Selesai")
 
@@ -110,7 +110,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
             Modifier.fillMaxWidth().background(UrcPanel).padding(horizontal = 15.dp, vertical = 13.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("☰", color = UrcWhite, fontSize = 23.sp, modifier = Modifier.clickable { onBack() }.padding(end = 13.dp))
+            Text("‹", color = UrcWhite, fontSize = 34.sp, fontWeight = FontWeight.Medium, modifier = Modifier.clickable { onBack() }.padding(end = 13.dp))
             Column(Modifier.weight(1f)) {
                 Text("URC DARURAT", color = UrcWhite, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
                 Text("UNIT REAKSI CEPAT • PSJ COMMUNITY", color = UrcMuted, fontSize = 10.sp)
