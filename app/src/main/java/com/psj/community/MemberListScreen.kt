@@ -352,14 +352,14 @@ fun MemberListScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFFEAF3FC))
+            .background(Color(0xFFFFF4F7))
     ) {
 
         // HEADER HALAMAN
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0756A5))
+                .background(Color(0xFFE6005C))
                 .padding(
                     horizontal = 16.dp,
                     vertical = 16.dp
@@ -421,7 +421,7 @@ fun MemberListScreen(
                     ) {
                         Text(
                             "TOTAL ANGGOTA AKTIF",
-                            color = Color(0xFF52657D),
+                            color = Color(0xFF625B65),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -430,7 +430,7 @@ fun MemberListScreen(
 
                         Text(
                             if (isLoading) "..." else "${members.size} Anggota",
-                            color = Color(0xFF0756A5),
+                            color = Color(0xFFE6005C),
                             fontSize = 25.sp,
                             fontWeight = FontWeight.ExtraBold
                         )
@@ -456,7 +456,7 @@ fun MemberListScreen(
                 label = {
                     Text(
                         "Cari nama atau ID anggota",
-                        color = Color(0xFF0756A5)
+                        color = Color(0xFFE6005C)
                     )
                 },
                 placeholder = {
@@ -466,7 +466,7 @@ fun MemberListScreen(
                     )
                 },
                 textStyle = androidx.compose.ui.text.TextStyle(
-                    color = Color(0xFF172B4D),
+                    color = Color(0xFF262129),
                     fontSize = 14.sp
                 ),
                 shape = RoundedCornerShape(12.dp)
@@ -488,14 +488,14 @@ fun MemberListScreen(
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             CircularProgressIndicator(
-                                color = Color(0xFF0756A5)
+                                color = Color(0xFFE6005C)
                             )
 
                             Spacer(Modifier.height(12.dp))
 
                             Text(
                                 "Memuat data anggota...",
-                                color = Color(0xFF52657D),
+                                color = Color(0xFF625B65),
                                 fontSize = 13.sp
                             )
                         }
@@ -525,7 +525,7 @@ fun MemberListScreen(
                                     reloadKey++
                                 },
                                 colors = ButtonDefaults.buttonColors(
-                                    containerColor = Color(0xFF0756A5)
+                                    containerColor = Color(0xFFE6005C)
                                 )
                             ) {
                                 Text("Coba Lagi")
@@ -543,7 +543,7 @@ fun MemberListScreen(
                     ) {
                         Text(
                             "Anggota tidak ditemukan.",
-                            color = Color(0xFF52657D),
+                            color = Color(0xFF625B65),
                             fontSize = 13.sp
                         )
                     }
@@ -586,7 +586,7 @@ fun MemberListScreen(
                                     ) {
                                         Text(
                                             member.name,
-                                            color = Color(0xFF172B4D),
+                                            color = Color(0xFF262129),
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.Bold
                                         )
@@ -595,7 +595,7 @@ fun MemberListScreen(
 
                                         Text(
                                             member.id,
-                                            color = Color(0xFF52657D),
+                                            color = Color(0xFF625B65),
                                             fontSize = 11.sp
                                         )
                                     }
@@ -661,14 +661,14 @@ fun MemberListScreen(
                         Column {
                             Text(
                                 "PROFIL ANGGOTA PSJ",
-                                color = Color(0xFF0756A5),
+                                color = Color(0xFFE6005C),
                                 fontSize = 19.sp,
                                 fontWeight = FontWeight.ExtraBold
                             )
 
                             Text(
                                 member.id,
-                                color = Color(0xFF52657D),
+                                color = Color(0xFF625B65),
                                 fontSize = 12.sp
                             )
                         }
@@ -750,7 +750,7 @@ fun MemberListScreen(
                                 ) {
                                     Text(
                                         "EDIT PROFIL",
-                                        color = Color(0xFF0756A5),
+                                        color = Color(0xFFE6005C),
                                         fontWeight = FontWeight.Bold
                                     )
                                 }
@@ -763,7 +763,7 @@ fun MemberListScreen(
                             ) {
                                 Text(
                                     "TUTUP",
-                                    color = Color(0xFF0756A5),
+                                    color = Color(0xFFE6005C),
                                     fontWeight = FontWeight.Bold
                                 )
                             }
@@ -783,7 +783,7 @@ fun MemberListScreen(
 private fun ProfileSectionTitle(title: String) {
     Text(
         text = title,
-        color = Color(0xFF0756A5),
+        color = Color(0xFFE6005C),
         fontSize = 14.sp,
         fontWeight = FontWeight.ExtraBold
     )
@@ -803,7 +803,7 @@ private fun ProfileInfoRow(
     ) {
         Text(
             text = label,
-            color = Color(0xFF52657D),
+            color = Color(0xFF625B65),
             fontSize = 12.sp,
             fontWeight = FontWeight.Medium
         )
@@ -812,7 +812,7 @@ private fun ProfileInfoRow(
 
         Text(
             text = value.ifBlank { "Belum diisi" },
-            color = Color(0xFF172B4D),
+            color = Color(0xFF262129),
             fontSize = 14.sp,
             fontWeight = FontWeight.SemiBold
         )
@@ -873,7 +873,7 @@ private fun MemberRemotePhoto(
         Surface(
             modifier = modifier,
             shape = CircleShape,
-            color = Color(0xFFEAF3FC)
+            color = Color(0xFFFFF4F7)
         ) {
             Box(
                 contentAlignment = Alignment.Center

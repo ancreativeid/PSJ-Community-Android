@@ -113,9 +113,9 @@ fun ResignationScreen(
         }
     }
 
-    Column(Modifier.fillMaxSize().background(Color(0xFFEAF3FC))) {
+    Column(Modifier.fillMaxSize().background(Color(0xFFFFF4F7))) {
         Row(
-            Modifier.fillMaxWidth().background(Color(0xFF0756A5)).padding(16.dp),
+            Modifier.fillMaxWidth().background(Color(0xFFE6005C)).padding(16.dp),
             verticalAlignment = androidx.compose.ui.Alignment.CenterVertically
         ) {
             Text("‹", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Medium,

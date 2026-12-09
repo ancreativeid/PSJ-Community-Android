@@ -48,8 +48,8 @@ import java.util.UUID
 private const val KTA_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 
-private val KtaBlue = Color(0xFF0756A5)
-private val KtaBackground = Color(0xFFEAF3FC)
+private val KtaBlue = Color(0xFFE6005C)
+private val KtaBackground = Color(0xFFFFF4F7)
 
 @Composable
 fun KTADigitalScreen(
@@ -269,7 +269,7 @@ fun KTADigitalScreen(
 
             Text(
                 "TAMPILAN KTA",
-                color = Color(0xFF172B4D),
+                color = Color(0xFF262129),
                 fontSize = 17.sp,
                 fontWeight = FontWeight.ExtraBold
             )
@@ -352,7 +352,7 @@ fun KTADigitalScreen(
             if (message.isNotBlank()) {
                 Text(
                     message,
-                    color = Color(0xFF52657D),
+                    color = Color(0xFF625B65),
                     fontSize = 12.sp
                 )
 
