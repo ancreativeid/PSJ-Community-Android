@@ -37,6 +37,8 @@ fun QRISScreen(onBack: () -> Unit) {
     val preferences = remember { context.getSharedPreferences("psj_qris_preferences", android.content.Context.MODE_PRIVATE) }
     var qrisUri by remember { mutableStateOf<Uri?>(preferences.getString("qris_image_uri", null)?.let(Uri::parse)) }
     var qrisBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var loading by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf("QRIS resmi PSJ belum ditambahkan.") }
 
     LaunchedEffect(qrisUri) {
         qrisBitmap = try {
@@ -52,8 +54,6 @@ fun QRISScreen(onBack: () -> Unit) {
             preferences.edit().remove("qris_image_uri").apply()
         }
     }
-    var loading by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("QRIS resmi PSJ belum ditambahkan.") }
 
     val galleryLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
