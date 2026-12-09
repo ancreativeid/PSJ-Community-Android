@@ -1114,6 +1114,12 @@ fun DashboardScreen(
                 }
             )
 
+        } else if (selectedMenu == "QRIS") {
+
+            QRISScreen(
+                onBack = { selectedMenu = "Beranda" }
+            )
+
         } else if (selectedMenu == "Kelola Admin") {
 
             if (isSuperAdmin) {
@@ -1731,11 +1737,7 @@ Spacer(Modifier.height(10.dp))
                             modifier = Modifier
                                 .size(62.dp)
                                 .clickable {
-                                    Toast.makeText(
-                                        context,
-                                        "Menu QRIS PSJ",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    selectedMenu = "QRIS"
                                 },
                             shape = CircleShape,
                             color = PSJBlue,
