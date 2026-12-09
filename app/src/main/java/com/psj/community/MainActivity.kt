@@ -648,6 +648,11 @@ fun DashboardScreen(
     val isAdmin = account.role.trim().equals("admin", ignoreCase = true)
     val canUseAdminFeatures = isSuperAdmin || isAdmin
     val canVerifyRegistration = canUseAdminFeatures
+    // KASBON adalah menu privat khusus akun Admin PSJ-006, bukan hak Super Admin/admin lain.
+    val isKasbonPSJ006 = currentUid == "UeCyjzZDMfee8abpngslBfnwRev2" &&
+        account.memberId.equals("PSJ-006", ignoreCase = true) &&
+        account.role.equals("admin", ignoreCase = true) &&
+        account.status.equals("active", ignoreCase = true)
 
     var eventLoading by remember {
         mutableStateOf(true)
@@ -991,6 +996,17 @@ fun DashboardScreen(
                         scope.launch { drawerState.close() }
                     }
 
+                    if (isKasbonPSJ006) {
+                        DrawerMenuItem(
+                            icon = "🧾",
+                            title = "KASBON PSJ",
+                            selected = selectedMenu == "KASBON PSJ"
+                        ) {
+                            selectedMenu = "KASBON PSJ"
+                            scope.launch { drawerState.close() }
+                        }
+                    }
+
                     DrawerMenuItem(
                         icon = "📄",
                         title = "Proposal Otomatis",
@@ -1166,6 +1182,16 @@ fun DashboardScreen(
                 account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
+
+        } else if (selectedMenu == "KASBON PSJ" && isKasbonPSJ006) {
+
+            KasbonPSJScreen(
+                account = account,
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "KASBON PSJ") {
+            selectedMenu = "Beranda"
 
         } else if (selectedMenu == "Proposal Otomatis") {
 
