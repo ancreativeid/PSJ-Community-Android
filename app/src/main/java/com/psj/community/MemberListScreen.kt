@@ -809,7 +809,8 @@ fun MemberListScreen(
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                             Text(
                                 "${target.id} • ${target.name} akan dipindahkan ke arsip anggota tidak aktif. " +
-                                    "Akun login anggota akan dinonaktifkan. Data profil dan role tetap tersimpan."
+                                    "Jika akun login terhubung dengan ID anggota ini, akun tersebut juga dinonaktifkan. " +
+                                    "Jika belum memiliki akun login, profil tetap dapat diarsipkan. Data profil dan role tetap tersimpan."
                             )
                             OutlinedTextField(
                                 value = deactivateNote,
