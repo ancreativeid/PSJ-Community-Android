@@ -37,14 +37,14 @@ import com.psj.community.data.repository.UrcOfficer
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val UrcNavy = Color(0xFF07152F)
-private val UrcPanel = Color(0xFF102448)
-private val UrcRed = Color(0xFFE53935)
-private val UrcOrange = Color(0xFFFF9800)
-private val UrcGreen = Color(0xFF2EAD69)
-private val UrcBlue = Color(0xFF2388E8)
-private val UrcWhite = Color(0xFFF4F7FC)
-private val UrcMuted = Color(0xFFD5E2F2)
+private val UrcNavy = Color(0xFFFFF4F7)
+private val UrcPanel = Color(0xFFFFFFFF)
+private val UrcRed = Color(0xFFB3261E)
+private val UrcOrange = Color(0xFFFF9A2E)
+private val UrcGreen = Color(0xFF17834A)
+private val UrcBlue = Color(0xFFE6005C)
+private val UrcWhite = Color(0xFF262129)
+private val UrcMuted = Color(0xFF625B65)
 private val UrcRegions = listOf("Semua", "Jakarta", "Tangerang Kota", "Tangerang Kabupaten", "Bekasi", "Depok", "Bogor")
 private val UrcStatuses = listOf("Menunggu Petugas", "Petugas Ditemukan", "Dalam Perjalanan", "Sedang Ditangani", "Selesai")
 
@@ -144,7 +144,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                     }
                     item {
                         Button(onClick = { selectedTab = "Bantuan" }, modifier = Modifier.fillMaxWidth().height(54.dp), colors = ButtonDefaults.buttonColors(containerColor = UrcRed), shape = RoundedCornerShape(14.dp)) {
-                            Text("🚨  MINTA BANTUAN SEKARANG", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
+                            Text("MINTA BANTUAN SEKARANG", fontWeight = FontWeight.ExtraBold, fontSize = 17.sp)
                         }
                     }
                     item {
@@ -169,7 +169,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     val found = listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER).firstNotNullOfOrNull { p -> try { if (manager.isProviderEnabled(p)) manager.getLastKnownLocation(p) else null } catch (_: SecurityException) { null } }
                                     if (found != null) location = String.format(Locale.US, "%.6f, %.6f", found.latitude, found.longitude) else notice = "GPS belum mendapatkan posisi."
                                 } else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                            }, modifier = Modifier.fillMaxWidth()) { Text("📍 BAGIKAN / AMBIL LOKASI GPS") }
+                            }, modifier = Modifier.fillMaxWidth()) { Text("BAGIKAN / AMBIL LOKASI GPS") }
                             OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan / kronologi") }, modifier = Modifier.fillMaxWidth(), maxLines = 6)
                             Text("Unggah foto laporan sementara belum tersedia. Fitur ini akan diaktifkan setelah Firebase Storage tersedia.", color = UrcMuted, fontSize = 13.sp)
                             Button(
@@ -235,7 +235,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     Column(Modifier.weight(1f).padding(start = 9.dp)) {
                                         Text(officer.name, color = UrcWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                         Text("${officer.position} • ${officer.region}", color = UrcMuted, fontSize = 13.sp)
-                                        Text(if (officer.onDuty) "● SIAGA" else "○ TIDAK SIAGA", color = if (officer.onDuty) UrcGreen else UrcOrange, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                                        Text(if (officer.onDuty) "● SIAGA" else "○ TIDAK SIAGA", color = if (officer.onDuty) UrcGreen else UrcOrange, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     }
                                     Text("WA", color = UrcGreen, modifier = Modifier.clickable { openUrcWhatsApp(context, officer.whatsapp) }.padding(7.dp), fontWeight = FontWeight.Bold)
                                     Text("☎", color = UrcBlue, modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officer.phone}"))) }.padding(7.dp))
@@ -250,7 +250,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                 LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     item {
                         UrcCard(borderColor = UrcRed) {
-                            Text("🚨 MONITORING URC PSJ", color = UrcWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("MONITORING URC PSJ", color = UrcWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
                             Text("Hak akses: Pengurus / Koordinator / Admin / Petugas berwenang", color = UrcMuted, fontSize = 13.sp)
                             Text("LIVE MONITOR • DATA FIREBASE REALTIME", color = UrcGreen, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                         }
@@ -371,7 +371,7 @@ private fun UrcChatDialog(account: UserAccount, role: String, report: PSJEmergen
                 Text("${report.memberName} • ${report.status}", fontSize = 13.sp)
                 LazyColumn(Modifier.fillMaxWidth().heightIn(max = 300.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     items(messages, key = { it.id }) { msg ->
-                        Surface(color = if (msg.senderUid == FirebaseAuth.getInstance().currentUser?.uid) Color(0xFFE4F2FF) else Color(0xFFF1F3F6), shape = RoundedCornerShape(10.dp)) {
+                        Surface(color = if (msg.senderUid == FirebaseAuth.getInstance().currentUser?.uid) Color(0xFFFFE0EB) else Color(0xFFF7E9EF), shape = RoundedCornerShape(10.dp)) {
                             Column(Modifier.fillMaxWidth().padding(9.dp)) {
                                 Text(msg.senderName, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                 Text(msg.message, fontSize = 15.sp)
