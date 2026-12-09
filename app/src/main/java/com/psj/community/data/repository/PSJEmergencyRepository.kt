@@ -92,10 +92,23 @@ class PSJEmergencyRepository {
 
     suspend fun updateStatus(report: PSJEmergencyReport, status: String, handlerUid: String, handlerName: String): Result<Unit> = runCatching {
         val allowed = listOf("Menunggu Petugas", "Petugas Ditemukan", "Dalam Perjalanan", "Sedang Ditangani", "Selesai")
+        require(report.id.isNotBlank()) { "ID laporan tidak valid." }
         require(status in allowed) { "Status tidak valid." }
-        val updates = mapOf<String, Any>("status" to status, "handlerUid" to handlerUid, "handlerName" to handlerName, "updatedAt" to System.currentTimeMillis())
-        root.child("permintaan").child(report.id).updateChildren(updates).await()
-        root.child("riwayat").child(report.id).updateChildren(updates).await()
+        require(handlerUid.isNotBlank()) { "Identitas petugas tidak valid." }
+        require(handlerName.isNotBlank()) { "Nama petugas tidak boleh kosong." }
+        val now = System.currentTimeMillis()
+        val updates = mapOf<String, Any>(
+            "permintaan/" + report.id + "/status" to status,
+            "permintaan/" + report.id + "/handlerUid" to handlerUid,
+            "permintaan/" + report.id + "/handlerName" to handlerName,
+            "permintaan/" + report.id + "/updatedAt" to now,
+            "riwayat/" + report.id + "/status" to status,
+            "riwayat/" + report.id + "/handlerUid" to handlerUid,
+            "riwayat/" + report.id + "/handlerName" to handlerName,
+            "riwayat/" + report.id + "/updatedAt" to now
+        )
+        // Satu multi-location update menjaga data monitoring dan riwayat tetap sinkron.
+        root.updateChildren(updates).await()
     }
 
     suspend fun getOfficers(): Result<List<UrcOfficer>> = runCatching {
