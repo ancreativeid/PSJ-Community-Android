@@ -77,7 +77,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PSJApp() {
     var currentPage by remember { mutableStateOf(0) }
-    var registrationReturnPage by remember { mutableIntStateOf(2) }
+    var registrationReturnPage by remember { mutableStateOf(2) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
     val authRepository = remember { FirebaseAuthRepository() }
