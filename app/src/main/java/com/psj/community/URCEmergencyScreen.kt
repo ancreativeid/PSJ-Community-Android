@@ -29,14 +29,12 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.ValueEventListener
-import com.google.firebase.storage.FirebaseStorage
 import com.psj.community.data.model.PSJEmergencyReport
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.repository.PSJEmergencyRepository
 import com.psj.community.data.repository.UrcChatMessage
 import com.psj.community.data.repository.UrcOfficer
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.tasks.await
 import java.util.Locale
 
 private val UrcNavy = Color(0xFF07152F)
@@ -62,8 +60,6 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     var location by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var phone by remember { mutableStateOf("") }
-    var selectedPhoto by remember { mutableStateOf<Uri?>(null) }
-    var photoUrl by remember { mutableStateOf("") }
     var reports by remember { mutableStateOf(emptyList<PSJEmergencyReport>()) }
     var officers by remember { mutableStateOf(emptyList<UrcOfficer>()) }
     var regionFilter by remember { mutableStateOf("Semua") }
@@ -77,8 +73,6 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     var showCategory by remember { mutableStateOf(false) }
     var showRegion by remember { mutableStateOf(false) }
     var showStatus by remember { mutableStateOf(false) }
-
-    val photoPicker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { selectedPhoto = it }
 
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { result ->
         if (result[Manifest.permission.ACCESS_FINE_LOCATION] == true || result[Manifest.permission.ACCESS_COARSE_LOCATION] == true) {
@@ -177,33 +171,25 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                 } else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                             }, modifier = Modifier.fillMaxWidth()) { Text("📍 BAGIKAN / AMBIL LOKASI GPS") }
                             OutlinedTextField(value = description, onValueChange = { description = it }, label = { Text("Keterangan / kronologi") }, modifier = Modifier.fillMaxWidth(), maxLines = 6)
-                            OutlinedButton(onClick = { photoPicker.launch("image/*") }, modifier = Modifier.fillMaxWidth()) { Text(if (selectedPhoto == null) "📷 PILIH FOTO (OPSIONAL)" else "FOTO TERPILIH • GANTI FOTO") }
-                            if (selectedPhoto != null) Text("Foto siap diunggah saat laporan dikirim.", color = UrcMuted, fontSize = 11.sp)
+                            Text("Unggah foto laporan sementara belum tersedia. Fitur ini akan diaktifkan setelah Firebase Storage tersedia.", color = UrcMuted, fontSize = 11.sp)
                             Button(
                                 onClick = {
                                     scope.launch {
                                         sending = true
                                         notice = ""
-                                        try {
-                                            if (selectedPhoto != null) {
-                                                val ref = FirebaseStorage.getInstance().reference.child("urc/${account.memberId}/${System.currentTimeMillis()}.jpg")
-                                                ref.putFile(selectedPhoto!!).await()
-                                                photoUrl = ref.downloadUrl.await().toString()
-                                            }
-                                            val report = PSJEmergencyReport(
-                                                memberUid = uid, memberId = account.memberId, memberName = account.displayName,
-                                                whatsapp = phone, emergencyType = category, incidentType = description.take(80),
-                                                location = location.trim(), description = description.trim(), photoUrl = photoUrl
-                                            )
+                                        val report = PSJEmergencyReport(
+                                            memberUid = uid, memberId = account.memberId, memberName = account.displayName,
+                                            whatsapp = phone, emergencyType = category, incidentType = description.take(80),
+                                            location = location.trim(), description = description.trim()
+                                        )
                                             repository.submitReport(report).fold(
                                                 onSuccess = { ticket ->
                                                     notice = "Laporan terkirim. Nomor tiket: $ticket"
-                                                    location = ""; description = ""; phone = ""; photoUrl = ""; selectedPhoto = null
+                                                    location = ""; description = ""; phone = ""
                                                     selectedTab = "Riwayat"
                                                 },
                                                 onFailure = { notice = it.localizedMessage ?: "Gagal mengirim laporan." }
                                             )
-                                        } catch (e: Exception) { notice = e.localizedMessage ?: "Gagal mengirim foto atau laporan." }
                                         sending = false
                                     }
                                 },
