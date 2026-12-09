@@ -34,13 +34,29 @@ private val QrisMuted = Color(0xFF625B65)
 @Composable
 fun QRISScreen(onBack: () -> Unit) {
     val context = LocalContext.current
+    val preferences = remember { context.getSharedPreferences("psj_qris_preferences", android.content.Context.MODE_PRIVATE) }
+    var qrisUri by remember { mutableStateOf<Uri?>(preferences.getString("qris_image_uri", null)?.let(Uri::parse)) }
     var qrisBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-    var qrisUri by remember { mutableStateOf<Uri?>(null) }
+
+    LaunchedEffect(qrisUri) {
+        qrisBitmap = try {
+            qrisUri?.let { uri ->
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
+            }
+        } catch (_: Exception) {
+            null
+        }
+        if (qrisUri != null && qrisBitmap == null) {
+            message = "Gambar QRIS tidak dapat diakses. Silakan pilih ulang dari galeri."
+            qrisUri = null
+            preferences.edit().remove("qris_image_uri").apply()
+        }
+    }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("QRIS resmi PSJ belum ditambahkan.") }
 
     val galleryLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
         if (uri != null) {
             loading = true
@@ -49,6 +65,17 @@ fun QRISScreen(onBack: () -> Unit) {
                     qrisBitmap = BitmapFactory.decodeStream(input)
                 }
                 qrisUri = if (qrisBitmap != null) uri else null
+                if (qrisBitmap != null) {
+                    try {
+                        context.contentResolver.takePersistableUriPermission(
+                            uri,
+                            Intent.FLAG_GRANT_READ_URI_PERMISSION
+                        )
+                        preferences.edit().putString("qris_image_uri", uri.toString()).apply()
+                    } catch (_: Exception) {
+                        message = "Gambar terpilih, tetapi izin penyimpanan perlu dipilih ulang jika aplikasi ditutup."
+                    }
+                }
                 message = if (qrisBitmap != null) {
                     "Gambar berhasil dipilih untuk pratinjau."
                 } else {
@@ -219,7 +246,7 @@ fun QRISScreen(onBack: () -> Unit) {
             Spacer(Modifier.height(12.dp))
 
             Button(
-                onClick = { galleryLauncher.launch("image/*") },
+                onClick = { galleryLauncher.launch(arrayOf("image/*")) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(50.dp),
