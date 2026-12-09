@@ -201,7 +201,7 @@ fun AboutApplicationScreen(onBack: () -> Unit) {
                     Text("Pencari Spxinstant Jabodetabek", color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("SOLID • PROFESIONAL • MAJU", color = Color(0xFFFFD66B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Versi Aplikasi 2.0", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                    Text("Versi Aplikasi 2.09", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
                 }
             }
 
@@ -1285,7 +1285,7 @@ fun DashboardScreen(
                     Spacer(Modifier.height(20.dp))
 
                     Text(
-                        "PSJ COMMUNITY V2.0",
+                        "PSJ COMMUNITY V2.09",
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 18.dp),
