@@ -39,7 +39,7 @@ private val QrisBackground = Color(0xFFFFF4F7)
 private val QrisInk = Color(0xFF262129)
 private val QrisMuted = Color(0xFF625B65)
 private const val QRIS_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
-private const val QRIS_DATABASE_URL =
+// QRIS bersama disimpan sebagai URL gambar pada Realtime Database, sedangkan berkas gambar berada di Cloudinary.\nprivate const val QRIS_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 
 @Composable
