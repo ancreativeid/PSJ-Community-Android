@@ -594,7 +594,7 @@ fun MemberListScreen(
                                         Spacer(Modifier.height(3.dp))
 
                                         Text(
-                                            member.id,
+                                            "${member.id} • ${member.profile.position.ifBlank { "Jabatan belum diisi" }}",
                                             color = Color(0xFF625B65),
                                             fontSize = 11.sp
                                         )
