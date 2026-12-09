@@ -1254,7 +1254,7 @@ fun DashboardScreen(
         } else if (selectedMenu == "Dokumentasi") {
 
             DokumentasiScreen(
-                canManage = canUseAdminFeatures || account.role.trim().lowercase(Locale.ROOT) in listOf("pengurus", "koordinator", "petugas_urc"),
+                canManage = canUseAdminFeatures,
                 onBack = {
                     selectedMenu = "Beranda"
                 }
