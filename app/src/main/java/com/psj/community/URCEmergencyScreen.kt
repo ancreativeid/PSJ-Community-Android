@@ -182,14 +182,14 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                             whatsapp = phone, emergencyType = category, incidentType = description.take(80),
                                             location = location.trim(), description = description.trim()
                                         )
-                                            repository.submitReport(report).fold(
-                                                onSuccess = { ticket ->
-                                                    notice = "Laporan terkirim. Nomor tiket: $ticket"
-                                                    location = ""; description = ""; phone = ""
-                                                    selectedTab = "Riwayat"
-                                                },
-                                                onFailure = { notice = it.localizedMessage ?: "Gagal mengirim laporan." }
-                                            )
+                                        repository.submitReport(report).fold(
+                                            onSuccess = { ticket ->
+                                                notice = "Laporan terkirim. Nomor tiket: $ticket"
+                                                location = ""; description = ""; phone = ""
+                                                selectedTab = "Riwayat"
+                                            },
+                                            onFailure = { notice = it.localizedMessage ?: "Gagal mengirim laporan." }
+                                        )
                                         sending = false
                                     }
                                 },
