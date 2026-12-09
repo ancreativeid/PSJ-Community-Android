@@ -999,10 +999,10 @@ fun DashboardScreen(
                     if (isKasbonPSJ006) {
                         DrawerMenuItem(
                             icon = "🧾",
-                            title = "KASBON PSJ",
-                            selected = selectedMenu == "KASBON PSJ"
+                            title = "DANA INTERNAL PSJ",
+                            selected = selectedMenu == "DANA INTERNAL PSJ"
                         ) {
-                            selectedMenu = "KASBON PSJ"
+                            selectedMenu = "DANA INTERNAL PSJ"
                             scope.launch { drawerState.close() }
                         }
                     }
@@ -1183,14 +1183,14 @@ fun DashboardScreen(
                 onBack = { selectedMenu = "Beranda" }
             )
 
-        } else if (selectedMenu == "KASBON PSJ" && isKasbonPSJ006) {
+        } else if (selectedMenu == "DANA INTERNAL PSJ" && isKasbonPSJ006) {
 
             KasbonPSJScreen(
                 account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
 
-        } else if (selectedMenu == "KASBON PSJ") {
+        } else if (selectedMenu == "DANA INTERNAL PSJ") {
             selectedMenu = "Beranda"
 
         } else if (selectedMenu == "Proposal Otomatis") {
