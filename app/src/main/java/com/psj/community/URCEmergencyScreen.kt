@@ -100,7 +100,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
             loading = false
         })
         listener = activeListener
-        onDispose { repository.removeReportsListener(activeListener) }
+        onDispose { repository.removeReportsListener(account.memberId, canManage, activeListener) }
     }
 
     LaunchedEffect(Unit) {
