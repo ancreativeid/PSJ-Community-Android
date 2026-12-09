@@ -46,6 +46,19 @@ private data class PSJMemberItem(
     val profile: PSJMemberProfile
 )
 
+private data class PSJInactiveMemberItem(
+    val id: String,
+    val name: String,
+    val position: String,
+    val region: String,
+    val email: String,
+    val whatsapp: String,
+    val address: String,
+    val note: String,
+    val deactivatedAt: Long,
+    val deactivatedBy: String
+)
+
 // =====================================================
 // PEMBACA FIELD FIREBASE
 // =====================================================
@@ -108,6 +121,43 @@ fun MemberListScreen(
     var deactivateNote by remember { mutableStateOf("") }
     var deactivating by remember { mutableStateOf(false) }
     var deactivateMessage by remember { mutableStateOf("") }
+    var showInactiveArchive by remember { mutableStateOf(false) }
+    var inactiveMembers by remember { mutableStateOf<List<PSJInactiveMemberItem>>(emptyList()) }
+    var inactiveLoading by remember { mutableStateOf(false) }
+    var inactiveError by remember { mutableStateOf("") }
+    var inactiveReloadKey by remember { mutableIntStateOf(0) }
+    var selectedInactiveMember by remember { mutableStateOf<PSJInactiveMemberItem?>(null) }
+
+    LaunchedEffect(showInactiveArchive, inactiveReloadKey) {
+        if (showInactiveArchive) {
+            inactiveLoading = true
+            inactiveError = ""
+            try {
+                val snapshot = FirebaseDatabase.getInstance(PSJ_DATABASE_URL)
+                    .reference.child("members").child("inactive").get().await()
+                inactiveMembers = snapshot.children.mapNotNull { item ->
+                    val id = item.key ?: return@mapNotNull null
+                    if (!id.matches(Regex("PSJ-\\d{3}"))) return@mapNotNull null
+                    val timestamp = item.child("nonaktifAt").getValue(Long::class.java) ?: 0L
+                    PSJInactiveMemberItem(
+                        id = id,
+                        name = readMemberString(item, "nama", "namaLengkap", "name").ifBlank { "Nama belum tersedia" },
+                        position = readMemberString(item, "jabatan", "position"),
+                        region = readMemberString(item, "wilayah", "region"),
+                        email = readMemberString(item, "email"),
+                        whatsapp = readMemberString(item, "whatsapp", "noHp", "nomorHp", "phone"),
+                        address = readMemberString(item, "alamat", "alamatDomisili", "address"),
+                        note = readMemberString(item, "nonaktifNote"),
+                        deactivatedAt = timestamp,
+                        deactivatedBy = readMemberString(item, "nonaktifBy", "nonaktifSource")
+                    )
+                }.sortedByDescending { it.deactivatedAt }
+            } catch (e: Exception) {
+                inactiveError = e.localizedMessage ?: "Gagal memuat arsip anggota."
+            }
+            inactiveLoading = false
+        }
+    }
 
     // =================================================
     // MEMUAT DATA ANGGOTA
@@ -455,7 +505,16 @@ fun MemberListScreen(
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            if (isSuperAdmin) {
+                OutlinedButton(
+                    onClick = { showInactiveArchive = true },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFB3261E))
+                ) {
+                    Text("RIWAYAT ANGGOTA TIDAK AKTIF", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+            }
 
             // PENCARIAN
             OutlinedTextField(
@@ -859,6 +918,100 @@ fun MemberListScreen(
                     }
                 )
             }
+        }
+
+        if (isSuperAdmin && showInactiveArchive) {
+            AlertDialog(
+                onDismissRequest = { showInactiveArchive = false },
+                containerColor = Color.White,
+                title = {
+                    Column {
+                        Text("RIWAYAT ANGGOTA TIDAK AKTIF", color = Color(0xFFE6005C), fontWeight = FontWeight.ExtraBold)
+                        Text("${inactiveMembers.size} anggota diarsipkan", color = Color(0xFF625B65), fontSize = 12.sp)
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 480.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        when {
+                            inactiveLoading -> CircularProgressIndicator(color = Color(0xFFE6005C))
+                            inactiveError.isNotBlank() -> Text(inactiveError, color = Color(0xFFB3261E))
+                            inactiveMembers.isEmpty() -> Text("Belum ada anggota dalam arsip tidak aktif.", color = Color(0xFF625B65))
+                            else -> LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                items(inactiveMembers, key = { it.id }) { archived ->
+                                    Surface(
+                                        modifier = Modifier.fillMaxWidth().clickable { selectedInactiveMember = archived },
+                                        color = Color(0xFFFFF4F7),
+                                        shape = RoundedCornerShape(12.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.padding(12.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(archived.name, color = Color(0xFF262129), fontWeight = FontWeight.Bold)
+                                                Text("${archived.id} • ${archived.position.ifBlank { "Jabatan belum diisi" }}", color = Color(0xFF625B65), fontSize = 11.sp)
+                                                if (archived.note.isNotBlank()) {
+                                                    Text("Catatan: ${archived.note}", color = Color(0xFFB3261E), fontSize = 11.sp)
+                                                }
+                                            }
+                                            Text("DETAIL", color = Color(0xFFE6005C), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                confirmButton = {
+                    Row {
+                        TextButton(onClick = { inactiveReloadKey++ }) { Text("MUAT ULANG") }
+                        TextButton(onClick = { showInactiveArchive = false }) { Text("TUTUP") }
+                    }
+                }
+            )
+        }
+
+        selectedInactiveMember?.let { archived ->
+            AlertDialog(
+                onDismissRequest = { selectedInactiveMember = null },
+                containerColor = Color.White,
+                title = {
+                    Column {
+                        Text("DETAIL ANGGOTA NONAKTIF", color = Color(0xFFE6005C), fontWeight = FontWeight.ExtraBold)
+                        Text(archived.id, color = Color(0xFF625B65), fontSize = 12.sp)
+                    }
+                },
+                text = {
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 430.dp).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        ProfileSectionTitle("DATA ANGGOTA")
+                        ProfileInfoRow("Nama lengkap", archived.name)
+                        ProfileInfoRow("Jabatan", archived.position)
+                        ProfileInfoRow("Wilayah", archived.region)
+                        ProfileDivider()
+                        ProfileSectionTitle("KONTAK")
+                        ProfileInfoRow("Email", archived.email)
+                        ProfileInfoRow("WhatsApp", archived.whatsapp)
+                        ProfileInfoRow("Alamat", archived.address)
+                        ProfileDivider()
+                        ProfileSectionTitle("RIWAYAT PENONAKTIFAN")
+                        ProfileInfoRow(
+                            "Tanggal dinonaktifkan",
+                            if (archived.deactivatedAt > 0L) java.text.SimpleDateFormat("dd MMMM yyyy, HH:mm", java.util.Locale("id", "ID")).format(java.util.Date(archived.deactivatedAt)) else "Tidak tersedia"
+                        )
+                        ProfileInfoRow("Catatan Super Admin", archived.note)
+                        ProfileInfoRow("UID Super Admin", archived.deactivatedBy)
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = { selectedInactiveMember = null }) { Text("TUTUP") }
+                }
+            )
         }
     }
 }
