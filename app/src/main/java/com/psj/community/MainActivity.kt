@@ -637,8 +637,19 @@ fun DashboardScreen(
     var unreadNotificationCount by remember { mutableIntStateOf(0) }
     val notificationRepository = remember { PSJNotificationRepository() }
     var currentSlide by remember { mutableStateOf(0) }
+    var memberPosition by remember { mutableStateOf("") }
 
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+
+    LaunchedEffect(account.memberId) {
+        memberPosition = if (account.memberId.isBlank()) "" else runCatching {
+            val member = FirebaseDatabase.getInstance(
+                "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+            ).reference.child("members").child("active").child(account.memberId).get().await()
+            member.child("jabatan").getValue(String::class.java)?.trim().orEmpty()
+                .ifBlank { member.child("position").getValue(String::class.java)?.trim().orEmpty() }
+        }.getOrDefault("")
+    }
 
     // Hak akses operasional mengikuti role pada accounts/{uid}.
     // Dengan demikian setiap anggota yang diangkat menjadi Admin otomatis
@@ -829,6 +840,15 @@ fun DashboardScreen(
                                 color = Color.White,
                                 fontSize = 12.sp
                             )
+
+                            if (memberPosition.isNotBlank()) {
+                                Text(
+                                    memberPosition,
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
 
                             Spacer(Modifier.height(8.dp))
 
@@ -1337,6 +1357,14 @@ fun DashboardScreen(
                             color = Color.White,
                             fontSize = 10.sp
                         )
+                        if (memberPosition.isNotBlank()) {
+                            Text(
+                                memberPosition,
+                                color = Color.White,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
 
