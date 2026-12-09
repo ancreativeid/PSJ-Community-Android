@@ -54,10 +54,10 @@ import com.psj.community.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-private val PSJBlue = Color(0xFF0756A5)
-private val PSJLightBlue = Color(0xFFEAF3FC)
-private val PSJDark = Color(0xFF172B4D)
-private val PSJMuted = Color(0xFF52657D)
+private val PSJBlue = Color(0xFFE6005C)
+private val PSJLightBlue = Color(0xFFFFF4F7)
+private val PSJDark = Color(0xFF262129)
+private val PSJMuted = Color(0xFF625B65)
 
 private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
@@ -201,7 +201,7 @@ fun AboutApplicationScreen(onBack: () -> Unit) {
                     Text("Pencari Spxinstant Jabodetabek", color = Color.White, fontSize = 13.sp)
                     Spacer(Modifier.height(8.dp))
                     Text("SOLID • PROFESIONAL • MAJU", color = Color(0xFFFFD66B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Text("Versi Aplikasi 2.09", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                    Text("PSJ Community Design System v8.0", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
                 }
             }
 
@@ -258,278 +258,51 @@ private fun AboutInfoCard(title: String, body: String) {
 
 @Composable
 fun SplashScreen() {
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(PSJBlue)
-            .padding(24.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        PSJLogo(
-            Modifier
-                .widthIn(max = 260.dp)
-                .fillMaxWidth()
-                .height(130.dp)
-        )
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            "PSJ COMMUNITY",
-            color = Color.White,
-            fontSize = 29.sp,
-            fontWeight = FontWeight.ExtraBold
-        )
-
-        Spacer(Modifier.height(8.dp))
-
-        Text(
-            "Solid • Profesional • Maju",
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium
-        )
-
-        Spacer(Modifier.height(42.dp))
-
-        CircularProgressIndicator(color = Color.White)
-
-        Spacer(Modifier.height(14.dp))
-
-        Text(
-            "Mohon Tunggu...",
-            color = Color.White,
-            fontSize = 14.sp
-        )
+    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF111014), Color(0xFFB90049), Color(0xFFE6005C)))), contentAlignment = Alignment.Center) {
+        Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Surface(shape = RoundedCornerShape(28.dp), color = Color.White, shadowElevation = 12.dp) { PSJLogo(Modifier.size(148.dp).padding(12.dp)) }
+            Spacer(Modifier.height(24.dp))
+            Text("PSJ COMMUNITY", color = Color.White, fontSize = 29.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(8.dp))
+            Text("SOLID • PROFESIONAL • MAJU", color = Color(0xFFFF9A2E), fontSize = 14.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+            Spacer(Modifier.height(30.dp))
+            CircularProgressIndicator(color = Color.White, strokeWidth = 3.dp)
+            Spacer(Modifier.height(14.dp))
+            Text("Menyiapkan PSJ Community v8.0...", color = Color.White, fontSize = 13.sp, textAlign = TextAlign.Center)
+        }
     }
 }
 
-// ======================================================
-// WELCOME SCREEN
-// ======================================================
-
 @Composable
 fun WelcomeScreen(onStart: () -> Unit) {
-    val scrollState = rememberScrollState()
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF020B2C),
-                        Color(0xFF071B4A),
-                        Color(0xFF03102F)
-                    )
-                )
-            )
-    ) {
-        // Kilau dekoratif agar nuansa anniversary terasa tanpa mengganggu teks.
-        Text(
-            "✦     ✧       ✦       ✧      ✦",
-            color = Color(0xFFFFD36A),
-            fontSize = 20.sp,
-            modifier = Modifier
-                .align(Alignment.TopCenter)
-                .padding(top = 12.dp)
-        )
-        Text(
-            "🎆       ✨       🎇",
-            fontSize = 32.sp,
-            modifier = Modifier
-                .align(Alignment.Center)
-                .offset(y = 5.dp)
-        )
-        Text(
-            "✧       ✦       ✧       ✦",
-            color = Color(0xFFFFD36A),
-            fontSize = 20.sp,
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .padding(bottom = 12.dp)
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(scrollState)
-                .padding(horizontal = 22.dp, vertical = 18.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Surface(
-                    color = Color(0xFF12366C),
-                    shape = RoundedCornerShape(bottomEnd = 14.dp)
-                ) {
-                    Text(
-                        "ANNIVERSARY CELEBRATION",
-                        color = Color(0xFFFFD36A),
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                    )
+    Column(Modifier.fillMaxSize().background(Color(0xFFFFF4F7)).verticalScroll(rememberScrollState())) {
+        Box(Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF111014), Color(0xFFB90049), Color(0xFFE6005C)))).padding(horizontal = 22.dp, vertical = 30.dp), contentAlignment = Alignment.Center) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Surface(shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 10.dp) { PSJLogo(Modifier.size(132.dp).padding(10.dp)) }
+                Spacer(Modifier.height(20.dp))
+                Text("SELAMAT DATANG", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                Text("PSJ • PENCARI SPXINSTANT JABODETABEK", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, lineHeight = 20.sp)
+                Spacer(Modifier.height(16.dp))
+                Surface(color = Color(0xFFFF9A2E), shape = RoundedCornerShape(30.dp)) {
+                    Text("PSJ COMMUNITY • DESIGN SYSTEM v8.0", color = Color(0xFF111014), fontSize = 12.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp), textAlign = TextAlign.Center)
                 }
-                Surface(
-                    color = Color(0xFF12366C),
-                    shape = RoundedCornerShape(bottomStart = 14.dp)
-                ) {
-                    Text(
-                        "HAPPY ANNIVERSARY!",
-                        color = Color.White,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
-                    )
+                Spacer(Modifier.height(12.dp))
+                Text("SOLID • PROFESIONAL • MAJU", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+            }
+        }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), color = Color.White, shadowElevation = 3.dp) {
+                Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text("Satu komunitas, satu identitas, satu semangat.", color = Color(0xFF111014), fontSize = 18.sp, fontWeight = FontWeight.Bold, lineHeight = 26.sp)
+                    Text("Aplikasi PSJ Community menjadi pusat informasi, komunikasi, administrasi, dan kegiatan Keluarga Besar PSJ dalam satu layanan digital.", color = Color(0xFF262129), fontSize = 14.sp, lineHeight = 23.sp)
+                    Text("Kini hadir dengan tampilan Design System v8.0 yang lebih konsisten, nyaman dibaca, dan mudah digunakan.", color = Color(0xFF625B65), fontSize = 13.sp, lineHeight = 21.sp)
                 }
             }
-
-            Spacer(Modifier.height(24.dp))
-
-            Surface(
-                modifier = Modifier.size(154.dp),
-                shape = CircleShape,
-                color = Color.White,
-                border = androidx.compose.foundation.BorderStroke(4.dp, Color(0xFFD71920)),
-                shadowElevation = 12.dp
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.padding(15.dp)
-                ) {
-                    PSJLogo(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(86.dp)
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(22.dp))
-
-            Text(
-                "Selamat Datang",
-                color = Color.White,
-                fontSize = 29.sp,
-                fontWeight = FontWeight.ExtraBold,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(5.dp))
-
-            Text(
-                "PSJ - Pencari Spxinstant Jabodetabek",
-                color = Color(0xFFF2F5FF),
-                fontSize = 15.sp,
-                fontWeight = FontWeight.Medium,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(18.dp))
-
-            Surface(
-                color = Color(0xDD252B38),
-                shape = RoundedCornerShape(28.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF68748A))
-            ) {
-                Text(
-                    "🎊  Version 5.0 - Anniversary Edition  🎊",
-                    color = Color.White,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 17.dp, vertical = 11.dp)
-                )
-            }
-
-            Spacer(Modifier.height(22.dp))
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xE9212630),
-                shape = RoundedCornerShape(24.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF657187)),
-                shadowElevation = 8.dp
-            ) {
-                Column(
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 22.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    Text(
-                        "Terima kasih telah menjadi bagian dari perjalanan 1 tahun PSJ.",
-                        color = Color.White,
-                        fontSize = 15.sp,
-                        lineHeight = 23.sp,
-                        fontWeight = FontWeight.Medium
-                    )
-                    Text(
-                        "Aplikasi ini dibuat sebagai langkah awal digitalisasi komunitas untuk memberikan kemudahan dalam pelayanan anggota, administrasi, serta kegiatan komunitas.",
-                        color = Color(0xFFF0F2F7),
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp
-                    )
-                    Text(
-                        "Semoga aplikasi ini dapat memberikan manfaat bagi seluruh Keluarga Besar PSJ - Pencari Spxinstant se-Jabodetabek.",
-                        color = Color(0xFFF0F2F7),
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp
-                    )
-                    Text(
-                        "Mari bersama-sama membangun komunitas yang semakin modern, tertib, kompak, dan profesional.",
-                        color = Color(0xFFF0F2F7),
-                        fontSize = 14.sp,
-                        lineHeight = 22.sp
-                    )
-                }
-            }
-
-            Spacer(Modifier.height(26.dp))
-
-            Button(
-                onClick = onStart,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(64.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFD90000),
-                    contentColor = Color.White
-                ),
-                shape = RoundedCornerShape(18.dp),
-                elevation = ButtonDefaults.buttonElevation(defaultElevation = 5.dp)
-            ) {
-                Text(
-                    "MULAI",
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 20.sp
-                )
-            }
-
-            Spacer(Modifier.height(28.dp))
-
-            Text(
-                "Dipersembahkan untuk Anniversary 1 Tahun PSJ\nPSJ - Pencari Spxinstant se-Jabodetabek",
-                color = Color.White,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                lineHeight = 21.sp
-            )
-
-            Spacer(Modifier.height(14.dp))
-
-            Text(
-                "© 2026 Seluruh Hak Cipta Dilindungi",
-                color = Color(0xFFD5DCEC),
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center
-            )
-
-            Spacer(Modifier.height(18.dp))
+            Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(58.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFE6005C), contentColor = Color.White), shape = RoundedCornerShape(16.dp), elevation = ButtonDefaults.buttonElevation(defaultElevation = 4.dp)) { Text("MULAI", fontSize = 18.sp, fontWeight = FontWeight.Bold) }
+            Text("Dipersembahkan untuk Keluarga Besar PSJ Community", color = Color(0xFF625B65), fontSize = 12.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(), lineHeight = 19.sp)
+            Text("© 2026 PSJ Community • v8.0", color = Color(0xFF625B65), fontSize = 11.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(12.dp))
         }
     }
 }

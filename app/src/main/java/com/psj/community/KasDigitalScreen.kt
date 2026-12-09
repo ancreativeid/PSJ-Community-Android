@@ -43,9 +43,9 @@ import java.util.Locale
 private const val KAS_DB_URL = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 private const val KAS_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 private const val KAS_ADMIN_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
-private val KasBlue = Color(0xFF0756A5)
-private val KasBg = Color(0xFFEAF3FC)
-private val KasDark = Color(0xFF172B4D)
+private val KasBlue = Color(0xFFE6005C)
+private val KasBg = Color(0xFFFFF4F7)
+private val KasDark = Color(0xFF262129)
 
 private data class KasTransaction(
     val id: String = "", val category: String = "", val type: String = "",
