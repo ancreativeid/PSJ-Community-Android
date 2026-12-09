@@ -133,7 +133,7 @@ private class KasbonRepository {
 }
 
 @Composable
-fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
+fun DanaInternalPSJScreen(account: UserAccount, onBack: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
     val authorized = uid == KASBON_ADMIN_UID &&
         account.memberId.equals("PSJ-006", ignoreCase = true) &&
@@ -163,7 +163,7 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
                 entries = repo.loadPrivateEntries()
                 publicBalance = repo.loadPublicBalance(category)
             } catch (e: Exception) {
-                error = e.localizedMessage ?: "Gagal memuat data KASBON."
+                error = e.localizedMessage ?: "Gagal memuat data dana."
             } finally {
                 loading = false
             }
@@ -183,14 +183,14 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
         ) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.padding(end = 12.dp))
             Column(Modifier.weight(1f)) {
-                Text("KASBON PSJ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Catatan pribadi Admin PSJ-006", color = Color.White, fontSize = 12.sp)
+                Text("DANA INTERNAL PSJ", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Pengelolaan dana khusus PSJ-006", color = Color.White, fontSize = 12.sp)
             }
             TextButton(onClick = onBack) { Text("KEMBALI", color = Color.White, fontWeight = FontWeight.Bold) }
         }
 
         Column(Modifier.weight(1f).padding(14.dp)) {
-            Text("PILIH SUMBER KAS", color = KasbonInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            Text("PILIH SUMBER DANA", color = KasbonInk, fontWeight = FontWeight.Bold, fontSize = 14.sp)
             Spacer(Modifier.height(8.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 categories.forEach { (key, label) ->
@@ -209,18 +209,18 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
                     Spacer(Modifier.height(10.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(Modifier.weight(1f)) {
-                            Text("Total diambil", color = KasbonMuted, fontSize = 11.sp)
+                            Text("Total pengeluaran", color = KasbonMuted, fontSize = 11.sp)
                             Text(kasbonRupiah(taken), color = Color(0xFFB3261E), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                         Column(Modifier.weight(1f)) {
-                            Text("Total dikembalikan", color = KasbonMuted, fontSize = 11.sp)
+                            Text("Total pemasukan", color = KasbonMuted, fontSize = 11.sp)
                             Text(kasbonRupiah(returned), color = Color(0xFF167044), fontSize = 14.sp, fontWeight = FontWeight.Bold)
                         }
                     }
                     Spacer(Modifier.height(8.dp))
                     Divider()
                     Spacer(Modifier.height(8.dp))
-                    Text("SISA KASBON", color = KasbonInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("SALDO BERSIH DANA", color = KasbonInk, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     Text(kasbonRupiah(outstanding), color = KasbonPink, fontSize = 22.sp, fontWeight = FontWeight.ExtraBold)
                 }
             }
@@ -230,12 +230,12 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().height(50.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = KasbonPink),
                 shape = RoundedCornerShape(14.dp)
-            ) { Text("＋ CATAT PEMASUKAN / PENGELUARAN", fontWeight = FontWeight.Bold) }
+            ) { Text("＋ TAMBAH PEMASUKAN / PENGELUARAN", fontWeight = FontWeight.Bold) }
             Spacer(Modifier.height(12.dp))
-            Text("RIWAYAT PRIBADI", color = KasbonInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
+            Text("RIWAYAT TRANSAKSI", color = KasbonInk, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
             if (loading) Box(Modifier.fillMaxWidth().padding(22.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = KasbonPink) }
             if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
-            if (!loading && categoryEntries.isEmpty()) Text("Belum ada catatan untuk sumber kas ini.", color = KasbonMuted, modifier = Modifier.padding(vertical = 18.dp))
+            if (!loading && categoryEntries.isEmpty()) Text("Belum ada transaksi untuk sumber dana ini.", color = KasbonMuted, modifier = Modifier.padding(vertical = 18.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 16.dp)) {
                 items(categoryEntries, key = { it.id }) { entry ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
@@ -261,7 +261,7 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
         var dialogError by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { if (!saving) showAdd = false },
-            title = { Text("Catat Transaksi KASBON", color = KasbonPink, fontWeight = FontWeight.Bold) },
+            title = { Text("Catat Transaksi Dana", color = KasbonPink, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Sumber: ${categories.first { it.first == category }.second}", color = KasbonInk, fontWeight = FontWeight.SemiBold)
@@ -274,7 +274,7 @@ fun KasbonPSJScreen(account: UserAccount, onBack: () -> Unit) {
                         label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
                     )
                     OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Keterangan pribadi") }, minLines = 2)
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Keterangan internal") }, minLines = 2)
                     if (dialogError.isNotBlank()) Text(dialogError, color = Color(0xFFB3261E), fontSize = 12.sp)
                 }
             },
