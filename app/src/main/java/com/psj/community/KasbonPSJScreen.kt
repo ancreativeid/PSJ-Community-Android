@@ -274,7 +274,7 @@ fun DanaInternalPSJScreen(account: UserAccount, onBack: () -> Unit) {
                         label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true
                     )
                     OutlinedTextField(value = date, onValueChange = { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, singleLine = true)
-                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Keterangan internal") }, minLines = 2)
+                    OutlinedTextField(value = note, onValueChange = { note = it }, label = { Text("Keterangan internal") }, maxLines = 3)
                     if (dialogError.isNotBlank()) Text(dialogError, color = Color(0xFFB3261E), fontSize = 12.sp)
                 }
             },
