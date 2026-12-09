@@ -77,6 +77,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun PSJApp() {
     var currentPage by remember { mutableStateOf(0) }
+    var registrationReturnPage by remember { mutableIntStateOf(2) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
     val authRepository = remember { FirebaseAuthRepository() }
@@ -110,6 +111,7 @@ fun PSJApp() {
                     currentPage = 3
                 },
                 onRegistration = {
+                    registrationReturnPage = 2
                     currentPage = 4
                 }
             )
@@ -123,6 +125,7 @@ fun PSJApp() {
                         currentPage = 1
                     },
                     onRegistration = {
+                        registrationReturnPage = 3
                         currentPage = 4
                     }
                 )
@@ -130,7 +133,7 @@ fun PSJApp() {
 
             4 -> PSJRegistrationScreen(
                 onBack = {
-                    currentPage = 2
+                    currentPage = registrationReturnPage
                 }
             )
         }
@@ -144,6 +147,109 @@ private fun PSJLogo(modifier: Modifier = Modifier) {
         contentDescription = "Logo PSJ",
         modifier = modifier
     )
+}
+
+// ======================================================
+// TENTANG APLIKASI
+// ======================================================
+
+@Composable
+fun AboutApplicationScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PSJLightBlue)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(PSJBlue)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) {
+                Text("‹ KEMBALI", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+            Spacer(Modifier.width(8.dp))
+            Text(
+                "TENTANG APLIKASI",
+                color = Color.White,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(18.dp),
+                color = PSJBlue
+            ) {
+                Column(
+                    modifier = Modifier.padding(22.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    PSJLogo(Modifier.size(104.dp).background(Color.White, RoundedCornerShape(18.dp)).padding(8.dp))
+                    Spacer(Modifier.height(14.dp))
+                    Text("PSJ COMMUNITY", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                    Text("Pencari Spxinstant Jabodetabek", color = Color.White, fontSize = 13.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Text("SOLID • PROFESIONAL • MAJU", color = Color(0xFFFFD66B), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    Text("Versi Aplikasi 2.0", color = Color.White.copy(alpha = 0.85f), fontSize = 11.sp)
+                }
+            }
+
+            AboutInfoCard(
+                title = "TENTANG PSJ",
+                body = "PSJ Community adalah wadah kebersamaan Pencari Spxinstant se-Jabodetabek. Komunitas ini dibangun untuk mempererat persaudaraan, menjaga komunikasi, berbagi informasi perkopian, serta mendorong kegiatan yang positif dan bermanfaat bagi seluruh anggota."
+            )
+            AboutInfoCard(
+                title = "TUJUAN APLIKASI",
+                body = "Aplikasi PSJ Community dibuat sebagai pusat informasi dan layanan digital komunitas. Anggota dapat mengakses informasi organisasi, data keanggotaan, kegiatan, administrasi kas, dokumentasi, serta layanan komunitas melalui satu aplikasi."
+            )
+            AboutInfoCard(
+                title = "FITUR APLIKASI",
+                body = "• Dashboard dan informasi komunitas\n• Profil organisasi dan data anggota\n• KTA Digital\n• Pendaftaran dan verifikasi anggota\n• Acara komunitas dan absensi digital\n• Kas Digital: Bulanan, Anniversary, dan Solidaritas\n• Dokumentasi kegiatan\n• Proposal Otomatis\n• Notifikasi\n• URC Darurat untuk laporan dan koordinasi bantuan"
+            )
+            AboutInfoCard(
+                title = "NILAI DAN KOMITMEN",
+                body = "SOLID: menjaga persaudaraan dan saling mendukung.\nPROFESIONAL: mengutamakan tanggung jawab, keterbukaan, dan tata kelola yang baik.\nMAJU: terus belajar, berinovasi, dan mengembangkan potensi anggota untuk kemajuan bersama."
+            )
+            AboutInfoCard(
+                title = "INFORMASI ORGANISASI",
+                body = "Nama: PSJ Community\nWilayah: Jabodetabek\nTahun berdiri: 2025\nSlogan: Solid • Profesional • Maju"
+            )
+            Text(
+                "Dikembangkan untuk Keluarga Besar PSJ Community.\n© 2026 PSJ Community",
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                color = PSJMuted,
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center
+            )
+        }
+    }
+}
+
+@Composable
+private fun AboutInfoCard(title: String, body: String) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = Color.White,
+        shadowElevation = 2.dp
+    ) {
+        Column(Modifier.padding(16.dp)) {
+            Text(title, color = PSJBlue, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(8.dp))
+            Text(body, color = PSJDark, fontSize = 13.sp, lineHeight = 19.sp)
+        }
+    }
 }
 
 // ======================================================
@@ -1152,14 +1258,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "ℹ",
-                        title = "Tentang Aplikasi"
+                        title = "Tentang Aplikasi",
+                        selected = selectedMenu == "Tentang Aplikasi"
                     ) {
-                        openDrawerMenu(
-                            "Tentang Aplikasi",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Tentang Aplikasi"
+                        scope.launch { drawerState.close() }
                     }
 
                     Spacer(Modifier.height(12.dp))
@@ -1311,6 +1414,12 @@ fun DashboardScreen(
                 uid = currentUid,
                 repository = notificationRepository,
                 onUnreadCountChanged = { unreadNotificationCount = it },
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "Tentang Aplikasi") {
+
+            AboutApplicationScreen(
                 onBack = { selectedMenu = "Beranda" }
             )
 
