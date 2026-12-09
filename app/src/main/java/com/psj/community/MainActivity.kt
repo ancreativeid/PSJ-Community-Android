@@ -1185,7 +1185,7 @@ fun DashboardScreen(
 
         } else if (selectedMenu == "DANA INTERNAL PSJ" && isKasbonPSJ006) {
 
-            KasbonPSJScreen(
+            DanaInternalPSJScreen(
                 account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
