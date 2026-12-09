@@ -212,7 +212,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     val text = "Saya membutuhkan bantuan URC PSJ. Lokasi: $coords"
                                     context.startActivity(Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, text); setPackage("com.whatsapp") })
                                 }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = UrcGreen)) { Text("WA LOKASI", fontSize = 13.sp) }
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officers.firstOrNull { it.onDuty }?.phone ?: ""}"))) }, modifier = Modifier.weight(1f)) { Text("TELP PETUGAS", fontSize = 13.sp) }
+                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officers.firstOrNull()?.phone ?: ""}"))) }, modifier = Modifier.weight(1f)) { Text("TELP PETUGAS", fontSize = 13.sp) }
                             }
                         }
                     }
