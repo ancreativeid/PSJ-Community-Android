@@ -59,8 +59,10 @@ class PSJEmergencyRepository {
         return listener
     }
 
-    fun removeReportsListener(listener: ValueEventListener) {
-        root.child("permintaan").removeEventListener(listener)
+    fun removeReportsListener(memberId: String, canManage: Boolean, listener: ValueEventListener) {
+        val ref: Query = if (canManage) root.child("permintaan")
+            else root.child("permintaan").orderByChild("memberId").equalTo(memberId)
+        ref.removeEventListener(listener)
     }
 
     suspend fun submitReport(report: PSJEmergencyReport): Result<String> = runCatching {
