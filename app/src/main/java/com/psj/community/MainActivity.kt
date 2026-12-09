@@ -48,6 +48,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import com.psj.community.data.auth.FirebaseAuthRepository
 import com.psj.community.data.model.UserAccount
 import com.psj.community.ui.theme.MyComposeApplicationTheme
@@ -81,6 +82,43 @@ fun PSJApp() {
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
     val authRepository = remember { FirebaseAuthRepository() }
+    val context = LocalContext.current
+    val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+
+    // Pantau status akun secara realtime. Jika Super Admin menonaktifkan anggota,
+    // sesi aktif anggota tersebut langsung dikeluarkan dari aplikasi.
+    DisposableEffect(loggedInAccount?.memberId, currentUid) {
+        val activeAccount = loggedInAccount
+        val accountUid = currentUid
+        if (activeAccount != null && activeAccount.memberId.isNotBlank() && accountUid.isNotBlank()) {
+            val accountRef = FirebaseDatabase.getInstance(
+                "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+            ).reference.child("accounts").child(accountUid)
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: com.google.firebase.database.DataSnapshot) {
+                    val status = snapshot.child("status").getValue(String::class.java).orEmpty()
+                    if (!status.equals("active", true) && !status.equals("aktif", true)) {
+                        authRepository.logout()
+                        loggedInAccount = null
+                        currentPage = 1
+                        Toast.makeText(
+                            context,
+                            "Akun anggota sudah dinonaktifkan oleh Super Admin.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+
+                override fun onCancelled(error: com.google.firebase.database.DatabaseError) {
+                    // Kegagalan baca tidak mengubah sesi; Firebase Rules tetap menjadi lapisan akses.
+                }
+            }
+            accountRef.addValueEventListener(listener)
+            onDispose { accountRef.removeEventListener(listener) }
+        } else {
+            onDispose { }
+        }
+    }
 
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(1800)
