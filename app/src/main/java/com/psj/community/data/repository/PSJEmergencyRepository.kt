@@ -112,9 +112,73 @@ class PSJEmergencyRepository {
     }
 
     suspend fun getOfficers(): Result<List<UrcOfficer>> = runCatching {
-        val snap = root.child("petugas").get().await()
-        snap.children.mapNotNull { child -> child.getValue(UrcOfficer::class.java)?.copy(uid = child.key.orEmpty()) }
-            .filter { it.active }.sortedWith(compareByDescending<UrcOfficer> { it.onDuty }.thenBy { it.name })
+        // Kontak URC bersumber langsung dari anggota aktif PSJ.
+        // Anggota harus sudah terdaftar dan mengisi WhatsApp pada profil.
+        val members = FirebaseDatabase.getInstance(
+            "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+        ).reference.child("members").child("active").get().await()
+
+        val allowedPositions = listOf(
+            "PEMBINA", "KETUA", "WAKIL KETUA",
+            "KETUA URC", "WAKIL URC", "TEAM URC"
+        )
+        fun value(snapshot: DataSnapshot, vararg keys: String): String =
+            keys.firstNotNullOfOrNull { key ->
+                snapshot.child(key).getValue(String::class.java)?.trim()?.takeIf { it.isNotBlank() }
+            }.orEmpty()
+        fun normalizePosition(raw: String): String {
+            val normalized = raw.trim().uppercase(Locale.ROOT)
+                .replace(Regex("\\s+"), " ")
+            return when (normalized) {
+                "TIM URC", "TEAM UNIT REAKSI CEPAT", "TIM UNIT REAKSI CEPAT" -> "TEAM URC"
+                "WAKIL KETUA URC" -> "WAKIL KETUA"
+                else -> normalized
+            }
+        }
+        fun normalizeRegion(raw: String): String {
+            val normalized = raw.trim().uppercase(Locale.ROOT)
+            return when {
+                normalized.contains("JAKARTA") -> "All Jakarta"
+                normalized.contains("TANGERANG") -> "All Tangerang"
+                normalized.contains("BEKASI") -> "Bekasi"
+                normalized.contains("DEPOK") -> "Depok"
+                normalized.contains("BOGOR") -> "Bogor"
+                else -> raw.trim()
+            }
+        }
+
+        members.children.mapNotNull { child ->
+            val memberId = child.key.orEmpty()
+            if (!memberId.matches(Regex("PSJ-\\d{3}"))) return@mapNotNull null
+
+            val name = value(child, "nama", "namaLengkap", "name")
+            val whatsapp = value(child, "whatsapp", "noHp", "nomorHp", "phone")
+            val position = normalizePosition(value(child, "jabatan", "position"))
+            val region = normalizeRegion(value(child, "wilayah", "region"))
+
+            if (name.isBlank() || whatsapp.isBlank() || position !in allowedPositions) {
+                return@mapNotNull null
+            }
+            if (position == "TEAM URC" && region !in listOf("All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor")) {
+                return@mapNotNull null
+            }
+
+            UrcOfficer(
+                uid = memberId,
+                memberId = memberId,
+                name = name,
+                position = position,
+                region = if (position == "TEAM URC") region else "",
+                whatsapp = whatsapp,
+                phone = whatsapp,
+                active = true
+            )
+        }.sortedWith(
+            compareBy<UrcOfficer> {
+                allowedPositions.indexOf(it.position)
+            }.thenBy { listOf("All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor").indexOf(it.region).let { n -> if (n < 0) 99 else n } }
+                .thenBy { it.name }
+        )
     }
 
     fun observeChat(ticketKey: String, onChange: (List<UrcChatMessage>) -> Unit, onError: (String) -> Unit): ValueEventListener {
