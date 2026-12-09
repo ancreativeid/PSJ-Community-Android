@@ -21,6 +21,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.database.DataSnapshot
+import com.google.firebase.auth.FirebaseAuth
+import com.psj.community.data.repository.PSJResignationRepository
 import com.google.firebase.database.FirebaseDatabase
 import kotlinx.coroutines.tasks.await
 import com.psj.community.data.model.UserAccount
@@ -96,6 +98,14 @@ fun MemberListScreen(
     var reloadKey by remember {
         mutableStateOf(0)
     }
+
+    val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+    val isSuperAdmin = currentUid == "3PAhthNZ12V4c3kIIh2fN4DacYF3"
+    val resignationRepository = remember { PSJResignationRepository() }
+    var deactivateTarget by remember { mutableStateOf<PSJMemberItem?>(null) }
+    var deactivateNote by remember { mutableStateOf("") }
+    var deactivating by remember { mutableStateOf(false) }
+    var deactivateMessage by remember { mutableStateOf("") }
 
     // =================================================
     // MEMUAT DATA ANGGOTA
@@ -756,6 +766,23 @@ fun MemberListScreen(
                                 }
                             }
 
+                            if (isSuperAdmin && member.id != "PSJ-006") {
+                                TextButton(
+                                    enabled = !deactivating,
+                                    onClick = {
+                                        deactivateNote = ""
+                                        deactivateMessage = ""
+                                        deactivateTarget = member
+                                    }
+                                ) {
+                                    Text(
+                                        "NONAKTIFKAN",
+                                        color = Color(0xFFB3261E),
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
                             TextButton(
                                 onClick = {
                                     selectedMember = null
@@ -768,6 +795,64 @@ fun MemberListScreen(
                                 )
                             }
                         }
+                    }
+                )
+            }
+
+            deactivateTarget?.let { target ->
+                AlertDialog(
+                    onDismissRequest = { if (!deactivating) deactivateTarget = null },
+                    title = { Text("Nonaktifkan anggota?") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Text(
+                                "${target.id} • ${target.name} akan dipindahkan ke arsip anggota tidak aktif. " +
+                                    "Akun login anggota akan dinonaktifkan. Data profil dan role tetap tersimpan."
+                            )
+                            OutlinedTextField(
+                                value = deactivateNote,
+                                onValueChange = { deactivateNote = it },
+                                modifier = Modifier.fillMaxWidth(),
+                                label = { Text("Catatan Super Admin (opsional)") },
+                                maxLines = 3
+                            )
+                            if (deactivateMessage.isNotBlank()) {
+                                Text(deactivateMessage, color = Color(0xFFB3261E), fontSize = 12.sp)
+                            }
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(
+                            enabled = !deactivating,
+                            onClick = {
+                                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+                                    deactivating = true
+                                    deactivateMessage = ""
+                                    resignationRepository.deactivateMember(
+                                        target.id,
+                                        deactivateNote
+                                    ).fold(
+                                        onSuccess = {
+                                            selectedMember = null
+                                            deactivateTarget = null
+                                            reloadKey++
+                                        },
+                                        onFailure = {
+                                            deactivateMessage = it.message ?: "Gagal menonaktifkan anggota."
+                                        }
+                                    )
+                                    deactivating = false
+                                }
+                            }
+                        ) {
+                            Text(if (deactivating) "MEMPROSES..." else "YA, NONAKTIFKAN")
+                        }
+                    },
+                    dismissButton = {
+                        TextButton(
+                            enabled = !deactivating,
+                            onClick = { deactivateTarget = null }
+                        ) { Text("BATAL") }
                     }
                 )
             }
