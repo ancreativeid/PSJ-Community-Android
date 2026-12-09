@@ -1,5 +1,7 @@
 package com.psj.community
 
+import android.content.ClipData
+import android.content.Intent
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,6 +20,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import android.net.Uri
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -32,6 +35,7 @@ private val QrisMuted = Color(0xFF625B65)
 fun QRISScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     var qrisBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+    var qrisUri by remember { mutableStateOf<Uri?>(null) }
     var loading by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("QRIS resmi PSJ belum ditambahkan.") }
 
@@ -44,6 +48,7 @@ fun QRISScreen(onBack: () -> Unit) {
                 context.contentResolver.openInputStream(uri)?.use { input ->
                     qrisBitmap = BitmapFactory.decodeStream(input)
                 }
+                qrisUri = if (qrisBitmap != null) uri else null
                 message = if (qrisBitmap != null) {
                     "Gambar berhasil dipilih untuk pratinjau."
                 } else {
@@ -51,6 +56,7 @@ fun QRISScreen(onBack: () -> Unit) {
                 }
             } catch (e: Exception) {
                 qrisBitmap = null
+                qrisUri = null
                 message = "Gagal membuka gambar: ${e.message ?: "kesalahan tidak diketahui"}"
             } finally {
                 loading = false
@@ -222,6 +228,42 @@ fun QRISScreen(onBack: () -> Unit) {
             ) {
                 Text(
                     "PILIH QRIS DARI GALERI",
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+            Spacer(Modifier.height(9.dp))
+            Button(
+                onClick = {
+                    val imageUri = qrisUri
+                    if (imageUri != null) {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/*"
+                            putExtra(Intent.EXTRA_STREAM, imageUri)
+                            clipData = ClipData.newUri(
+                                context.contentResolver,
+                                "QRIS PSJ",
+                                imageUri
+                            )
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, "Kirim QRIS melalui WhatsApp")
+                        )
+                    }
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp),
+                enabled = qrisUri != null && !loading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF168653),
+                    disabledContainerColor = Color(0xFFB7C9BF)
+                ),
+                shape = RoundedCornerShape(12.dp)
+            ) {
+                Text(
+                    "KIRIM WHATSAPP",
                     fontSize = 13.sp,
                     fontWeight = FontWeight.ExtraBold
                 )
