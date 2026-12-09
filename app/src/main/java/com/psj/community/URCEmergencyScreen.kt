@@ -45,7 +45,7 @@ private val UrcGreen = Color(0xFF17834A)
 private val UrcBlue = Color(0xFFE6005C)
 private val UrcWhite = Color(0xFF262129)
 private val UrcMuted = Color(0xFF625B65)
-private val UrcRegions = listOf("Semua", "Jakarta", "Tangerang Kota", "Tangerang Kabupaten", "Bekasi", "Depok", "Bogor")
+private val UrcRegions = listOf("Semua", "All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor")
 private val UrcStatuses = listOf("Menunggu Petugas", "Petugas Ditemukan", "Dalam Perjalanan", "Sedang Ditangani", "Selesai")
 
 @Composable
@@ -225,22 +225,66 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     UrcRegions.forEach { item -> DropdownMenuItem(text = { Text(item) }, onClick = { regionFilter = item; showRegion = false }) }
                                 }
                             }
-                            val visibleOfficers = officers.filter { regionFilter == "Semua" || it.region.equals(regionFilter, true) }
-                            if (visibleOfficers.isEmpty()) Text("Belum ada data petugas URC yang terdaftar di Firebase.", color = UrcMuted, fontSize = 14.sp)
-                            visibleOfficers.forEach { officer ->
-                                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Surface(shape = CircleShape, color = UrcBlue, modifier = Modifier.size(38.dp)) {
-                                        Box(contentAlignment = Alignment.Center) { Text(officer.name.take(1).uppercase(), color = UrcWhite, fontWeight = FontWeight.Bold) }
+                            val visibleOfficers = officers.filter {
+                                regionFilter == "Semua" || it.region.equals(regionFilter, true)
+                            }
+                            val positionOrder = listOf(
+                                "PEMBINA", "KETUA", "WAKIL KETUA",
+                                "KETUA URC", "WAKIL URC", "TEAM URC"
+                            )
+                            if (visibleOfficers.isEmpty()) {
+                                Text(
+                                    "Belum ada anggota aktif yang mengisi jabatan URC dan melengkapi WhatsApp di profil.",
+                                    color = UrcMuted,
+                                    fontSize = 14.sp
+                                )
+                            }
+                            positionOrder.forEach { position ->
+                                val positionMembers = visibleOfficers.filter { it.position == position }
+                                if (positionMembers.isNotEmpty()) {
+                                    Text(
+                                        position,
+                                        color = UrcOrange,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 14.sp,
+                                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 5.dp)
+                                    )
+                                    val groupedMembers = if (position == "TEAM URC") {
+                                        positionMembers.groupBy { it.region }.toSortedMap(
+                                            compareBy { listOf("All Jakarta", "All Tangerang", "Bekasi", "Depok", "Bogor").indexOf(it).let { n -> if (n < 0) 99 else n } }
+                                        )
+                                    } else {
+                                        mapOf("" to positionMembers)
                                     }
-                                    Column(Modifier.weight(1f).padding(start = 9.dp)) {
-                                        Text(officer.name, color = UrcWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
-                                        Text("${officer.position} • ${officer.region}", color = UrcMuted, fontSize = 13.sp)
-                                        Text(if (officer.onDuty) "● SIAGA" else "○ TIDAK SIAGA", color = if (officer.onDuty) UrcGreen else UrcOrange, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    groupedMembers.forEach { (region, rows) ->
+                                        if (position == "TEAM URC") {
+                                            Text(region.uppercase(Locale.ROOT), color = UrcMuted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                        }
+                                        rows.forEach { officer ->
+                                            Row(
+                                                Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                Text(
+                                                    officer.name,
+                                                    color = UrcWhite,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 14.sp,
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                Text(
+                                                    "WhatsApp",
+                                                    color = UrcGreen,
+                                                    fontWeight = FontWeight.Bold,
+                                                    modifier = Modifier.clickable {
+                                                        openUrcWhatsApp(context, officer.whatsapp)
+                                                    }.padding(8.dp)
+                                                )
+                                            }
+                                            Divider(color = UrcMuted.copy(alpha = .18f))
+                                        }
                                     }
-                                    Text("WA", color = UrcGreen, modifier = Modifier.clickable { openUrcWhatsApp(context, officer.whatsapp) }.padding(7.dp), fontWeight = FontWeight.Bold)
-                                    Text("☎", color = UrcBlue, modifier = Modifier.clickable { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${officer.phone}"))) }.padding(7.dp))
                                 }
-                                Divider(color = UrcMuted.copy(alpha = .18f))
                             }
                         }
                     }
