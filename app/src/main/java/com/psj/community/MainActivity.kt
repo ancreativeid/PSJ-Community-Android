@@ -1117,6 +1117,7 @@ fun DashboardScreen(
         } else if (selectedMenu == "QRIS") {
 
             QRISScreen(
+                account = account,
                 onBack = { selectedMenu = "Beranda" }
             )
 
