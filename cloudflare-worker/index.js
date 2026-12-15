@@ -723,20 +723,42 @@ async function getAllAccounts(env) {
 
 async function findAccountByMemberId(env, memberId) {
   const accounts = await getAllAccounts(env);
+  const matches = [];
 
   for (const [uid, account] of Object.entries(accounts)) {
     if (
       account &&
+      typeof account === "object" &&
       normalizeMemberId(account.memberId) === memberId
     ) {
-      return {
-        uid,
-        account
-      };
+      matches.push({ uid, account });
     }
   }
 
-  return null;
+  if (matches.length > 1) {
+    const error = new Error(
+      "Pemetaan akun anggota ganda. Sinkronisasi dihentikan."
+    );
+    error.status = 409;
+    throw error;
+  }
+
+  if (matches.length === 0) return null;
+
+  const match = matches[0];
+
+  if (
+    (memberId === PSJ006_MEMBER_ID && match.uid !== PSJ006_ADMIN_UID) ||
+    (memberId !== PSJ006_MEMBER_ID && match.uid === PSJ006_ADMIN_UID)
+  ) {
+    const error = new Error(
+      "Pemetaan UID dan ID anggota tidak sesuai."
+    );
+    error.status = 409;
+    throw error;
+  }
+
+  return match;
 }
 
 
@@ -2037,7 +2059,7 @@ async function handleRequest(request, env) {
     const status =
       error.status === 401 ? 401 :
       error.status === 403 ? 403 :
-      error.status === 412 ? 409 :
+      error.status === 409 || error.status === 412 ? 409 :
       500;
 
     return failure(
