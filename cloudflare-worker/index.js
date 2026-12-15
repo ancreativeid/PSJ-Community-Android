@@ -1301,6 +1301,12 @@ async function claimRegistration(env, registrationId) {
       );
     }
 
+    if (registration.status === "committing") {
+      throw new Error(
+        "Pendaftaran sedang diselesaikan. Jangan ulangi persetujuan."
+      );
+    }
+
     if (
       registration.status === "provisioning" &&
       now() - Number(registration.provisioningAt || 0) <
@@ -1461,19 +1467,38 @@ async function processRegistrationApproval(
       updatedAt: timestamp
     };
 
-    const currentRegistration = await dbGet(
-      env,
-      "registrationRequests/" + registrationId
-    );
+    // Klaim akhir memakai ETag/CAS. Jika lease proses lama sudah
+    // diambil alih, proses lama tidak boleh menulis akun/anggota.
+    const registrationPath =
+      "registrationRequests/" + registrationId;
+
+    const latest = await dbGetWithEtag(env, registrationPath);
 
     if (
-      currentRegistration?.status !== "provisioning" ||
-      currentRegistration?.provisioningOwner !== registration.provisioningOwner
+      latest.data?.status !== "provisioning" ||
+      latest.data?.provisioningOwner !== registration.provisioningOwner ||
+      !latest.etag
     ) {
-      throw new Error("Klaim pendaftaran sudah berubah. Ulangi proses.");
+      throw new Error(
+        "Klaim pendaftaran sudah berubah. Proses ini dibatalkan."
+      );
     }
 
-    // Satu PATCH RTDB untuk konsistensi data database.
+    const committingRegistration = {
+      ...latest.data,
+      status: "committing",
+      committingAt: now()
+    };
+
+    await dbConditionalPut(
+      env,
+      registrationPath,
+      committingRegistration,
+      latest.etag
+    );
+
+    // Status committing mencegah proses lain mengambil alih
+    // pendaftaran selama PATCH database final berlangsung.
     await dbPatch(env, "", {
       ["members/active/" + memberId]: member,
       ["accounts/" + uid]: account,
@@ -1548,13 +1573,14 @@ async function restoreRegistrationPending(
     const current = await dbGet(env, path);
 
     if (
-      current?.status === "provisioning" &&
+      ["provisioning", "committing"].includes(current?.status) &&
       current?.provisioningOwner === registration?.provisioningOwner
     ) {
       await dbPatch(env, path, {
         status: "pending_superadmin",
         provisioningAt: null,
-        provisioningOwner: null
+        provisioningOwner: null,
+        committingAt: null
       });
     }
   } catch (error) {
