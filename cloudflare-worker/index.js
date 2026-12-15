@@ -2337,6 +2337,100 @@ async function readJsonBody(request) {
 }
 
 
+
+async function processResignationDecision(env, body, stage) {
+  const requestId = cleanString(body.requestId, 200);
+  if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") return failure("Data pengajuan pengunduran diri tidak valid.", 400);
+  const path = "resignationRequests/" + requestId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+    const item = current.data;
+    if (!item) return failure("Pengajuan pengunduran diri tidak ditemukan.", 404);
+    const expected = stage === "admin" ? "pending_admin" : "pending_superadmin";
+    if (item.status !== expected) return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
+    const memberId = normalizeMemberId(item.memberId);
+    if (!validMemberId(memberId)) return failure("ID anggota pada pengajuan tidak valid.", 400);
+    const timestamp = now();
+    const status = stage === "admin" ? (body.approved ? "pending_superadmin" : "rejected") : (body.approved ? "approved" : "rejected");
+    const mainPath = "resignationRequests/" + requestId;
+    const indexPath = "resignationRequestsByMember/" + memberId + "/" + requestId;
+    const updated = { ...item, status };
+    const updates = {};
+    if (stage === "admin") {
+      updated.adminNote = cleanString(body.note, 1000);
+      updated.verifiedAt = timestamp;
+      updates[indexPath + "/status"] = status;
+      updates[indexPath + "/adminNote"] = updated.adminNote;
+      updates[indexPath + "/verifiedAt"] = timestamp;
+    } else {
+      updated.superAdminNote = cleanString(body.note, 1000);
+      updated.decidedAt = timestamp;
+      updates[indexPath + "/status"] = status;
+      updates[indexPath + "/superAdminNote"] = updated.superAdminNote;
+      updates[indexPath + "/decidedAt"] = timestamp;
+      if (body.approved) {
+        const match = await findAccountByMemberId(env, memberId);
+        if (!match) return failure("Akun anggota tidak ditemukan.", 404);
+        updates["accounts/" + match.uid + "/status"] = "inactive";
+        updates["accounts/" + match.uid + "/updatedAt"] = timestamp;
+        updates["members/active/" + memberId] = null;
+      }
+    }
+    try {
+      await dbConditionalPut(env, path, updated, current.etag);
+      await dbPatch(env, "", updates);
+      return success({ message: "Pengajuan pengunduran diri berhasil diproses.", status });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+  return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
+}
+
+const PROFILE_CHANGE_FIELDS = new Set([
+  "name", "nickname", "gender", "birthPlace", "birthDate", "position",
+  "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl"
+]);
+
+async function processProfileChangeDecision(env, body) {
+  const memberId = normalizeMemberId(body.memberId);
+  const requestId = cleanString(body.requestId, 200);
+  if (!validMemberId(memberId) || !validRegistrationId(requestId) || typeof body.approved !== "boolean") {
+    return failure("Data persetujuan perubahan profil tidak valid.", 400);
+  }
+  const path = "profileChanges/" + memberId + "/" + requestId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+    const request = current.data;
+    if (!request) return failure("Pengajuan perubahan profil tidak ditemukan.", 404);
+    if (request.status !== "pending") return failure("Pengajuan perubahan profil sudah diproses.", 409);
+    const member = await dbGet(env, "members/active/" + memberId);
+    if (!member || !memberIsActive(member)) return failure("Profil anggota tidak aktif.", 409);
+    const timestamp = now();
+    const updates = {};
+    if (body.approved) {
+      const changes = request.changes && typeof request.changes === "object" ? request.changes : {};
+      for (const [field, value] of Object.entries(changes)) {
+        if (field === "email") continue;
+        if (!PROFILE_CHANGE_FIELDS.has(field)) return failure("Kolom perubahan profil tidak diizinkan: " + field, 400);
+        if (typeof value !== "string" || value.length > 2000) return failure("Nilai perubahan profil tidak valid.", 400);
+        updates["members/active/" + memberId + "/" + field] = value;
+      }
+    }
+    const updated = { ...request, status: body.approved ? "approved" : "rejected", reviewedBy: SUPER_ADMIN_UID, reviewedAt: timestamp };
+    try {
+      await dbConditionalPut(env, path, updated, current.etag);
+      await dbPatch(env, "", updates);
+      return success({ message: body.approved ? "Perubahan profil disetujui." : "Pengajuan perubahan profil ditolak." });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+  return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
+}
+
 // ============================================================
 // ROUTER
 // ============================================================
@@ -2386,11 +2480,13 @@ async function handleRequest(request, env) {
     const isLegacyRegistrationApproval =
       !action && validRegistrationId(cleanString(body.registrationId, 200));
 
-    const adminAction = action === "verifyRegistrationByAdmin";
+    const adminAction = ["verifyRegistrationByAdmin", "verifyResignationByAdmin"].includes(action);
     const superAdminActions = [
       "manageAdmin",
       "approveMemberEmailChange",
-      "decideRegistrationBySuperAdmin"
+      "decideRegistrationBySuperAdmin",
+      "decideResignationBySuperAdmin",
+      "decideProfileChange"
     ].includes(action) || isLegacyRegistrationApproval;
 
     if (!adminAction && !superAdminActions) {
@@ -2399,10 +2495,15 @@ async function handleRequest(request, env) {
 
     if (adminAction) {
       await verifyAdmin(env, request);
+      if (action === "verifyResignationByAdmin") return await processResignationDecision(env, body, "admin");
       return await processRegistrationAdminVerification(env, body);
     }
 
     await verifySuperAdmin(env, request);
+
+    if (action === "decideResignationBySuperAdmin") return await processResignationDecision(env, body, "superadmin");
+
+    if (action === "decideProfileChange") return await processProfileChangeDecision(env, body);
 
     if (action === "manageAdmin") {
       return await processManageAdmin(env, body);
