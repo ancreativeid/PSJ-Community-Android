@@ -114,6 +114,13 @@ function validMemberId(value) {
   return /^PSJ-\d{3}$/.test(value);
 }
 
+function validRegistrationId(value) {
+  return typeof value === "string" &&
+    value.length > 0 &&
+    value.length <= 200 &&
+    /^[A-Za-z0-9_-]+$/.test(value);
+}
+
 function normalizeEmail(value) {
   return cleanString(value, 254).toLowerCase();
 }
@@ -138,18 +145,6 @@ function base64url(bytes) {
 function base64urlText(value) {
   return base64url(encoder.encode(value));
 }
-
-function decodeBase64Url(value) {
-  const normalized = value
-    .replace(/-/g, "+")
-    .replace(/_/g, "/");
-
-  const padded =
-    normalized + "=".repeat((4 - normalized.length % 4) % 4);
-
-  return atob(padded);
-}
-
 
 // ============================================================
 // SERVICE ACCOUNT
@@ -312,7 +307,7 @@ function dbUrl(path) {
     .map(encodeURIComponent)
     .join("/");
 
-  return DB_URL + "/" + safePath + ".json";
+  return DB_URL + (safePath ? "/" + safePath : "") + ".json";
 }
 
 async function dbRequest(
@@ -697,13 +692,17 @@ async function verifyUserToken(env, request) {
     request.headers.get("Authorization") || "";
 
   if (!authorization.startsWith("Bearer ")) {
-    throw new Error("Sesi login diperlukan.");
+    const error = new Error("Sesi login diperlukan.");
+    error.status = 401;
+    throw error;
   }
 
   const idToken = authorization.slice(7).trim();
 
   if (!idToken) {
-    throw new Error("Token login tidak valid.");
+    const error = new Error("Token login tidak valid.");
+    error.status = 401;
+    throw error;
   }
 
   const result = await lookupIdToken(env, idToken);
@@ -711,7 +710,9 @@ async function verifyUserToken(env, request) {
   const user = result.users?.[0];
 
   if (!user || user.disabled) {
-    throw new Error("Sesi login tidak valid.");
+    const error = new Error("Sesi login tidak valid.");
+    error.status = 401;
+    throw error;
   }
 
   return {
@@ -725,7 +726,9 @@ async function verifySuperAdmin(env, request) {
   const user = await verifyUserToken(env, request);
 
   if (user.uid !== SUPER_ADMIN_UID) {
-    throw new Error("Akses hanya untuk Super Admin.");
+    const error = new Error("Akses hanya untuk Super Admin.");
+    error.status = 403;
+    throw error;
   }
 
   return user;
@@ -972,14 +975,22 @@ async function processManageAdmin(env, body) {
       await dbGet(env, "members/active") || {};
 
     const accounts = await getAllAccounts(env);
+    const accountByMemberId = new Map();
+
+    for (const [uid, account] of Object.entries(accounts)) {
+      if (!account || typeof account !== "object") continue;
+      const id = normalizeMemberId(account.memberId);
+      if (id && !accountByMemberId.has(id)) {
+        accountByMemberId.set(id, { uid, account });
+      }
+    }
 
     const result = [];
 
     for (const [memberId, member] of Object.entries(members)) {
       if (!validMemberId(memberId)) continue;
 
-      const accountFound =
-        await findAccountByMemberId(env, memberId);
+      const accountFound = accountByMemberId.get(memberId);
 
       const role = accountFound
         ? cleanString(accountFound.account.role, 30)
@@ -1092,19 +1103,13 @@ async function processManageAdmin(env, body) {
         );
       }
 
-      await dbPatch(env, "accounts/" + uid, {
-        role: "admin",
-        updatedAt: now()
+      const updatedAt = now();
+      await dbPatch(env, "", {
+        ["accounts/" + uid + "/role"]: "admin",
+        ["accounts/" + uid + "/updatedAt"]: updatedAt,
+        ["members/active/" + memberId + "/role"]: "admin",
+        ["members/active/" + memberId + "/updatedAt"]: updatedAt
       });
-
-      await dbPatch(
-        env,
-        "members/active/" + memberId,
-        {
-          role: "admin",
-          updatedAt: now()
-        }
-      );
 
       return success({
         message: "Hak Admin berhasil diberikan."
@@ -1118,19 +1123,13 @@ async function processManageAdmin(env, body) {
         });
       }
 
-      await dbPatch(env, "accounts/" + uid, {
-        role: "member",
-        updatedAt: now()
+      const updatedAt = now();
+      await dbPatch(env, "", {
+        ["accounts/" + uid + "/role"]: "member",
+        ["accounts/" + uid + "/updatedAt"]: updatedAt,
+        ["members/active/" + memberId + "/role"]: "member",
+        ["members/active/" + memberId + "/updatedAt"]: updatedAt
       });
-
-      await dbPatch(
-        env,
-        "members/active/" + memberId,
-        {
-          role: "member",
-          updatedAt: now()
-        }
-      );
 
       return success({
         message: "Hak Admin berhasil dicabut."
@@ -1338,9 +1337,9 @@ async function processRegistrationApproval(
 
   const note = cleanString(body.note, 1000);
 
-  if (!registrationId) {
+  if (!validRegistrationId(registrationId)) {
     return failure(
-      "ID pendaftaran tidak tersedia.",
+      "ID pendaftaran tidak valid.",
       400
     );
   }
@@ -1431,6 +1430,18 @@ async function processRegistrationApproval(
       updatedAt: timestamp
     };
 
+    const currentRegistration = await dbGet(
+      env,
+      "registrationRequests/" + registrationId
+    );
+
+    if (
+      currentRegistration?.status !== "provisioning" ||
+      currentRegistration?.provisioningOwner !== registration.provisioningOwner
+    ) {
+      throw new Error("Klaim pendaftaran sudah berubah. Ulangi proses.");
+    }
+
     // Satu PATCH RTDB untuk konsistensi data database.
     await dbPatch(env, "", {
       ["members/active/" + memberId]: member,
@@ -1505,7 +1516,10 @@ async function restoreRegistrationPending(
 
     const current = await dbGet(env, path);
 
-    if (current?.status === "provisioning") {
+    if (
+      current?.status === "provisioning" &&
+      current?.provisioningOwner === registration?.provisioningOwner
+    ) {
       await dbPatch(env, path, {
         status: "pending_superadmin",
         provisioningAt: null,
@@ -1561,6 +1575,21 @@ async function processMemberEmailChange(
     member.email ||
     "";
 
+  if (memberId === PSJ006_MEMBER_ID) {
+    if (uid && uid !== PSJ006_ADMIN_UID) {
+      return failure(
+        "Pemetaan akun PSJ-006 tidak sesuai. Sinkronisasi dihentikan.",
+        409
+      );
+    }
+    if (!uid) {
+      return failure(
+        "Akun Authentication tetap PSJ-006 tidak ditemukan. Sinkronisasi dihentikan.",
+        409
+      );
+    }
+  }
+
   try {
     if (!uid) {
       // Sinkronisasi anggota lama yang belum punya accounts/{uid}.
@@ -1595,8 +1624,9 @@ async function processMemberEmailChange(
         memberId,
       memberId,
       role:
-        existingAccount?.account?.role ||
-        (memberId === PSJ006_MEMBER_ID ? "admin" : "member"),
+        memberId === PSJ006_MEMBER_ID
+          ? "admin"
+          : (existingAccount?.account?.role || "member"),
       status: "active",
       updatedAt: timestamp
     };
@@ -1608,9 +1638,13 @@ async function processMemberEmailChange(
     // Update account + canonical member profile.
     await dbPatch(env, "", {
       ["accounts/" + uid]: account,
-      ["members/active/" + memberId + "/email"]: email,
-      ["members/active/" + memberId + "/updatedAt"]:
-        timestamp
+      ["members/active/" + memberId]: {
+        ...member,
+        id: memberId,
+        email,
+        status: "active",
+        updatedAt: timestamp
+      }
     });
 
     let emailSent = false;
@@ -1754,6 +1788,24 @@ async function handleRequest(request, env) {
       return await processMemberPasswordReset(env, body);
     }
 
+    const isRegistrationApproval =
+      !action && validRegistrationId(
+        cleanString(body.registrationId, 200)
+      );
+
+    const isProtectedAction = [
+      "manageAdmin",
+      "approveMemberEmailChange"
+    ].includes(action) || isRegistrationApproval;
+
+    if (!isProtectedAction) {
+      return failure(
+        "Action tidak dikenal.",
+        400,
+        "UNKNOWN_ACTION"
+      );
+    }
+
     // Semua operasi berikut wajib Super Admin.
     const superAdmin = await verifySuperAdmin(
       env,
@@ -1781,10 +1833,7 @@ async function handleRequest(request, env) {
     // Kompatibilitas dengan Android:
     // request persetujuan mengirim registrationId + note
     // tanpa action.
-    if (
-      !action &&
-      cleanString(body.registrationId, 200)
-    ) {
+    if (isRegistrationApproval) {
       return await processRegistrationApproval(
         env,
         body
