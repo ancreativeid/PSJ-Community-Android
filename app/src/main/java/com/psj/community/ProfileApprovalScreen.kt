@@ -158,36 +158,18 @@ fun ProfileApprovalScreen(
                     .currentUser?.uid
                     ?: throw Exception("Sesi login tidak ditemukan.")
 
-                val updates = mutableMapOf<String, Any?>()
 
                 if (approved) {
-                    // Email harus diselaraskan ke Firebase Authentication melalui Worker
-                    // yang memverifikasi sesi Super Admin.
                     val requestedEmail = item.changes["email"].orEmpty().trim()
-                    val currentEmail = database
-                        .child("members")
-                        .child("active")
-                        .child(item.memberId)
-                        .child("email")
-                        .get()
-                        .await()
-                        .getValue(String::class.java)
-                        .orEmpty()
-                        .trim()
-
-                    if (requestedEmail.isNotBlank() &&
-                        !requestedEmail.equals(currentEmail, ignoreCase = true)
-                    ) {
-                        val currentUser = com.google.firebase.auth.FirebaseAuth
-                            .getInstance().currentUser
+                    val currentEmail = database.child("members").child("active").child(item.memberId)
+                        .child("email").get().await().getValue(String::class.java).orEmpty().trim()
+                    if (requestedEmail.isNotBlank() && !requestedEmail.equals(currentEmail, ignoreCase = true)) {
+                        val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                             ?: throw Exception("Sesi Super Admin tidak ditemukan.")
                         val idToken = currentUser.getIdToken(false).await().token
                             ?: throw Exception("Token Super Admin tidak tersedia.")
-
-                        val workerResult = withContext(Dispatchers.IO) {
-                            val connection = URL(
-                                "https://psj-community-api-v2.ancreative-id.workers.dev"
-                            ).openConnection() as HttpURLConnection
+                        val emailResult = withContext(Dispatchers.IO) {
+                            val connection = URL("https://psj-community-api-v2.ancreative-id.workers.dev").openConnection() as HttpURLConnection
                             try {
                                 connection.requestMethod = "POST"
                                 connection.connectTimeout = 20000
@@ -200,46 +182,54 @@ fun ProfileApprovalScreen(
                                     put("memberId", item.memberId)
                                     put("email", requestedEmail)
                                 }
-                                connection.outputStream.use {
-                                    it.write(body.toString().toByteArray(Charsets.UTF_8))
-                                }
+                                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                                 val status = connection.responseCode
                                 val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-                                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                                if (status !in 200..299) {
-                                    val message = try {
-                                        JSONObject(text).optString("message", "Gagal memperbarui email anggota.")
-                                    } catch (_: Exception) {
-                                        "Gagal memperbarui email anggota."
-                                    }
-                                    throw Exception(message)
+                                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                                val result = try { JSONObject(responseText) } catch (_: Exception) {
+                                    throw Exception("Respons Cloudflare Worker tidak valid.")
                                 }
-                                JSONObject(text)
-                            } finally {
-                                connection.disconnect()
-                            }
+                                if (status !in 200..299 || !result.optBoolean("success", false)) {
+                                    throw Exception(result.optString("message", "Gagal memperbarui email anggota."))
+                                }
+                                result
+                            } finally { connection.disconnect() }
                         }
-                        if (!workerResult.optBoolean("success", false)) {
-                            throw Exception(workerResult.optString("message", "Gagal memperbarui email anggota."))
-                        }
-                    }
-
-                    item.changes.filterKeys { it != "email" }.forEach { (field, value) ->
-                        updates["members/active/${item.memberId}/$field"] = value
                     }
                 }
 
-                val requestPath =
-                    "profileChanges/${item.memberId}/${item.requestId}"
+                val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
+                    ?: throw Exception("Sesi Super Admin tidak ditemukan.")
+                val idToken = currentUser.getIdToken(false).await().token
+                    ?: throw Exception("Token Super Admin tidak tersedia.")
+                withContext(Dispatchers.IO) {
+                    val connection = URL("https://psj-community-api-v2.ancreative-id.workers.dev").openConnection() as HttpURLConnection
+                    try {
+                        connection.requestMethod = "POST"
+                        connection.connectTimeout = 20000
+                        connection.readTimeout = 60000
+                        connection.doOutput = true
+                        connection.setRequestProperty("Content-Type", "application/json")
+                        connection.setRequestProperty("Authorization", "Bearer $idToken")
+                        val body = JSONObject().apply {
+                            put("action", "decideProfileChange")
+                            put("memberId", item.memberId)
+                            put("requestId", item.requestId)
+                            put("approved", approved)
+                        }
+                        connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                        val status = connection.responseCode
+                        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                        val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                        val result = try { JSONObject(responseText) } catch (_: Exception) {
+                            throw Exception("Respons Cloudflare Worker tidak valid.")
+                        }
+                        if (status !in 200..299 || !result.optBoolean("success", false)) {
+                            throw Exception(result.optString("message", "Gagal memproses perubahan profil."))
+                        }
+                    } finally { connection.disconnect() }
+                }
 
-                updates["$requestPath/status"] =
-                    if (approved) "approved" else "rejected"
-
-                updates["$requestPath/reviewedBy"] = uid
-                updates["$requestPath/reviewedAt"] =
-                    ServerValue.TIMESTAMP
-
-                database.updateChildren(updates).await()
 
                 message = if (approved) {
                     "Pengajuan ${item.memberId} berhasil disetujui."
