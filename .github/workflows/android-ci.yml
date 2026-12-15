@@ -27,13 +27,18 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Current Android command-line tools no longer provide the legacy
+      # "tools" package. Install only platform-tools here; install the
+      # required API/build-tools explicitly in the next step.
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
 
       - name: Install Android SDK components
         run: |
-          sdkmanager "platforms;android-36" "build-tools;36.0.0"
           yes | sdkmanager --licenses
+          sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       # The real google-services.json is intentionally not committed.
       # This placeholder is only for CI compilation; it must never be used
