@@ -2069,34 +2069,80 @@ async function processMemberEmailChangeUnlocked(
     });
 
   } catch (error) {
-    // Hapus akun baru bila pembuatan akun baru
-    // gagal sebelum sinkronisasi database selesai.
-    if (createdAuth?.idToken) {
-      await deleteAuthUser(
-        env,
-        createdAuth.idToken
+    // dbPatch dapat berhasil di RTDB meskipun respons jaringan
+    // gagal diterima Worker. Periksa kedua lokasi kanonis sebelum
+    // menghapus akun baru atau mengembalikan email Authentication.
+    let databaseCommitted = false;
+    let databaseStateVerified = false;
+
+    try {
+      if (uid) {
+        const [savedAccount, savedMember] = await Promise.all([
+          dbGet(env, "accounts/" + uid),
+          dbGet(env, "members/active/" + memberId)
+        ]);
+
+        databaseStateVerified = true;
+        databaseCommitted =
+          savedAccount &&
+          normalizeMemberId(savedAccount.memberId) === memberId &&
+          normalizeEmail(savedAccount.email) === email &&
+          savedMember &&
+          normalizeMemberId(savedMember.id || memberId) === memberId &&
+          normalizeEmail(savedMember.email) === email;
+      }
+    } catch (verificationError) {
+      // Jika status database tidak dapat dipastikan, jangan
+      // melakukan tindakan destruktif terhadap Authentication.
+      console.error(
+        "Email sync commit verification error:",
+        verificationError.message
       );
     }
 
-    // Bila email akun lama berubah tetapi database gagal,
-    // upayakan pemulihan email Authentication.
-    if (
-      existingAccount &&
-      oldEmail &&
-      validEmail(normalizeEmail(oldEmail)) &&
-      normalizeEmail(oldEmail) !== email
-    ) {
-      try {
-        await adminUpdateAuthEmail(
+    if (databaseCommitted) {
+      console.error(
+        "Email sync response recovered: RTDB already contains the new account data."
+      );
+
+      return success({
+        message: existingAccount
+          ? "Email akun anggota berhasil diperbarui."
+          : "Akun anggota lama berhasil disinkronkan.",
+        memberId,
+        emailSent: false,
+        recoveredAfterNetworkError: true
+      });
+    }
+
+    // Kompensasi hanya boleh dilakukan jika pemeriksaan RTDB
+    // berhasil dan membuktikan bahwa perubahan belum tersimpan.
+    if (databaseStateVerified) {
+      if (createdAuth?.idToken) {
+        await deleteAuthUser(
           env,
-          uid,
-          normalizeEmail(oldEmail)
+          createdAuth.idToken
         );
-      } catch (rollbackError) {
-        console.error(
-          "Email rollback failed:",
-          rollbackError.message
-        );
+      }
+
+      if (
+        existingAccount &&
+        oldEmail &&
+        validEmail(normalizeEmail(oldEmail)) &&
+        normalizeEmail(oldEmail) !== email
+      ) {
+        try {
+          await adminUpdateAuthEmail(
+            env,
+            uid,
+            normalizeEmail(oldEmail)
+          );
+        } catch (rollbackError) {
+          console.error(
+            "Email rollback failed:",
+            rollbackError.message
+          );
+        }
       }
     }
 
