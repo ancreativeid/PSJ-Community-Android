@@ -208,6 +208,15 @@ fun ProfileApprovalScreen(
                     if (requestedEmail.isNotBlank() &&
                         !requestedEmail.equals(currentEmail, ignoreCase = true)
                     ) {
+                        // Legacy-direct records have no real request ID. Never send the
+                        // synthetic "legacy-direct" marker to the Worker as an approval ID.
+                        if (item.legacyDirect) {
+                            throw Exception(
+                                "Pengajuan email dengan format data lama belum dapat diproses. " +
+                                    "Perlu penyesuaian Worker untuk format legacy terlebih dahulu."
+                            )
+                        }
+
                         val currentUser = com.google.firebase.auth.FirebaseAuth
                             .getInstance().currentUser
                             ?: throw Exception("Sesi Super Admin tidak ditemukan.")
