@@ -1621,6 +1621,131 @@ async function assertRegistrationEmailAvailable(
 // REGISTRATION APPROVAL
 // ============================================================
 
+async function verifyAdmin(env, request) {
+  const user = await verifyUserToken(env, request);
+  const account = await dbGet(env, "accounts/" + user.uid);
+
+  if (!account || typeof account !== "object") {
+    const error = new Error("Akun Admin tidak ditemukan.");
+    error.status = 403;
+    throw error;
+  }
+
+  const memberId = normalizeMemberId(account.memberId);
+  const role = cleanString(account.role, 30).toLowerCase();
+  const status = cleanString(account.status || "active", 30).toLowerCase();
+
+  if (
+    role !== "admin" ||
+    !["active", "aktif"].includes(status) ||
+    !validMemberId(memberId) ||
+    (memberId === PSJ006_MEMBER_ID && user.uid !== PSJ006_ADMIN_UID) ||
+    (memberId !== PSJ006_MEMBER_ID && user.uid === PSJ006_ADMIN_UID)
+  ) {
+    const error = new Error("Akses hanya untuk Admin aktif.");
+    error.status = 403;
+    throw error;
+  }
+
+  const found = await getActiveMember(env, memberId);
+  if (
+    !found ||
+    !memberIsActive(found.data) ||
+    cleanString(found.data.role, 30).toLowerCase() !== "admin"
+  ) {
+    const error = new Error("Profil Admin tidak aktif atau role tidak sesuai.");
+    error.status = 403;
+    throw error;
+  }
+
+  return user;
+}
+
+async function processRegistrationAdminVerification(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  const approved = body.approved;
+
+  if (!validRegistrationId(registrationId) || typeof approved !== "boolean") {
+    return failure("Data verifikasi pendaftaran tidak valid.", 400);
+  }
+
+  const path = "registrationRequests/" + registrationId;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+    const registration = current.data;
+
+    if (!registration) return failure("Pendaftaran tidak ditemukan.", 404);
+    if (registration.status !== "pending_admin") {
+      return failure("Pendaftaran tidak lagi menunggu verifikasi Admin.", 409);
+    }
+
+    const timestamp = now();
+    const updated = {
+      ...registration,
+      status: approved ? "pending_superadmin" : "rejected",
+      adminNote: cleanString(body.note, 1000),
+      verifiedAt: timestamp,
+      ...(approved ? {} : { rejectedAt: timestamp })
+    };
+
+    try {
+      await dbConditionalPut(env, path, updated, current.etag);
+      return success({
+        message: approved
+          ? "Verifikasi Admin berhasil. Menunggu keputusan Super Admin."
+          : "Pendaftaran ditolak pada tahap verifikasi Admin."
+      });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+
+  return failure("Data pendaftaran berubah. Muat ulang lalu coba kembali.", 409);
+}
+
+async function processRegistrationSuperAdminRejection(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) {
+    return failure("ID pendaftaran tidak valid.", 400);
+  }
+
+  const path = "registrationRequests/" + registrationId;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+    const registration = current.data;
+
+    if (!registration) return failure("Pendaftaran tidak ditemukan.", 404);
+    if (registration.status === "rejected") {
+      return success({ message: "Pendaftaran sudah berstatus ditolak." });
+    }
+    if (registration.status !== "pending_superadmin") {
+      return failure("Pendaftaran belum berada pada tahap keputusan Super Admin.", 409);
+    }
+
+    const timestamp = now();
+    const updated = {
+      ...registration,
+      status: "rejected",
+      superAdminNote: cleanString(body.note, 1000),
+      approvedAt: timestamp,
+      rejectedAt: timestamp
+    };
+
+    try {
+      await dbConditionalPut(env, path, updated, current.etag);
+      return success({ message: "Pendaftaran berhasil ditolak oleh Super Admin." });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+
+  return failure("Data pendaftaran berubah. Muat ulang lalu coba kembali.", 409);
+}
+
 async function processRegistrationApproval(
   env,
   body
@@ -2258,56 +2383,47 @@ async function handleRequest(request, env) {
       return await processMemberPasswordReset(env, body, request);
     }
 
-    const isRegistrationApproval =
-      !action && validRegistrationId(
-        cleanString(body.registrationId, 200)
-      );
+    const isLegacyRegistrationApproval =
+      !action && validRegistrationId(cleanString(body.registrationId, 200));
 
-    const isProtectedAction = [
+    const adminAction = action === "verifyRegistrationByAdmin";
+    const superAdminActions = [
       "manageAdmin",
-      "approveMemberEmailChange"
-    ].includes(action) || isRegistrationApproval;
+      "approveMemberEmailChange",
+      "decideRegistrationBySuperAdmin"
+    ].includes(action) || isLegacyRegistrationApproval;
 
-    if (!isProtectedAction) {
-      return failure(
-        "Action tidak dikenal.",
-        400,
-        "UNKNOWN_ACTION"
-      );
+    if (!adminAction && !superAdminActions) {
+      return failure("Action tidak dikenal.", 400, "UNKNOWN_ACTION");
     }
 
-    // Semua operasi berikut wajib Super Admin.
-    const superAdmin = await verifySuperAdmin(
-      env,
-      request
-    );
-
-    if (!superAdmin) {
-      return failure(
-        "Akses ditolak.",
-        403
-      );
+    if (adminAction) {
+      await verifyAdmin(env, request);
+      return await processRegistrationAdminVerification(env, body);
     }
+
+    await verifySuperAdmin(env, request);
 
     if (action === "manageAdmin") {
       return await processManageAdmin(env, body);
     }
 
     if (action === "approveMemberEmailChange") {
-      return await processMemberEmailChange(
-        env,
-        body
-      );
+      return await processMemberEmailChange(env, body);
     }
 
-    // Kompatibilitas dengan Android:
-    // request persetujuan mengirim registrationId + note
-    // tanpa action.
-    if (isRegistrationApproval) {
-      return await processRegistrationApproval(
-        env,
-        body
-      );
+    if (action === "decideRegistrationBySuperAdmin") {
+      if (body.approved === true) {
+        return await processRegistrationApproval(env, body);
+      }
+      if (body.approved === false) {
+        return await processRegistrationSuperAdminRejection(env, body);
+      }
+      return failure("Keputusan Super Admin tidak valid.", 400);
+    }
+
+    if (isLegacyRegistrationApproval) {
+      return await processRegistrationApproval(env, body);
     }
 
     return failure(
