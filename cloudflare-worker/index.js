@@ -1783,20 +1783,57 @@ async function processRegistrationApproval(
       error.message
     );
 
-    // Jika RTDB belum berhasil disimpan,
-    // hapus akun Authentication yang baru dibuat.
-    if (!databaseCommitted && authResult?.idToken) {
+    // PATCH RTDB bersifat atomik, tetapi respons jaringan dapat
+    // gagal setelah database sebenarnya sudah berhasil berubah.
+    // Periksa status final sebelum menghapus akun Authentication.
+    let safeToDeleteAuth = false;
+
+    try {
+      const latest = await dbGet(
+        env,
+        "registrationRequests/" + registrationId
+      );
+
+      if (
+        latest?.status === "approved" &&
+        validMemberId(latest?.memberId)
+      ) {
+        databaseCommitted = true;
+      } else if (
+        ["provisioning", "committing"].includes(latest?.status) &&
+        latest?.provisioningOwner === registration?.provisioningOwner
+      ) {
+        // Status masih milik proses ini dan belum approved:
+        // PATCH final tidak tersimpan, sehingga kompensasi aman.
+        safeToDeleteAuth = true;
+      }
+    } catch (recoveryCheckError) {
+      // Jika status database tidak dapat dipastikan, jangan
+      // menghapus akun Auth karena dapat membuat data yatim.
+      console.error(
+        "Registration commit verification error:",
+        recoveryCheckError.message
+      );
+    }
+
+    if (
+      !databaseCommitted &&
+      safeToDeleteAuth &&
+      authResult?.idToken
+    ) {
       await deleteAuthUser(
         env,
         authResult.idToken
       );
     }
 
-    await restoreRegistrationPending(
-      env,
-      registrationId,
-      registration
-    );
+    if (!databaseCommitted) {
+      await restoreRegistrationPending(
+        env,
+        registrationId,
+        registration
+      );
+    }
 
     throw error;
   }
@@ -1807,29 +1844,55 @@ async function restoreRegistrationPending(
   registrationId,
   registration
 ) {
-  try {
-    const path =
-      "registrationRequests/" + registrationId;
+  const path =
+    "registrationRequests/" + registrationId;
 
-    const current = await dbGet(env, path);
+  // Gunakan ETag/CAS agar pemulihan tidak menimpa perubahan
+  // status atau klaim yang dibuat proses lain.
+  for (let attempt = 0; attempt < 5; attempt++) {
+    try {
+      const current = await dbGetWithEtag(env, path);
 
-    if (
-      ["provisioning", "committing"].includes(current?.status) &&
-      current?.provisioningOwner === registration?.provisioningOwner
-    ) {
-      await dbPatch(env, path, {
+      if (
+        !["provisioning", "committing"].includes(current.data?.status) ||
+        current.data?.provisioningOwner !== registration?.provisioningOwner ||
+        !current.etag
+      ) {
+        return;
+      }
+
+      const restored = {
+        ...current.data,
         status: "pending_superadmin",
         provisioningAt: null,
         provisioningOwner: null,
         committingAt: null
-      });
+      };
+
+      await dbConditionalPut(
+        env,
+        path,
+        restored,
+        current.etag
+      );
+
+      return;
+    } catch (error) {
+      if (error.status === 412) {
+        continue;
+      }
+
+      console.error(
+        "Registration recovery error:",
+        error.message
+      );
+      return;
     }
-  } catch (error) {
-    console.error(
-      "Registration recovery error:",
-      error.message
-    );
   }
+
+  console.error(
+    "Registration recovery stopped after repeated ETag conflicts."
+  );
 }
 
 
