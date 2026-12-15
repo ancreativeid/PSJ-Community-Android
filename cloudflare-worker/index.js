@@ -1550,19 +1550,42 @@ async function assertRegistrationEmailAvailable(
     }
   }
 
-  const members = await dbGet(env, "members/active") || {};
+  // Periksa node anggota kanonis dan seluruh alias legacy yang
+  // masih dibaca oleh login/migrasi agar email lama tidak terlewat.
+  const memberPaths = [
+    "members/active",
+    "active",
+    "member",
+    "members",
+    "members/aktif"
+  ];
 
-  for (const [memberId, member] of Object.entries(members)) {
-    if (
-      member &&
-      typeof member === "object" &&
-      normalizeEmail(member.email) === normalizedEmail
-    ) {
-      const error = new Error(
-        "Email sudah digunakan oleh anggota aktif."
-      );
-      error.status = 409;
-      throw error;
+  const checkedMemberNodes = new Set();
+
+  for (const path of memberPaths) {
+    const members = await dbGet(env, path) || {};
+
+    if (!members || typeof members !== "object") continue;
+
+    for (const [memberId, member] of Object.entries(members)) {
+      if (!member || typeof member !== "object") continue;
+
+      const identity = String(member.id || memberId);
+      const nodeKey = path + "/" + memberId;
+
+      if (checkedMemberNodes.has(nodeKey)) continue;
+      checkedMemberNodes.add(nodeKey);
+
+      if (
+        normalizeEmail(member.email) === normalizedEmail &&
+        memberIsActive(member)
+      ) {
+        const error = new Error(
+          "Email sudah digunakan oleh anggota aktif."
+        );
+        error.status = 409;
+        throw error;
+      }
     }
   }
 
