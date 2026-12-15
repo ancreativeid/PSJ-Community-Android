@@ -228,6 +228,9 @@ fun ProfileApprovalScreen(
                                 val body = JSONObject().apply {
                                     put("action", "approveMemberEmailChange")
                                     put("memberId", item.memberId)
+                                    // Bind approval to the exact pending profile request.
+                                    // The Worker must validate this ID and reject stale/replayed requests.
+                                    put("requestId", item.requestId)
                                     put("email", requestedEmail)
                                 }
                                 connection.outputStream.use {
