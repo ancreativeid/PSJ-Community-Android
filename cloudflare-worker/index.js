@@ -1,0 +1,1841 @@
+// ============================================================
+// PSJ COMMUNITY V2
+// CLOUDFLARE WORKER — COMPLETE REPLACEMENT
+//
+// Actions:
+// 1. memberLogin
+// 2. memberPasswordReset
+// 3. manageAdmin
+// 4. approveMemberEmailChange
+// 5. Registration approval (registrationId + note)
+//
+// Firebase RTDB: DIRECT ROOT
+// Canonical member path: /members/active/{memberId}
+//
+// Required Cloudflare settings:
+// FIREBASE_SERVICE_ACCOUNT_JSON (Secret)
+// FIREBASE_API_KEY              (Variable or Secret)
+// ============================================================
+
+const PROJECT_ID = "psj-community-v2";
+
+const DB_URL =
+  "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app";
+
+const SUPER_ADMIN_UID =
+  "3PAhthNZ12V4c3kIIh2fN4DacYF3";
+
+const PSJ006_ADMIN_UID =
+  "UeCyjzZDMfee8abpngslBfnwRev2";
+
+const PSJ006_MEMBER_ID = "PSJ-006";
+
+const MAX_ADMINS = 5;
+
+const MEMBER_ID_PREFIX = "PSJ-";
+
+const LOCK_LEASE_MS = 120000;
+
+const PROVISIONING_LEASE_MS = 300000;
+
+const MAX_BODY_SIZE = 64 * 1024;
+
+const ALLOWED_MEMBER_STATUSES = [
+  "active",
+  "aktif"
+];
+
+const GOOGLE_TOKEN_URL =
+  "https://oauth2.googleapis.com/token";
+
+const IDENTITY_TOOLKIT =
+  "https://identitytoolkit.googleapis.com/v1";
+
+const encoder = new TextEncoder();
+
+let cachedAccessToken = null;
+let cachedAccessTokenExpiry = 0;
+let cachedServiceAccount = null;
+
+
+// ============================================================
+// RESPONSE HELPERS
+// ============================================================
+
+function jsonResponse(data, status = 200, extraHeaders = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store",
+      "Access-Control-Allow-Origin": "*",
+      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Headers":
+        "Content-Type, Authorization",
+      ...extraHeaders
+    }
+  });
+}
+
+function success(data = {}) {
+  return jsonResponse({
+    success: true,
+    ...data
+  });
+}
+
+function failure(message, status = 400, code = "REQUEST_ERROR") {
+  return jsonResponse({
+    success: false,
+    message,
+    code
+  }, status);
+}
+
+function randomId() {
+  return crypto.randomUUID();
+}
+
+function now() {
+  return Date.now();
+}
+
+function cleanString(value, max = 500) {
+  if (typeof value !== "string") return "";
+
+  return value.trim().slice(0, max);
+}
+
+function normalizeMemberId(value) {
+  return cleanString(value, 20).toUpperCase();
+}
+
+function validMemberId(value) {
+  return /^PSJ-\d{3}$/.test(value);
+}
+
+function normalizeEmail(value) {
+  return cleanString(value, 254).toLowerCase();
+}
+
+function validEmail(value) {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
+}
+
+function base64url(bytes) {
+  let binary = "";
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte);
+  }
+
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+function base64urlText(value) {
+  return base64url(encoder.encode(value));
+}
+
+function decodeBase64Url(value) {
+  const normalized = value
+    .replace(/-/g, "+")
+    .replace(/_/g, "/");
+
+  const padded =
+    normalized + "=".repeat((4 - normalized.length % 4) % 4);
+
+  return atob(padded);
+}
+
+
+// ============================================================
+// SERVICE ACCOUNT
+// ============================================================
+
+function getServiceAccount(env) {
+  if (cachedServiceAccount) {
+    return cachedServiceAccount;
+  }
+
+  if (!env.FIREBASE_SERVICE_ACCOUNT_JSON) {
+    throw new Error("Firebase service account belum dikonfigurasi.");
+  }
+
+  let account;
+
+  try {
+    account = JSON.parse(env.FIREBASE_SERVICE_ACCOUNT_JSON);
+  } catch {
+    throw new Error("Konfigurasi Firebase service account tidak valid.");
+  }
+
+  if (
+    !account.client_email ||
+    !account.private_key ||
+    !account.project_id
+  ) {
+    throw new Error("Data service account tidak lengkap.");
+  }
+
+  if (account.project_id !== PROJECT_ID) {
+    throw new Error("Project Firebase tidak sesuai.");
+  }
+
+  cachedServiceAccount = account;
+
+  return account;
+}
+
+async function importPrivateKey(pem) {
+  const clean = pem
+    .replace(/-----BEGIN PRIVATE KEY-----/g, "")
+    .replace(/-----END PRIVATE KEY-----/g, "")
+    .replace(/\s/g, "");
+
+  const binary = atob(clean);
+
+  const bytes = new Uint8Array(binary.length);
+
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+
+  return crypto.subtle.importKey(
+    "pkcs8",
+    bytes.buffer,
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      hash: "SHA-256"
+    },
+    false,
+    ["sign"]
+  );
+}
+
+async function signJwt(payload, serviceAccount) {
+  const header = {
+    alg: "RS256",
+    typ: "JWT"
+  };
+
+  const encodedHeader = base64urlText(
+    JSON.stringify(header)
+  );
+
+  const encodedPayload = base64urlText(
+    JSON.stringify(payload)
+  );
+
+  const unsigned =
+    encodedHeader + "." + encodedPayload;
+
+  const key = await importPrivateKey(
+    serviceAccount.private_key
+  );
+
+  const signature = await crypto.subtle.sign(
+    "RSASSA-PKCS1-v1_5",
+    key,
+    encoder.encode(unsigned)
+  );
+
+  return unsigned + "." + base64url(
+    new Uint8Array(signature)
+  );
+}
+
+
+// ============================================================
+// GOOGLE OAUTH ACCESS TOKEN
+// ============================================================
+
+async function getGoogleAccessToken(env) {
+  if (
+    cachedAccessToken &&
+    cachedAccessTokenExpiry > now() + 60000
+  ) {
+    return cachedAccessToken;
+  }
+
+  const serviceAccount = getServiceAccount(env);
+
+  const issuedAt = Math.floor(now() / 1000);
+
+  const assertion = await signJwt({
+    iss: serviceAccount.client_email,
+    scope:
+      "https://www.googleapis.com/auth/cloud-platform " +
+      "https://www.googleapis.com/auth/firebase.database",
+    aud: GOOGLE_TOKEN_URL,
+    iat: issuedAt,
+    exp: issuedAt + 3600
+  }, serviceAccount);
+
+  const response = await fetch(GOOGLE_TOKEN_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded"
+    },
+    body: new URLSearchParams({
+      grant_type:
+        "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion
+    })
+  });
+
+  const data = await response.json();
+
+  if (!response.ok || !data.access_token) {
+    throw new Error("Gagal memperoleh akses Firebase.");
+  }
+
+  cachedAccessToken = data.access_token;
+
+  cachedAccessTokenExpiry =
+    now() + Number(data.expires_in || 3600) * 1000;
+
+  return cachedAccessToken;
+}
+
+
+// ============================================================
+// FIREBASE REALTIME DATABASE
+// ============================================================
+
+function dbUrl(path) {
+  const safePath = path
+    .split("/")
+    .filter(Boolean)
+    .map(encodeURIComponent)
+    .join("/");
+
+  return DB_URL + "/" + safePath + ".json";
+}
+
+async function dbRequest(
+  env,
+  path,
+  method = "GET",
+  body = undefined,
+  options = {}
+) {
+  const token = await getGoogleAccessToken(env);
+
+  const headers = {
+    "Authorization": "Bearer " + token
+  };
+
+  if (body !== undefined) {
+    headers["Content-Type"] = "application/json";
+  }
+
+  if (options.etag) {
+    headers["X-Firebase-ETag"] = "true";
+  }
+
+  if (options.ifMatch) {
+    headers["If-Match"] = options.ifMatch;
+  }
+
+  const response = await fetch(dbUrl(path), {
+    method,
+    headers,
+    body: body === undefined
+      ? undefined
+      : JSON.stringify(body)
+  });
+
+  const text = await response.text();
+
+  let data = null;
+
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      data = text;
+    }
+  }
+
+  if (!response.ok) {
+    const error = new Error(
+      "Firebase database request gagal."
+    );
+
+    error.status = response.status;
+
+    throw error;
+  }
+
+  return {
+    data,
+    etag: response.headers.get("ETag")
+  };
+}
+
+async function dbGet(env, path) {
+  const result = await dbRequest(
+    env,
+    path,
+    "GET"
+  );
+
+  return result.data;
+}
+
+async function dbGetWithEtag(env, path) {
+  return dbRequest(
+    env,
+    path,
+    "GET",
+    undefined,
+    { etag: true }
+  );
+}
+
+async function dbPut(env, path, data) {
+  return dbRequest(
+    env,
+    path,
+    "PUT",
+    data
+  );
+}
+
+async function dbPatch(env, path, data) {
+  return dbRequest(
+    env,
+    path,
+    "PATCH",
+    data
+  );
+}
+
+async function dbDelete(env, path) {
+  return dbRequest(
+    env,
+    path,
+    "DELETE"
+  );
+}
+
+async function dbConditionalPut(
+  env,
+  path,
+  data,
+  etag
+) {
+  return dbRequest(
+    env,
+    path,
+    "PUT",
+    data,
+    { ifMatch: etag }
+  );
+}
+
+
+// ============================================================
+// FIREBASE AUTH REST HELPERS
+// ============================================================
+
+function requireApiKey(env) {
+  if (!env.FIREBASE_API_KEY) {
+    throw new Error("FIREBASE_API_KEY belum dikonfigurasi.");
+  }
+
+  return env.FIREBASE_API_KEY;
+}
+
+async function identityRequest(
+  env,
+  endpoint,
+  body,
+  options = {}
+) {
+  const apiKey = requireApiKey(env);
+
+  const headers = {
+    "Content-Type": "application/json"
+  };
+
+  if (options.idToken) {
+    headers.Authorization = "Bearer " + options.idToken;
+  }
+
+  const response = await fetch(
+    IDENTITY_TOOLKIT + "/" + endpoint +
+      "?key=" + encodeURIComponent(apiKey),
+    {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body)
+    }
+  );
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    const error = new Error(
+      data?.error?.message || "Firebase Authentication gagal."
+    );
+
+    error.status = response.status;
+    error.firebaseCode = data?.error?.message || "";
+
+    throw error;
+  }
+
+  return data;
+}
+
+async function signInWithPassword(env, email, password) {
+  return identityRequest(
+    env,
+    "accounts:signInWithPassword",
+    {
+      email,
+      password,
+      returnSecureToken: true
+    }
+  );
+}
+
+async function createAuthUser(env, email) {
+  const temporaryPassword =
+    base64url(crypto.getRandomValues(new Uint8Array(32))) +
+    "aA1!";
+
+  return identityRequest(
+    env,
+    "accounts:signUp",
+    {
+      email,
+      password: temporaryPassword,
+      returnSecureToken: true
+    }
+  );
+}
+
+async function sendPasswordReset(env, email) {
+  return identityRequest(
+    env,
+    "accounts:sendOobCode",
+    {
+      requestType: "PASSWORD_RESET",
+      email
+    }
+  );
+}
+
+async function deleteAuthUser(env, idToken) {
+  if (!idToken) return;
+
+  try {
+    await identityRequest(
+      env,
+      "accounts:delete",
+      {},
+      { idToken }
+    );
+  } catch {
+    // Best-effort compensation.
+  }
+}
+
+async function lookupIdToken(env, idToken) {
+  return identityRequest(
+    env,
+    "accounts:lookup",
+    { idToken }
+  );
+}
+
+
+// ============================================================
+// FIREBASE AUTH ADMIN UPDATE
+// ============================================================
+
+async function adminUpdateAuthEmail(
+  env,
+  uid,
+  email
+) {
+  const token = await getGoogleAccessToken(env);
+
+  const url =
+    "https://identitytoolkit.googleapis.com/v1/projects/" +
+    encodeURIComponent(PROJECT_ID) +
+    "/accounts:update";
+
+  const response = await fetch(url, {
+    method: "POST",
+    headers: {
+      "Authorization": "Bearer " + token,
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify({
+      localId: uid,
+      email,
+      emailVerified: false
+    })
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(
+      data?.error?.message ||
+      "Gagal memperbarui email Authentication."
+    );
+  }
+
+  return data;
+}
+
+
+// ============================================================
+// FIREBASE CUSTOM TOKEN
+// ============================================================
+
+async function createCustomToken(env, uid) {
+  const serviceAccount = getServiceAccount(env);
+
+  const issuedAt = Math.floor(now() / 1000);
+
+  const payload = {
+    iss: serviceAccount.client_email,
+    sub: serviceAccount.client_email,
+    aud:
+      "https://identitytoolkit.googleapis.com/" +
+      "google.identity.identitytoolkit.v1.IdentityToolkit",
+    iat: issuedAt,
+    exp: issuedAt + 3600,
+    uid
+  };
+
+  return signJwt(payload, serviceAccount);
+}
+
+
+// ============================================================
+// MEMBER LOOKUP
+// ============================================================
+
+async function getActiveMember(env, memberId) {
+  const paths = [
+    "members/active/" + memberId,
+    "active/" + memberId,
+    "member/" + memberId,
+    "members/" + memberId,
+    "members/aktif/" + memberId
+  ];
+
+  for (const path of paths) {
+    const data = await dbGet(env, path);
+
+    if (data && typeof data === "object") {
+      return {
+        data,
+        path
+      };
+    }
+  }
+
+  return null;
+}
+
+function memberIsActive(member) {
+  if (!member) return false;
+
+  if (member.aktif === false) return false;
+
+  const status = cleanString(
+    member.status || "active",
+    30
+  ).toLowerCase();
+
+  return ALLOWED_MEMBER_STATUSES.includes(status);
+}
+
+async function getAllAccounts(env) {
+  const accounts = await dbGet(env, "accounts");
+
+  return accounts && typeof accounts === "object"
+    ? accounts
+    : {};
+}
+
+async function findAccountByMemberId(env, memberId) {
+  const accounts = await getAllAccounts(env);
+
+  for (const [uid, account] of Object.entries(accounts)) {
+    if (
+      account &&
+      normalizeMemberId(account.memberId) === memberId
+    ) {
+      return {
+        uid,
+        account
+      };
+    }
+  }
+
+  return null;
+}
+
+
+// ============================================================
+// TOKEN VERIFICATION
+// ============================================================
+
+async function verifyUserToken(env, request) {
+  const authorization =
+    request.headers.get("Authorization") || "";
+
+  if (!authorization.startsWith("Bearer ")) {
+    throw new Error("Sesi login diperlukan.");
+  }
+
+  const idToken = authorization.slice(7).trim();
+
+  if (!idToken) {
+    throw new Error("Token login tidak valid.");
+  }
+
+  const result = await lookupIdToken(env, idToken);
+
+  const user = result.users?.[0];
+
+  if (!user || user.disabled) {
+    throw new Error("Sesi login tidak valid.");
+  }
+
+  return {
+    uid: user.localId,
+    email: user.email || "",
+    idToken
+  };
+}
+
+async function verifySuperAdmin(env, request) {
+  const user = await verifyUserToken(env, request);
+
+  if (user.uid !== SUPER_ADMIN_UID) {
+    throw new Error("Akses hanya untuk Super Admin.");
+  }
+
+  return user;
+}
+
+
+// ============================================================
+// MEMBER LOGIN
+// ============================================================
+
+async function processMemberLogin(env, body) {
+  const memberId = normalizeMemberId(body.memberId);
+  const password =
+    typeof body.password === "string"
+      ? body.password
+      : "";
+
+  if (!validMemberId(memberId) || !password) {
+    return failure(
+      "ID anggota atau password tidak valid.",
+      400
+    );
+  }
+
+  const found = await getActiveMember(env, memberId);
+
+  if (!found || !memberIsActive(found.data)) {
+    return failure(
+      "ID anggota atau password tidak valid.",
+      401
+    );
+  }
+
+  const accountFound =
+    await findAccountByMemberId(env, memberId);
+
+  if (!accountFound) {
+    return failure(
+      "Akun anggota belum tersedia. Hubungi Admin.",
+      403
+    );
+  }
+
+  const { uid, account } = accountFound;
+
+  if (
+    !account ||
+    !account.email ||
+    !["active", "aktif"].includes(
+      cleanString(account.status, 30).toLowerCase()
+    )
+  ) {
+    return failure(
+      "Akun anggota tidak aktif.",
+      403
+    );
+  }
+
+  const role = cleanString(account.role, 30).toLowerCase();
+
+  if (!["member", "admin"].includes(role)) {
+    return failure(
+      "Akun tidak memiliki hak login anggota.",
+      403
+    );
+  }
+
+  if (
+    memberId === PSJ006_MEMBER_ID &&
+    uid !== PSJ006_ADMIN_UID
+  ) {
+    return failure(
+      "Pemetaan akun PSJ-006 tidak sesuai.",
+      403
+    );
+  }
+
+  let authResult;
+
+  try {
+    authResult = await signInWithPassword(
+      env,
+      account.email,
+      password
+    );
+  } catch {
+    return failure(
+      "ID anggota atau password tidak valid.",
+      401
+    );
+  }
+
+  if (authResult.localId !== uid) {
+    return failure(
+      "Pemetaan akun tidak sesuai.",
+      403
+    );
+  }
+
+  const customToken = await createCustomToken(
+    env,
+    uid
+  );
+
+  return success({
+    customToken
+  });
+}
+
+
+// ============================================================
+// MEMBER PASSWORD RESET
+// ============================================================
+
+async function processMemberPasswordReset(env, body) {
+  const memberId = normalizeMemberId(body.memberId);
+
+  if (!validMemberId(memberId)) {
+    return failure("Permintaan tidak valid.", 400);
+  }
+
+  // Respons dibuat umum agar tidak membocorkan
+  // apakah ID atau email anggota terdaftar.
+
+  try {
+    const found = await getActiveMember(env, memberId);
+
+    if (found && memberIsActive(found.data)) {
+      const account =
+        await findAccountByMemberId(env, memberId);
+
+      if (account?.account?.email) {
+        const email = normalizeEmail(
+          account.account.email
+        );
+
+        if (validEmail(email)) {
+          await sendPasswordReset(env, email);
+        }
+      }
+    }
+  } catch (error) {
+    console.error(
+      "Password reset internal error:",
+      error.message
+    );
+  }
+
+  return success({
+    message:
+      "Jika akun aktif dan email terdaftar, instruksi pengaturan password akan dikirim."
+  });
+}
+
+
+// ============================================================
+// ADMIN MANAGEMENT LOCK
+// ============================================================
+
+async function acquireLock(env, lockName) {
+  const path = "_systemLocks/" + lockName;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+
+    const currentData = current.data || {};
+
+    if (
+      currentData.owner &&
+      Number(currentData.expiresAt || 0) > now()
+    ) {
+      await new Promise(resolve =>
+        setTimeout(resolve, 100 + attempt * 100)
+      );
+
+      continue;
+    }
+
+    const owner = randomId();
+
+    const lock = {
+      owner,
+      createdAt: now(),
+      expiresAt: now() + LOCK_LEASE_MS
+    };
+
+    try {
+      await dbConditionalPut(
+        env,
+        path,
+        lock,
+        current.etag || "null_etag"
+      );
+
+      const verify = await dbGet(env, path);
+
+      if (verify?.owner === owner) {
+        return {
+          path,
+          owner
+        };
+      }
+    } catch (error) {
+      if (error.status !== 412) {
+        throw error;
+      }
+    }
+  }
+
+  throw new Error(
+    "Proses administrasi sedang digunakan. Coba kembali."
+  );
+}
+
+async function releaseLock(env, lock) {
+  if (!lock) return;
+
+  try {
+    const current = await dbGet(env, lock.path);
+
+    if (current?.owner === lock.owner) {
+      await dbDelete(env, lock.path);
+    }
+  } catch {
+    // Expiry handles abandoned locks.
+  }
+}
+
+
+// ============================================================
+// ADMIN MANAGEMENT
+// ============================================================
+
+async function processManageAdmin(env, body) {
+  const operation = cleanString(body.operation, 20)
+    .toLowerCase();
+
+  if (!["list", "grant", "revoke"].includes(operation)) {
+    return failure("Operasi Admin tidak dikenal.", 400);
+  }
+
+  if (operation === "list") {
+    const members =
+      await dbGet(env, "members/active") || {};
+
+    const accounts = await getAllAccounts(env);
+
+    const result = [];
+
+    for (const [memberId, member] of Object.entries(members)) {
+      if (!validMemberId(memberId)) continue;
+
+      const accountFound =
+        await findAccountByMemberId(env, memberId);
+
+      const role = accountFound
+        ? cleanString(accountFound.account.role, 30)
+        : "member";
+
+      result.push({
+        memberId,
+        name:
+          member.name ||
+          member.nama ||
+          memberId,
+        role,
+        active: memberIsActive(member)
+      });
+    }
+
+    // PSJ-006 tetap harus terlihat sebagai Admin.
+    if (!result.some(x => x.memberId === PSJ006_MEMBER_ID)) {
+      result.push({
+        memberId: PSJ006_MEMBER_ID,
+        name: "PSJ-006",
+        role: "admin",
+        active: true
+      });
+    }
+
+    result.sort((a, b) =>
+      a.memberId.localeCompare(b.memberId)
+    );
+
+    return success({
+      members: result,
+      maxAdmins: MAX_ADMINS
+    });
+  }
+
+  const memberId = normalizeMemberId(body.memberId);
+
+  if (!validMemberId(memberId)) {
+    return failure("ID anggota tidak valid.", 400);
+  }
+
+  if (memberId === PSJ006_MEMBER_ID) {
+    return failure(
+      "Status Admin tetap PSJ-006 tidak dapat diubah.",
+      403
+    );
+  }
+
+  const lock = await acquireLock(
+    env,
+    "adminManagement"
+  );
+
+  try {
+    const found = await getActiveMember(env, memberId);
+
+    if (!found || !memberIsActive(found.data)) {
+      return failure(
+        "Anggota tidak ditemukan atau tidak aktif.",
+        404
+      );
+    }
+
+    const accountFound =
+      await findAccountByMemberId(env, memberId);
+
+    if (!accountFound) {
+      return failure(
+        "Akun login anggota belum tersedia.",
+        404
+      );
+    }
+
+    const { uid, account } = accountFound;
+
+    const currentRole =
+      cleanString(account.role, 30).toLowerCase();
+
+    if (operation === "grant") {
+      if (currentRole === "admin") {
+        return success({
+          message: "Anggota sudah berstatus Admin."
+        });
+      }
+
+      const accounts = await getAllAccounts(env);
+
+      let adminCount = 1; // PSJ-006
+
+      for (const value of Object.values(accounts)) {
+        if (
+          value &&
+          cleanString(value.role, 30).toLowerCase() === "admin" &&
+          value.status !== "inactive"
+        ) {
+          if (
+            normalizeMemberId(value.memberId) !==
+            PSJ006_MEMBER_ID
+          ) {
+            adminCount++;
+          }
+        }
+      }
+
+      if (adminCount >= MAX_ADMINS) {
+        return failure(
+          "Kapasitas maksimal 5 Admin sudah tercapai.",
+          409
+        );
+      }
+
+      await dbPatch(env, "accounts/" + uid, {
+        role: "admin",
+        updatedAt: now()
+      });
+
+      await dbPatch(
+        env,
+        "members/active/" + memberId,
+        {
+          role: "admin",
+          updatedAt: now()
+        }
+      );
+
+      return success({
+        message: "Hak Admin berhasil diberikan."
+      });
+    }
+
+    if (operation === "revoke") {
+      if (currentRole !== "admin") {
+        return success({
+          message: "Anggota bukan Admin."
+        });
+      }
+
+      await dbPatch(env, "accounts/" + uid, {
+        role: "member",
+        updatedAt: now()
+      });
+
+      await dbPatch(
+        env,
+        "members/active/" + memberId,
+        {
+          role: "member",
+          updatedAt: now()
+        }
+      );
+
+      return success({
+        message: "Hak Admin berhasil dicabut."
+      });
+    }
+
+  } finally {
+    await releaseLock(env, lock);
+  }
+
+  return failure("Operasi tidak berhasil.", 500);
+}
+
+
+// ============================================================
+// MEMBER ID COUNTER
+// ============================================================
+
+async function getHighestMemberNumber(env) {
+  const paths = [
+    "members/active",
+    "active",
+    "member",
+    "members",
+    "members/aktif"
+  ];
+
+  let highest = 0;
+
+  for (const path of paths) {
+    const records = await dbGet(env, path);
+
+    if (!records || typeof records !== "object") {
+      continue;
+    }
+
+    for (const id of Object.keys(records)) {
+      const match = id.match(/^PSJ-(\d{3})$/);
+
+      if (match) {
+        highest = Math.max(
+          highest,
+          Number(match[1])
+        );
+      }
+    }
+  }
+
+  return highest;
+}
+
+async function reserveNextMemberId(env) {
+  const path = "_systemCounters/memberNumber";
+
+  for (let attempt = 0; attempt < 12; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+
+    let number = Number(current.data || 0);
+
+    if (!Number.isInteger(number) || number < 0) {
+      number = 0;
+    }
+
+    if (number === 0) {
+      number = await getHighestMemberNumber(env);
+    }
+
+    const next = number + 1;
+
+    if (next > 999) {
+      throw new Error(
+        "Nomor anggota PSJ sudah mencapai batas."
+      );
+    }
+
+    try {
+      await dbConditionalPut(
+        env,
+        path,
+        next,
+        current.etag || "null_etag"
+      );
+
+      const id =
+        MEMBER_ID_PREFIX +
+        String(next).padStart(3, "0");
+
+      const exists = await getActiveMember(env, id);
+
+      if (exists) {
+        continue;
+      }
+
+      return id;
+
+    } catch (error) {
+      if (error.status === 412) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw new Error(
+    "Gagal memperoleh nomor anggota. Silakan coba kembali."
+  );
+}
+
+
+// ============================================================
+// REGISTRATION CLAIM
+// ============================================================
+
+async function claimRegistration(env, registrationId) {
+  const path =
+    "registrationRequests/" + registrationId;
+
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+
+    const registration = current.data;
+
+    if (!registration) {
+      throw new Error("Pendaftaran tidak ditemukan.");
+    }
+
+    if (registration.status === "approved") {
+      return {
+        alreadyApproved: true,
+        registration
+      };
+    }
+
+    if (registration.status === "rejected") {
+      throw new Error(
+        "Pendaftaran sudah ditolak."
+      );
+    }
+
+    if (
+      registration.status === "provisioning" &&
+      now() - Number(registration.provisioningAt || 0) <
+        PROVISIONING_LEASE_MS
+    ) {
+      throw new Error(
+        "Pendaftaran sedang diproses. Tunggu beberapa saat."
+      );
+    }
+
+    if (
+      registration.status !== "pending_superadmin" &&
+      registration.status !== "provisioning"
+    ) {
+      throw new Error(
+        "Pendaftaran belum diverifikasi Admin."
+      );
+    }
+
+    const updated = {
+      ...registration,
+      status: "provisioning",
+      provisioningAt: now(),
+      provisioningOwner: randomId()
+    };
+
+    try {
+      await dbConditionalPut(
+        env,
+        path,
+        updated,
+        current.etag
+      );
+
+      return {
+        alreadyApproved: false,
+        registration: updated
+      };
+
+    } catch (error) {
+      if (error.status === 412) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw new Error(
+    "Tidak dapat mengunci pendaftaran."
+  );
+}
+
+
+// ============================================================
+// REGISTRATION APPROVAL
+// ============================================================
+
+async function processRegistrationApproval(
+  env,
+  body
+) {
+  const registrationId =
+    cleanString(body.registrationId, 200);
+
+  const note = cleanString(body.note, 1000);
+
+  if (!registrationId) {
+    return failure(
+      "ID pendaftaran tidak tersedia.",
+      400
+    );
+  }
+
+  const claimed = await claimRegistration(
+    env,
+    registrationId
+  );
+
+  if (claimed.alreadyApproved) {
+    return success({
+      message: "Pendaftaran sudah disetujui sebelumnya.",
+      alreadyApproved: true
+    });
+  }
+
+  const registration = claimed.registration;
+
+  const email = normalizeEmail(registration.email);
+
+  if (!validEmail(email)) {
+    await restoreRegistrationPending(
+      env,
+      registrationId,
+      registration
+    );
+
+    return failure(
+      "Email pendaftar tidak valid.",
+      400
+    );
+  }
+
+  let authResult = null;
+  let memberId = null;
+  let databaseCommitted = false;
+
+  try {
+    // Buat akun Authentication.
+    authResult = await createAuthUser(env, email);
+
+    const uid = authResult.localId;
+
+    if (!uid || !authResult.idToken) {
+      throw new Error(
+        "Firebase tidak mengembalikan identitas akun."
+      );
+    }
+
+    // Ambil nomor anggota berikutnya.
+    memberId = await reserveNextMemberId(env);
+
+    const displayName =
+      cleanString(registration.name, 150);
+
+    const timestamp = now();
+
+    const member = {
+      id: memberId,
+      name: displayName,
+      nickname: cleanString(registration.nickname, 100),
+      email,
+      whatsapp: cleanString(registration.whatsapp, 40),
+      address: cleanString(registration.address, 500),
+      birthDate: cleanString(registration.birthDate, 50),
+      gender: cleanString(registration.gender, 30),
+      region: cleanString(registration.region, 100),
+      emergencyContact: cleanString(
+        registration.emergencyContact,
+        100
+      ),
+      reason: cleanString(registration.reason, 1000),
+      position: "",
+      division: "",
+      joinDate: new Date(timestamp).toISOString().slice(0, 10),
+      status: "active",
+      role: "member",
+      createdAt: timestamp
+    };
+
+    const account = {
+      email,
+      displayName,
+      memberId,
+      role: "member",
+      status: "active",
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+
+    // Satu PATCH RTDB untuk konsistensi data database.
+    await dbPatch(env, "", {
+      ["members/active/" + memberId]: member,
+      ["accounts/" + uid]: account,
+      ["registrationRequests/" + registrationId + "/status"]:
+        "approved",
+      ["registrationRequests/" + registrationId + "/memberId"]:
+        memberId,
+      ["registrationRequests/" + registrationId + "/superAdminNote"]:
+        note,
+      ["registrationRequests/" + registrationId + "/approvedAt"]:
+        timestamp,
+      ["registrationRequests/" + registrationId + "/provisioningOwner"]:
+        null,
+      ["registrationRequests/" + registrationId + "/provisioningAt"]:
+        null
+    });
+
+    databaseCommitted = true;
+
+    let emailSent = false;
+
+    try {
+      await sendPasswordReset(env, email);
+      emailSent = true;
+    } catch (error) {
+      console.error(
+        "Password email failed:",
+        error.message
+      );
+    }
+
+    return success({
+      message: "Pendaftaran berhasil disetujui.",
+      memberId,
+      emailSent
+    });
+
+  } catch (error) {
+    console.error(
+      "Registration approval error:",
+      error.message
+    );
+
+    // Jika RTDB belum berhasil disimpan,
+    // hapus akun Authentication yang baru dibuat.
+    if (!databaseCommitted && authResult?.idToken) {
+      await deleteAuthUser(
+        env,
+        authResult.idToken
+      );
+    }
+
+    await restoreRegistrationPending(
+      env,
+      registrationId,
+      registration
+    );
+
+    throw error;
+  }
+}
+
+async function restoreRegistrationPending(
+  env,
+  registrationId,
+  registration
+) {
+  try {
+    const path =
+      "registrationRequests/" + registrationId;
+
+    const current = await dbGet(env, path);
+
+    if (current?.status === "provisioning") {
+      await dbPatch(env, path, {
+        status: "pending_superadmin",
+        provisioningAt: null,
+        provisioningOwner: null
+      });
+    }
+  } catch (error) {
+    console.error(
+      "Registration recovery error:",
+      error.message
+    );
+  }
+}
+
+
+// ============================================================
+// EMAIL CHANGE / LEGACY ACCOUNT SYNC
+// ============================================================
+
+async function processMemberEmailChange(
+  env,
+  body
+) {
+  const memberId = normalizeMemberId(body.memberId);
+  const email = normalizeEmail(body.email);
+
+  if (!validMemberId(memberId) || !validEmail(email)) {
+    return failure(
+      "ID anggota atau email tidak valid.",
+      400
+    );
+  }
+
+  const found = await getActiveMember(env, memberId);
+
+  if (!found || !memberIsActive(found.data)) {
+    return failure(
+      "Anggota tidak ditemukan atau tidak aktif.",
+      404
+    );
+  }
+
+  const member = found.data;
+
+  const existingAccount =
+    await findAccountByMemberId(env, memberId);
+
+  let uid = existingAccount?.uid || null;
+
+  let createdAuth = null;
+
+  const oldEmail = existingAccount?.account?.email ||
+    member.email ||
+    "";
+
+  try {
+    if (!uid) {
+      // Sinkronisasi anggota lama yang belum punya accounts/{uid}.
+      createdAuth = await createAuthUser(env, email);
+
+      uid = createdAuth.localId;
+
+      if (!uid || !createdAuth.idToken) {
+        throw new Error(
+          "Akun Authentication gagal dibuat."
+        );
+      }
+
+    } else {
+      // Perbarui email akun Firebase Authentication.
+      await adminUpdateAuthEmail(
+        env,
+        uid,
+        email
+      );
+    }
+
+    const timestamp = now();
+
+    const account = {
+      ...(existingAccount?.account || {}),
+      email,
+      displayName:
+        member.name ||
+        member.nama ||
+        existingAccount?.account?.displayName ||
+        memberId,
+      memberId,
+      role:
+        existingAccount?.account?.role ||
+        (memberId === PSJ006_MEMBER_ID ? "admin" : "member"),
+      status: "active",
+      updatedAt: timestamp
+    };
+
+    if (!existingAccount) {
+      account.createdAt = timestamp;
+    }
+
+    // Update account + canonical member profile.
+    await dbPatch(env, "", {
+      ["accounts/" + uid]: account,
+      ["members/active/" + memberId + "/email"]: email,
+      ["members/active/" + memberId + "/updatedAt"]:
+        timestamp
+    });
+
+    let emailSent = false;
+
+    try {
+      await sendPasswordReset(env, email);
+      emailSent = true;
+    } catch (error) {
+      console.error(
+        "Email reset delivery failed:",
+        error.message
+      );
+    }
+
+    return success({
+      message: existingAccount
+        ? "Email akun anggota berhasil diperbarui."
+        : "Akun anggota lama berhasil disinkronkan.",
+      memberId,
+      emailSent
+    });
+
+  } catch (error) {
+    // Hapus akun baru bila pembuatan akun baru
+    // gagal sebelum sinkronisasi database selesai.
+    if (createdAuth?.idToken) {
+      await deleteAuthUser(
+        env,
+        createdAuth.idToken
+      );
+    }
+
+    // Bila email akun lama berubah tetapi database gagal,
+    // upayakan pemulihan email Authentication.
+    if (
+      existingAccount &&
+      oldEmail &&
+      validEmail(normalizeEmail(oldEmail)) &&
+      normalizeEmail(oldEmail) !== email
+    ) {
+      try {
+        await adminUpdateAuthEmail(
+          env,
+          uid,
+          normalizeEmail(oldEmail)
+        );
+      } catch (rollbackError) {
+        console.error(
+          "Email rollback failed:",
+          rollbackError.message
+        );
+      }
+    }
+
+    throw error;
+  }
+}
+
+
+// ============================================================
+// REQUEST BODY
+// ============================================================
+
+async function readJsonBody(request) {
+  const contentLength = Number(
+    request.headers.get("Content-Length") || 0
+  );
+
+  if (contentLength > MAX_BODY_SIZE) {
+    throw new Error("Ukuran permintaan terlalu besar.");
+  }
+
+  const text = await request.text();
+
+  if (!text || text.length > MAX_BODY_SIZE) {
+    throw new Error("Isi permintaan tidak valid.");
+  }
+
+  try {
+    const body = JSON.parse(text);
+
+    if (
+      !body ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      throw new Error();
+    }
+
+    return body;
+
+  } catch {
+    throw new Error("Format JSON tidak valid.");
+  }
+}
+
+
+// ============================================================
+// ROUTER
+// ============================================================
+
+async function handleRequest(request, env) {
+  if (request.method === "OPTIONS") {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        "Access-Control-Allow-Origin": "*",
+        "Access-Control-Allow-Methods": "POST, OPTIONS",
+        "Access-Control-Allow-Headers":
+          "Content-Type, Authorization",
+        "Access-Control-Max-Age": "86400"
+      }
+    });
+  }
+
+  if (request.method !== "POST") {
+    return failure(
+      "Method tidak didukung.",
+      405
+    );
+  }
+
+  let body;
+
+  try {
+    body = await readJsonBody(request);
+  } catch (error) {
+    return failure(error.message, 400);
+  }
+
+  const action = cleanString(body.action, 80);
+
+  try {
+    // Endpoint login anggota.
+    if (action === "memberLogin") {
+      return await processMemberLogin(env, body);
+    }
+
+    // Endpoint reset password anggota.
+    if (action === "memberPasswordReset") {
+      return await processMemberPasswordReset(env, body);
+    }
+
+    // Semua operasi berikut wajib Super Admin.
+    const superAdmin = await verifySuperAdmin(
+      env,
+      request
+    );
+
+    if (!superAdmin) {
+      return failure(
+        "Akses ditolak.",
+        403
+      );
+    }
+
+    if (action === "manageAdmin") {
+      return await processManageAdmin(env, body);
+    }
+
+    if (action === "approveMemberEmailChange") {
+      return await processMemberEmailChange(
+        env,
+        body
+      );
+    }
+
+    // Kompatibilitas dengan Android:
+    // request persetujuan mengirim registrationId + note
+    // tanpa action.
+    if (
+      !action &&
+      cleanString(body.registrationId, 200)
+    ) {
+      return await processRegistrationApproval(
+        env,
+        body
+      );
+    }
+
+    return failure(
+      "Action tidak dikenal.",
+      400,
+      "UNKNOWN_ACTION"
+    );
+
+  } catch (error) {
+    console.error(
+      "PSJ Worker error:",
+      {
+        action: action || "registrationApproval",
+        message: error.message,
+        status: error.status || 500
+      }
+    );
+
+    const message = error.status === 401
+      ? "Sesi login tidak valid."
+      : error.status === 403
+        ? "Akses ditolak."
+        : error.message.includes("sedang")
+          ? error.message
+          : "Permintaan gagal diproses. Silakan coba kembali.";
+
+    const status =
+      error.status === 401 ? 401 :
+      error.status === 403 ? 403 :
+      error.status === 412 ? 409 :
+      500;
+
+    return failure(
+      message,
+      status,
+      "PROCESSING_ERROR"
+    );
+  }
+}
+
+
+// ============================================================
+// CLOUDFLARE ENTRY POINT
+// ============================================================
+
+export default {
+  async fetch(request, env, ctx) {
+    return handleRequest(request, env);
+  }
+};
