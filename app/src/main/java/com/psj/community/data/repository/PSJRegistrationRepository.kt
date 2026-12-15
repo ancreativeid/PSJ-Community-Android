@@ -19,6 +19,48 @@ class PSJRegistrationRepository {
     private val workerUrl =
         "https://psj-community-api-v2.ancreative-id.workers.dev"
 
+    private suspend fun callWorker(requestBody: JSONObject): JSONObject {
+        val user = FirebaseAuth.getInstance().currentUser
+            ?: throw Exception("Silakan login kembali.")
+        val idToken = user.getIdToken(false).await().token
+            ?: throw Exception("Token login tidak tersedia.")
+
+        return withContext(Dispatchers.IO) {
+            val connection = URL(workerUrl).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $idToken")
+                connection.outputStream.use {
+                    it.write(requestBody.toString().toByteArray(Charsets.UTF_8))
+                }
+
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) {
+                    connection.inputStream
+                } else {
+                    connection.errorStream
+                }
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val response = try {
+                    JSONObject(responseText)
+                } catch (_: Exception) {
+                    throw Exception("Respons Cloudflare Worker tidak valid.")
+                }
+
+                if (statusCode !in 200..299 || !response.optBoolean("success", false)) {
+                    throw Exception(response.optString("message", "Permintaan gagal diproses."))
+                }
+                response
+            } finally {
+                connection.disconnect()
+            }
+        }
+    }
+
     // Mengambil seluruh pendaftaran.
     suspend fun getRegistrations(): Result<List<PSJRegistration>> {
         return try {
@@ -73,7 +115,7 @@ class PSJRegistrationRepository {
         }
     }
 
-    // Verifikasi awal oleh Admin.
+    // Verifikasi awal dilakukan oleh Worker setelah memeriksa role Admin aktif.
     suspend fun verifyByAdmin(
         registrationId: String,
         approved: Boolean,
@@ -84,153 +126,41 @@ class PSJRegistrationRepository {
                 throw Exception("ID pendaftaran tidak valid")
             }
 
-            val updates = mapOf<String, Any>(
-                "status" to if (approved) {
-                    "pending_superadmin"
-                } else {
-                    "rejected"
-                },
-                "adminNote" to note,
-                "verifiedAt" to System.currentTimeMillis()
-            )
-
-            database.child(registrationId)
-                .updateChildren(updates)
-                .await()
+            callWorker(JSONObject().apply {
+                put("action", "verifyRegistrationByAdmin")
+                put("registrationId", registrationId)
+                put("approved", approved)
+                put("note", note)
+            })
 
             Result.success(true)
-
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
 
-    // Keputusan akhir oleh Super Admin.
-    // SETUJUI = diproses melalui Cloudflare Worker.
-    // TOLAK = diperbarui langsung melalui Firebase.
+    // Keputusan akhir hanya diproses Worker setelah verifikasi UID Super Admin.
     suspend fun decideBySuperAdmin(
         registrationId: String,
         approved: Boolean,
         note: String = ""
     ): Result<Boolean> {
         return try {
-
             if (registrationId.isBlank()) {
                 throw Exception("ID pendaftaran tidak valid")
             }
 
-            if (approved) {
+            callWorker(JSONObject().apply {
+                put("action", "decideRegistrationBySuperAdmin")
+                put("registrationId", registrationId)
+                put("approved", approved)
+                put("note", note)
+            })
 
-                // Pastikan akun yang sedang login adalah Super Admin.
-                val user = FirebaseAuth.getInstance().currentUser
-                    ?: throw Exception("Silakan login kembali.")
-
-                // Ambil Firebase ID Token.
-                val tokenResult = user.getIdToken(false).await()
-                val idToken = tokenResult.token
-                    ?: throw Exception("Token login tidak tersedia.")
-
-                // Siapkan permintaan sesuai format WORKER.JS.
-                val requestBody = JSONObject().apply {
-                    put("registrationId", registrationId)
-                    put("note", note)
-                }
-
-                // Kirim permintaan ke Cloudflare Worker.
-                val workerResponse = withContext(Dispatchers.IO) {
-
-                    val connection = URL(workerUrl)
-                        .openConnection() as HttpURLConnection
-
-                    try {
-                        connection.requestMethod = "POST"
-                        connection.connectTimeout = 30000
-                        connection.readTimeout = 60000
-                        connection.doOutput = true
-
-                        connection.setRequestProperty(
-                            "Content-Type",
-                            "application/json"
-                        )
-
-                        connection.setRequestProperty(
-                            "Authorization",
-                            "Bearer $idToken"
-                        )
-
-                        connection.outputStream.use { output ->
-                            output.write(
-                                requestBody.toString().toByteArray(Charsets.UTF_8)
-                            )
-                        }
-
-                        val statusCode = connection.responseCode
-
-                        val responseStream =
-                            if (statusCode in 200..299) {
-                                connection.inputStream
-                            } else {
-                                connection.errorStream
-                            }
-
-                        val responseText = responseStream
-                            ?.bufferedReader()
-                            ?.use { it.readText() }
-                            ?: ""
-
-                        Pair(statusCode, responseText)
-
-                    } finally {
-                        connection.disconnect()
-                    }
-                }
-
-                val statusCode = workerResponse.first
-                val responseText = workerResponse.second
-
-                val responseJson = try {
-                    JSONObject(responseText)
-                } catch (e: Exception) {
-                    throw Exception(
-                        "Respons Cloudflare Worker tidak valid."
-                    )
-                }
-
-                val success = responseJson.optBoolean("success", false)
-
-                if (statusCode !in 200..299 || !success) {
-                    val message = responseJson.optString(
-                        "message",
-                        "Persetujuan melalui Cloudflare Worker gagal."
-                    )
-
-                    throw Exception(message)
-                }
-
-                // Worker sudah memproses persetujuan.
-                // Jangan mengubah status Firebase lagi dari Android.
-
-                Result.success(true)
-
-            } else {
-
-                // Proses penolakan langsung melalui Firebase.
-                // approvedAt diisi agar sesuai validasi Rules.
-                val updates = mapOf<String, Any>(
-                    "status" to "rejected",
-                    "superAdminNote" to note,
-                    "approvedAt" to System.currentTimeMillis()
-                )
-
-                database.child(registrationId)
-                    .updateChildren(updates)
-                    .await()
-
-                Result.success(true)
-            }
-
+            Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
         }
     }
+
 }
