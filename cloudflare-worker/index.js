@@ -1596,7 +1596,31 @@ async function restoreRegistrationPending(
 // EMAIL CHANGE / LEGACY ACCOUNT SYNC
 // ============================================================
 
-async function processMemberEmailChange(
+async function processMemberEmailChange(env, body) {
+  const memberId = normalizeMemberId(body.memberId);
+
+  if (!validMemberId(memberId)) {
+    return failure("ID anggota tidak valid.", 400);
+  }
+
+  // Cegah dua permintaan sinkronisasi/email untuk anggota yang
+  // sama berjalan bersamaan dan saling menimpa data Authentication.
+  const lock = await acquireLock(
+    env,
+    "memberEmailChange_" + memberId
+  );
+
+  try {
+    return await processMemberEmailChangeUnlocked(
+      env,
+      body
+    );
+  } finally {
+    await releaseLock(env, lock);
+  }
+}
+
+async function processMemberEmailChangeUnlocked(
   env,
   body
 ) {
