@@ -433,6 +433,63 @@ async function dbConditionalPut(
 }
 
 
+/**
+ * Fixed-window rate limiter stored in RTDB and updated with ETag CAS.
+ * Returns false closed if the limit store cannot be safely updated.
+ */
+async function consumeRateLimit(env, key, maxAttempts, windowMs) {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    encoder.encode(key)
+  );
+  const safeKey = base64url(new Uint8Array(digest));
+  const path = "_systemRateLimits/" + safeKey;
+
+  for (let attempt = 0; attempt < 6; attempt++) {
+    const current = await dbGetWithEtag(env, path);
+    const timestamp = now();
+    const record = current.data &&
+      typeof current.data === "object"
+      ? current.data
+      : {};
+
+    const resetAt = Number(record.resetAt || 0);
+    const activeWindow = resetAt > timestamp;
+    const count = activeWindow
+      ? Number(record.count || 0)
+      : 0;
+
+    if (count >= maxAttempts) {
+      return {
+        allowed: false,
+        retryAfter: Math.max(1, Math.ceil((resetAt - timestamp) / 1000))
+      };
+    }
+
+    const next = {
+      count: count + 1,
+      resetAt: activeWindow ? resetAt : timestamp + windowMs,
+      updatedAt: timestamp
+    };
+
+    try {
+      await dbConditionalPut(
+        env,
+        path,
+        next,
+        current.etag || "null_etag"
+      );
+      return { allowed: true, retryAfter: 0 };
+    } catch (error) {
+      if (error.status !== 412) throw error;
+    }
+  }
+
+  // Fail closed if concurrent updates prevent a reliable decision.
+  return { allowed: false, retryAfter: 60 };
+}
+
+
 // ============================================================
 // FIREBASE AUTH REST HELPERS
 // ============================================================
@@ -739,7 +796,7 @@ async function verifySuperAdmin(env, request) {
 // MEMBER LOGIN
 // ============================================================
 
-async function processMemberLogin(env, body) {
+async function processMemberLogin(env, body, request) {
   const memberId = normalizeMemberId(body.memberId);
   const password =
     typeof body.password === "string"
@@ -750,6 +807,22 @@ async function processMemberLogin(env, body) {
     return failure(
       "ID anggota atau password tidak valid.",
       400
+    );
+  }
+
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const loginLimit = await consumeRateLimit(
+    env,
+    "login:" + memberId + ":" + clientIp,
+    8,
+    15 * 60 * 1000
+  );
+
+  if (!loginLimit.allowed) {
+    return failure(
+      "Terlalu banyak percobaan login. Coba kembali beberapa saat lagi.",
+      429,
+      "RATE_LIMITED"
     );
   }
 
@@ -843,11 +916,27 @@ async function processMemberLogin(env, body) {
 // MEMBER PASSWORD RESET
 // ============================================================
 
-async function processMemberPasswordReset(env, body) {
+async function processMemberPasswordReset(env, body, request) {
   const memberId = normalizeMemberId(body.memberId);
 
   if (!validMemberId(memberId)) {
     return failure("Permintaan tidak valid.", 400);
+  }
+
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const resetLimit = await consumeRateLimit(
+    env,
+    "passwordReset:" + memberId + ":" + clientIp,
+    3,
+    60 * 60 * 1000
+  );
+
+  // Tetap gunakan respons umum agar keberadaan akun tidak bocor.
+  if (!resetLimit.allowed) {
+    return success({
+      message:
+        "Jika akun aktif dan email terdaftar, instruksi pengaturan password akan dikirim."
+    });
   }
 
   // Respons dibuat umum agar tidak membocorkan
@@ -1861,12 +1950,12 @@ async function handleRequest(request, env) {
   try {
     // Endpoint login anggota.
     if (action === "memberLogin") {
-      return await processMemberLogin(env, body);
+      return await processMemberLogin(env, body, request);
     }
 
     // Endpoint reset password anggota.
     if (action === "memberPasswordReset") {
-      return await processMemberPasswordReset(env, body);
+      return await processMemberPasswordReset(env, body, request);
     }
 
     const isRegistrationApproval =
