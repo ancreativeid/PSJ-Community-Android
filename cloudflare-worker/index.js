@@ -1382,9 +1382,13 @@ async function reserveNextMemberId(env) {
       number = 0;
     }
 
-    if (number === 0) {
-      number = await getHighestMemberNumber(env);
-    }
+    // Selalu sinkronkan counter dengan nomor tertinggi pada
+    // seluruh lokasi anggota lama agar migrasi data tidak
+    // menyebabkan nomor anggota dipakai ulang.
+    const highestExistingNumber =
+      await getHighestMemberNumber(env);
+
+    number = Math.max(number, highestExistingNumber);
 
     const next = number + 1;
 
@@ -1520,6 +1524,77 @@ async function claimRegistration(env, registrationId) {
 
 
 // ============================================================
+// REGISTRATION EMAIL DUPLICATE CHECK
+// ============================================================
+
+async function assertRegistrationEmailAvailable(
+  env,
+  email,
+  currentRegistrationId
+) {
+  const normalizedEmail = normalizeEmail(email);
+
+  const accounts = await getAllAccounts(env);
+
+  for (const [uid, account] of Object.entries(accounts)) {
+    if (
+      account &&
+      typeof account === "object" &&
+      normalizeEmail(account.email) === normalizedEmail
+    ) {
+      const error = new Error(
+        "Email sudah terhubung dengan akun anggota lain."
+      );
+      error.status = 409;
+      throw error;
+    }
+  }
+
+  const members = await dbGet(env, "members/active") || {};
+
+  for (const [memberId, member] of Object.entries(members)) {
+    if (
+      member &&
+      typeof member === "object" &&
+      normalizeEmail(member.email) === normalizedEmail
+    ) {
+      const error = new Error(
+        "Email sudah digunakan oleh anggota aktif."
+      );
+      error.status = 409;
+      throw error;
+    }
+  }
+
+  const registrations =
+    await dbGet(env, "registrationRequests") || {};
+
+  for (const [registrationId, registration] of Object.entries(registrations)) {
+    if (
+      registrationId === currentRegistrationId ||
+      !registration ||
+      typeof registration !== "object"
+    ) {
+      continue;
+    }
+
+    const status = cleanString(registration.status, 40).toLowerCase();
+
+    if (
+      ["pending_admin", "pending_superadmin", "provisioning", "committing"].includes(status) &&
+      normalizeEmail(registration.email) === normalizedEmail
+    ) {
+      const error = new Error(
+        "Email sedang digunakan pada pendaftaran lain yang belum selesai."
+      );
+      error.status = 409;
+      throw error;
+    }
+  }
+}
+
+
+// ============================================================
 // REGISTRATION APPROVAL
 // ============================================================
 
@@ -1573,6 +1648,14 @@ async function processRegistrationApproval(
   let databaseCommitted = false;
 
   try {
+    // Cegah email yang sudah dipakai akun/profil atau pendaftaran
+    // lain yang masih berjalan sebelum membuat akun Authentication.
+    await assertRegistrationEmailAvailable(
+      env,
+      email,
+      registrationId
+    );
+
     // Buat akun Authentication.
     authResult = await createAuthUser(env, email);
 
