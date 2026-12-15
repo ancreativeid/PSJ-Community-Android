@@ -1101,10 +1101,28 @@ async function processManageAdmin(env, body) {
 
     for (const [uid, account] of Object.entries(accounts)) {
       if (!account || typeof account !== "object") continue;
+
       const id = normalizeMemberId(account.memberId);
-      if (id && !accountByMemberId.has(id)) {
-        accountByMemberId.set(id, { uid, account });
+      if (!id) continue;
+
+      if (accountByMemberId.has(id)) {
+        return failure(
+          "Ditemukan pemetaan akun ganda untuk " + id + ". Perbaiki data akun sebelum mengelola Admin.",
+          409
+        );
       }
+
+      if (
+        (id === PSJ006_MEMBER_ID && uid !== PSJ006_ADMIN_UID) ||
+        (id !== PSJ006_MEMBER_ID && uid === PSJ006_ADMIN_UID)
+      ) {
+        return failure(
+          "Pemetaan UID dan ID anggota tidak sesuai. Daftar Admin dihentikan.",
+          409
+        );
+      }
+
+      accountByMemberId.set(id, { uid, account });
     }
 
     const result = [];
@@ -1191,9 +1209,37 @@ async function processManageAdmin(env, body) {
 
     const currentRole =
       cleanString(account.role, 30).toLowerCase();
+    const accountStatus =
+      cleanString(account.status || "active", 30).toLowerCase();
+
+    if (!["active", "aktif"].includes(accountStatus)) {
+      return failure(
+        "Akun login anggota tidak aktif. Aktifkan akun terlebih dahulu.",
+        409
+      );
+    }
+
+    if (!["member", "admin"].includes(currentRole)) {
+      return failure(
+        "Role akun tidak valid. Perbaiki data akun sebelum mengubah Admin.",
+        409
+      );
+    }
 
     if (operation === "grant") {
       if (currentRole === "admin") {
+        if (cleanString(found.data.role, 30).toLowerCase() !== "admin") {
+          const updatedAt = now();
+          await dbPatch(env, "", {
+            ["members/active/" + memberId]: {
+              ...found.data,
+              id: memberId,
+              role: "admin",
+              updatedAt
+            }
+          });
+        }
+
         return success({
           message: "Anggota sudah berstatus Admin."
         });
@@ -1251,7 +1297,8 @@ async function processManageAdmin(env, body) {
     }
 
     if (operation === "revoke") {
-      if (currentRole !== "admin") {
+      if (currentRole !== "admin" &&
+          cleanString(found.data.role, 30).toLowerCase() !== "admin") {
         return success({
           message: "Anggota bukan Admin."
         });
@@ -1806,6 +1853,24 @@ async function processMemberEmailChangeUnlocked(
 
     const timestamp = now();
 
+    const existingRole = cleanString(
+      existingAccount?.account?.role || member.role || "member",
+      30
+    ).toLowerCase();
+
+    if (
+      memberId !== PSJ006_MEMBER_ID &&
+      !["member", "admin"].includes(existingRole)
+    ) {
+      throw Object.assign(
+        new Error("Role akun anggota tidak valid. Sinkronisasi dihentikan."),
+        { status: 409 }
+      );
+    }
+
+    const resolvedRole =
+      memberId === PSJ006_MEMBER_ID ? "admin" : existingRole;
+
     const account = {
       ...(existingAccount?.account || {}),
       email,
@@ -1815,10 +1880,7 @@ async function processMemberEmailChangeUnlocked(
         existingAccount?.account?.displayName ||
         memberId,
       memberId,
-      role:
-        memberId === PSJ006_MEMBER_ID
-          ? "admin"
-          : (existingAccount?.account?.role || "member"),
+      role: resolvedRole,
       status: "active",
       updatedAt: timestamp
     };
@@ -1834,6 +1896,7 @@ async function processMemberEmailChangeUnlocked(
         ...member,
         id: memberId,
         email,
+        role: resolvedRole,
         status: "active",
         updatedAt: timestamp
       }
