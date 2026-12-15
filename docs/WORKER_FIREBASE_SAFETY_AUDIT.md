@@ -55,7 +55,7 @@ Important compatibility facts:
 
 ## Safe implementation order
 
-1. Keep the current profile compatibility work isolated on `safety/profile-changes-legacy-compat`.
+1. Keep the current profile compatibility work isolated on `safety/worker-refactor-plan` until review is complete.
 2. Add automated tests for legacy-direct and request-ID profile records, including approved/rejected records and email-change requests.
 3. Refactor Worker routing, authorization, canonical path selection, idempotent registration, ID allocation, and email-change request binding in a separate non-production branch.
 4. Validate the Worker against a staging Firebase project and test duplicate/concurrent approvals and partial failures.
@@ -69,4 +69,6 @@ Important compatibility facts:
 - No Firebase Rules were changed or deployed.
 - No Cloudflare Worker was deployed or modified.
 - No branch was merged into `main`.
-- No APK build/test result is claimed. The profile compatibility commit currently has no associated workflow run.
+- GitHub Actions Android CI passed for the current baseline commit `15930ccde8c7f19b82e977fc6dbb1c8d76a33fd0`: `:app:assembleDebug` and `:app:testDebugUnitTest` both succeeded in PR and push runs. The CI Firebase configuration is a placeholder, so this is compile/unit-test evidence only—not a production-configured APK, Firebase integration test, emulator/device test, or release validation.
+- The current unit-test suite contains only the default arithmetic smoke test; profile compatibility parsing and approval behavior do not yet have dedicated automated tests.
+- A follow-up guard was added to prevent a synthetic `legacy-direct` marker from being sent to the Worker as if it were a real email-change request ID. That guard still requires CI verification.
