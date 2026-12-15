@@ -947,13 +947,24 @@ async function releaseLock(env, lock) {
   if (!lock) return;
 
   try {
-    const current = await dbGet(env, lock.path);
+    // Baca ETag lalu hapus secara kondisional agar lock milik
+    // proses lain tidak ikut terhapus bila lease telah berganti.
+    const current = await dbGetWithEtag(env, lock.path);
 
-    if (current?.owner === lock.owner) {
-      await dbDelete(env, lock.path);
+    if (current.data?.owner === lock.owner && current.etag) {
+      await dbRequest(
+        env,
+        lock.path,
+        "DELETE",
+        undefined,
+        { ifMatch: current.etag }
+      );
     }
-  } catch {
-    // Expiry handles abandoned locks.
+  } catch (error) {
+    // Lock yang gagal dilepas akan kedaluwarsa otomatis.
+    if (error.status !== 412) {
+      console.error("Lock release error:", error.message);
+    }
   }
 }
 
@@ -1079,24 +1090,28 @@ async function processManageAdmin(env, body) {
 
       const accounts = await getAllAccounts(env);
 
-      let adminCount = 1; // PSJ-006
+      // Hitung Admin unik yang status akunnya aktif.
+      // PSJ-006 selalu dihitung satu kali sebagai Admin tetap.
+      const adminMemberIds = new Set([PSJ006_MEMBER_ID]);
 
       for (const value of Object.values(accounts)) {
+        if (!value || typeof value !== "object") continue;
+
+        const role = cleanString(value.role, 30).toLowerCase();
+        const status = cleanString(value.status || "active", 30).toLowerCase();
+        const id = normalizeMemberId(value.memberId);
+
         if (
-          value &&
-          cleanString(value.role, 30).toLowerCase() === "admin" &&
-          value.status !== "inactive"
+          role === "admin" &&
+          ["active", "aktif"].includes(status) &&
+          validMemberId(id) &&
+          id !== PSJ006_MEMBER_ID
         ) {
-          if (
-            normalizeMemberId(value.memberId) !==
-            PSJ006_MEMBER_ID
-          ) {
-            adminCount++;
-          }
+          adminMemberIds.add(id);
         }
       }
 
-      if (adminCount >= MAX_ADMINS) {
+      if (adminMemberIds.size >= MAX_ADMINS) {
         return failure(
           "Kapasitas maksimal 5 Admin sudah tercapai.",
           409
@@ -1104,11 +1119,19 @@ async function processManageAdmin(env, body) {
       }
 
       const updatedAt = now();
+      const canonicalMember = {
+        ...found.data,
+        id: memberId,
+        role: "admin",
+        updatedAt
+      };
+
+      // Migrasikan profil legacy secara utuh ke lokasi kanonis,
+      // bukan hanya membuat node role/updatedAt yang parsial.
       await dbPatch(env, "", {
         ["accounts/" + uid + "/role"]: "admin",
         ["accounts/" + uid + "/updatedAt"]: updatedAt,
-        ["members/active/" + memberId + "/role"]: "admin",
-        ["members/active/" + memberId + "/updatedAt"]: updatedAt
+        ["members/active/" + memberId]: canonicalMember
       });
 
       return success({
@@ -1124,11 +1147,19 @@ async function processManageAdmin(env, body) {
       }
 
       const updatedAt = now();
+      const canonicalMember = {
+        ...found.data,
+        id: memberId,
+        role: "member",
+        updatedAt
+      };
+
+      // Pastikan profil legacy tetap utuh saat dipindahkan
+      // ke node anggota aktif yang kanonis.
       await dbPatch(env, "", {
         ["accounts/" + uid + "/role"]: "member",
         ["accounts/" + uid + "/updatedAt"]: updatedAt,
-        ["members/active/" + memberId + "/role"]: "member",
-        ["members/active/" + memberId + "/updatedAt"]: updatedAt
+        ["members/active/" + memberId]: canonicalMember
       });
 
       return success({
