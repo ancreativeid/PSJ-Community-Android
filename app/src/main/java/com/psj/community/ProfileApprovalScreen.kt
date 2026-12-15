@@ -37,7 +37,8 @@ private data class ProfileApprovalItem(
     val requestedBy: String,
     val requestedAt: String,
     val changes: Map<String, String>,
-    val oldPhotoUrl: String
+    val oldPhotoUrl: String,
+    val legacyDirect: Boolean = false
 )
 
 @Composable
@@ -81,18 +82,45 @@ fun ProfileApprovalScreen(
             for (memberNode in snapshot.children) {
                 val memberId = memberNode.key ?: continue
 
-                for (requestNode in memberNode.children) {
-                    val requestId = requestNode.key ?: continue
+                // Format lama: profileChanges/{memberId}/{status,changes,...}
+                // Format baru: profileChanges/{memberId}/{requestId}/{status,changes,...}
+                // Jangan menganggap child metadata (changes/status/reviewedAt) sebagai request.
+                val directStatus = memberNode.child("status")
+                    .getValue(String::class.java)
+                val directChangesNode = memberNode.child("changes")
 
-                    val status = requestNode
-                        .child("status")
+                val requestNodes = if (directStatus != null && directChangesNode.exists()) {
+                    listOf(memberNode to true)
+                } else {
+                    memberNode.children
+                        .filter { node ->
+                            node.child("status").getValue(String::class.java) != null &&
+                                node.child("changes").exists()
+                        }
+                        .map { it to false }
+                }
+
+                for ((requestNode, isLegacyDirect) in requestNodes) {
+                    val requestId = if (isLegacyDirect) {
+                        "legacy-direct"
+                    } else {
+                        requestNode.key ?: continue
+                    }
+
+                    val status = requestNode.child("status")
                         .getValue(String::class.java)
-
                     if (status != "pending") continue
 
-                    val changes = requestNode
-                        .child("changes")
-                        .children
+                    // Metadata pada record legacy pernah disimpan di dalam "changes".
+                    // Keluarkan metadata agar tidak tertulis sebagai field profil anggota.
+                    val metadataKeys = setOf(
+                        "memberId", "requestType", "requestedAt",
+                        "requestedBy", "requestedByRole"
+                    )
+                    val changes = requestNode.child("changes").children
+                        .filter { child ->
+                            !isLegacyDirect || child.key !in metadataKeys
+                        }
                         .associate { child ->
                             child.key.orEmpty() to
                                 (child.getValue(String::class.java) ?: "")
@@ -112,14 +140,16 @@ fun ProfileApprovalScreen(
                         ProfileApprovalItem(
                             memberId = memberId,
                             requestId = requestId,
-                            requestedBy = requestNode
-                                .child("requestedBy")
-                                .getValue(String::class.java).orEmpty(),
-                            requestedAt = requestNode
-                                .child("requestedAt")
-                                .value?.toString().orEmpty(),
+                            requestedBy = requestNode.child("requestedBy")
+                                .getValue(String::class.java)
+                                ?: requestNode.child("changes").child("requestedBy")
+                                    .getValue(String::class.java).orEmpty(),
+                            requestedAt = requestNode.child("requestedAt").value?.toString()
+                                ?: requestNode.child("changes").child("requestedAt")
+                                    .value?.toString().orEmpty(),
                             changes = changes,
-                            oldPhotoUrl = oldPhotoUrl
+                            oldPhotoUrl = oldPhotoUrl,
+                            legacyDirect = isLegacyDirect
                         )
                     )
                 }
@@ -178,6 +208,15 @@ fun ProfileApprovalScreen(
                     if (requestedEmail.isNotBlank() &&
                         !requestedEmail.equals(currentEmail, ignoreCase = true)
                     ) {
+                        // Legacy-direct records have no real request ID. Never send the
+                        // synthetic "legacy-direct" marker to the Worker as an approval ID.
+                        if (item.legacyDirect) {
+                            throw Exception(
+                                "Pengajuan email dengan format data lama belum dapat diproses. " +
+                                    "Perlu penyesuaian Worker untuk format legacy terlebih dahulu."
+                            )
+                        }
+
                         val currentUser = com.google.firebase.auth.FirebaseAuth
                             .getInstance().currentUser
                             ?: throw Exception("Sesi Super Admin tidak ditemukan.")
@@ -198,6 +237,9 @@ fun ProfileApprovalScreen(
                                 val body = JSONObject().apply {
                                     put("action", "approveMemberEmailChange")
                                     put("memberId", item.memberId)
+                                    // Bind approval to the exact pending profile request.
+                                    // The Worker must validate this ID and reject stale/replayed requests.
+                                    put("requestId", item.requestId)
                                     put("email", requestedEmail)
                                 }
                                 connection.outputStream.use {
@@ -229,8 +271,11 @@ fun ProfileApprovalScreen(
                     }
                 }
 
-                val requestPath =
+                val requestPath = if (item.legacyDirect) {
+                    "profileChanges/${item.memberId}"
+                } else {
                     "profileChanges/${item.memberId}/${item.requestId}"
+                }
 
                 updates["$requestPath/status"] =
                     if (approved) "approved" else "rejected"
