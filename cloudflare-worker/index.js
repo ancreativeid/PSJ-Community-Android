@@ -680,6 +680,7 @@ async function createCustomToken(env, uid) {
 async function getActiveMember(env, memberId) {
   const paths = [
     "members/active/" + memberId,
+    "member/active/" + memberId,
     "active/" + memberId,
     "member/" + memberId,
     "members/" + memberId,
