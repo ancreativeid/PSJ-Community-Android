@@ -54,8 +54,10 @@ import com.psj.community.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-private val PSJBlue = Color(0xFF0756A5)
-private val PSJLightBlue = Color(0xFFEAF3FC)
+private val PSJBlue = Color(0xFF174A91)
+private val PSJRed = Color(0xFFD71920)
+private val PSJGold = Color(0xFFFFC857)
+private val PSJLightBlue = Color(0xFFF4F6FA)
 private val PSJDark = Color(0xFF172B4D)
 private val PSJMuted = Color(0xFF52657D)
 
@@ -210,20 +212,12 @@ fun WelcomeScreen(onStart: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(
-                Brush.verticalGradient(
-                    colors = listOf(
-                        Color(0xFF020B2C),
-                        Color(0xFF071B4A),
-                        Color(0xFF03102F)
-                    )
-                )
-            )
+            .background(PSJLightBlue)
     ) {
         // Kilau dekoratif agar nuansa anniversary terasa tanpa mengganggu teks.
         Text(
             "✦     ✧       ✦       ✧      ✦",
-            color = Color(0xFFFFD36A),
+            color = PSJGold,
             fontSize = 20.sp,
             modifier = Modifier
                 .align(Alignment.TopCenter)
@@ -258,7 +252,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Surface(
-                    color = Color(0xFF12366C),
+                    color = PSJBlue,
                     shape = RoundedCornerShape(bottomEnd = 14.dp)
                 ) {
                     Text(
@@ -289,7 +283,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 modifier = Modifier.size(154.dp),
                 shape = CircleShape,
                 color = Color.White,
-                border = androidx.compose.foundation.BorderStroke(4.dp, Color(0xFFD71920)),
+                border = androidx.compose.foundation.BorderStroke(4.dp, PSJGold),
                 shadowElevation = 12.dp
             ) {
                 Box(
@@ -308,7 +302,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Text(
                 "Selamat Datang",
-                color = Color.White,
+                color = PSJBlue,
                 fontSize = 29.sp,
                 fontWeight = FontWeight.ExtraBold,
                 textAlign = TextAlign.Center
@@ -318,7 +312,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Text(
                 "PSJ - Pencari Spxinstant Jabodetabek",
-                color = Color(0xFFF2F5FF),
+                color = PSJDark,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center
@@ -327,13 +321,13 @@ fun WelcomeScreen(onStart: () -> Unit) {
             Spacer(Modifier.height(18.dp))
 
             Surface(
-                color = Color(0xDD252B38),
+                color = Color.White,
                 shape = RoundedCornerShape(28.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF68748A))
+                border = androidx.compose.foundation.BorderStroke(1.dp, PSJGold)
             ) {
                 Text(
-                    "🎊  Version 5.0 - Anniversary Edition  🎊",
-                    color = Color.White,
+                    "ANNIVERSARY EDITION • PSJ COMMUNITY",
+                    color = PSJBlue,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     textAlign = TextAlign.Center,
@@ -345,9 +339,9 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = Color(0xE9212630),
+                color = Color.White,
                 shape = RoundedCornerShape(24.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF657187)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
                 shadowElevation = 8.dp
             ) {
                 Column(
@@ -356,14 +350,14 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 ) {
                     Text(
                         "Terima kasih telah menjadi bagian dari perjalanan 1 tahun PSJ.",
-                        color = Color.White,
+                        color = PSJDark,
                         fontSize = 15.sp,
                         lineHeight = 23.sp,
                         fontWeight = FontWeight.Medium
                     )
                     Text(
                         "Aplikasi ini dibuat sebagai langkah awal digitalisasi komunitas untuk memberikan kemudahan dalam pelayanan anggota, administrasi, serta kegiatan komunitas.",
-                        color = Color(0xFFF0F2F7),
+                        color = PSJMuted,
                         fontSize = 14.sp,
                         lineHeight = 22.sp
                     )
@@ -390,7 +384,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     .fillMaxWidth()
                     .height(64.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFFD90000),
+                    containerColor = PSJRed,
                     contentColor = Color.White
                 ),
                 shape = RoundedCornerShape(18.dp),
@@ -407,7 +401,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Text(
                 "Dipersembahkan untuk Anniversary 1 Tahun PSJ\nPSJ - Pencari Spxinstant se-Jabodetabek",
-                color = Color.White,
+                color = PSJDark,
                 fontSize = 13.sp,
                 fontWeight = FontWeight.SemiBold,
                 textAlign = TextAlign.Center,
@@ -418,7 +412,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
 
             Text(
                 "© 2026 Seluruh Hak Cipta Dilindungi",
-                color = Color(0xFFD5DCEC),
+                color = PSJMuted,
                 fontSize = 11.sp,
                 textAlign = TextAlign.Center
             )
@@ -572,13 +566,28 @@ fun LoginScreen(
                     enabled = !isLoading,
                     visualTransformation = if (showPassword) VisualTransformation.None else PasswordVisualTransformation(),
                     trailingIcon = {
-                        TextButton(onClick = { showPassword = !showPassword }) {
-                            Text(
-                                if (showPassword) "SEMBUNYIKAN" else "LIHAT",
-                                color = PSJBlue,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        androidx.compose.material3.IconButton(
+                            onClick = { showPassword = !showPassword }
+                        ) {
+                            androidx.compose.foundation.Canvas(
+                                modifier = Modifier.size(22.dp)
+                            ) {
+                                val eye = androidx.compose.ui.graphics.Path().apply {
+                                    moveTo(size.width * 0.08f, size.height * 0.5f)
+                                    quadraticTo(size.width * 0.5f, size.height * 0.02f, size.width * 0.92f, size.height * 0.5f)
+                                    quadraticTo(size.width * 0.5f, size.height * 0.98f, size.width * 0.08f, size.height * 0.5f)
+                                }
+                                drawPath(
+                                    eye,
+                                    color = PSJBlue,
+                                    style = androidx.compose.ui.graphics.drawscope.Stroke(width = 2.dp.toPx())
+                                )
+                                drawCircle(
+                                    color = PSJBlue,
+                                    radius = 2.8.dp.toPx(),
+                                    center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+                                )
+                            }
                         }
                     },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
