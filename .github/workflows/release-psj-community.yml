@@ -35,6 +35,16 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v4
 
+      - name: Prepare Poppins font assets
+        run: |
+          mkdir -p app/src/main/res/font app/src/main/assets
+          FONT_BASE=https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/poppins
+          curl -fL "$FONT_BASE/Poppins-Regular.ttf" -o app/src/main/res/font/poppins_regular.ttf
+          curl -fL "$FONT_BASE/Poppins-Medium.ttf" -o app/src/main/res/font/poppins_medium.ttf
+          curl -fL "$FONT_BASE/Poppins-SemiBold.ttf" -o app/src/main/res/font/poppins_semibold.ttf
+          curl -fL "$FONT_BASE/Poppins-Bold.ttf" -o app/src/main/res/font/poppins_bold.ttf
+          curl -fL "$FONT_BASE/OFL.txt" -o app/src/main/assets/Poppins-OFL.txt
+
       - name: Validate signing secrets
         env:
           KEYSTORE_BASE64: ${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
