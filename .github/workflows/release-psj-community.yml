@@ -1,0 +1,104 @@
+name: Release PSJ Community APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      version_code:
+        description: "Android versionCode (must be greater than the installed version)"
+        required: true
+        type: string
+      version_name:
+        description: "Release version, for example 5.1"
+        required: true
+        type: string
+      release_notes:
+        description: "What changed in this release"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v4
+
+      - name: Validate signing secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE_BASE64" || (echo "Missing PSJ_RELEASE_KEYSTORE_BASE64" && exit 1)
+          test -n "$STORE_PASSWORD" || (echo "Missing PSJ_RELEASE_STORE_PASSWORD" && exit 1)
+          test -n "$KEY_ALIAS" || (echo "Missing PSJ_RELEASE_KEY_ALIAS" && exit 1)
+          test -n "$KEY_PASSWORD" || (echo "Missing PSJ_RELEASE_KEY_PASSWORD" && exit 1)
+
+      - name: Prepare permanent release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+          {
+            echo "storeFile=release-keystore.jks"
+            echo "storePassword=$STORE_PASSWORD"
+            echo "keyAlias=$KEY_ALIAS"
+            echo "keyPassword=$KEY_PASSWORD"
+          } > release.properties
+          chmod 600 release-keystore.jks release.properties
+
+      - name: Set requested Android version
+        env:
+          VERSION_CODE: ${{ inputs.version_code }}
+          VERSION_NAME: ${{ inputs.version_name }}
+        run: |
+          python3 - <<'PY'
+          import os, re
+          p = "app/build.gradle.kts"
+          s = open(p, encoding="utf-8").read()
+          code = os.environ["VERSION_CODE"]
+          name = os.environ["VERSION_NAME"]
+          if not code.isdigit() or int(code) < 1:
+              raise SystemExit("version_code must be a positive integer")
+          if not re.fullmatch(r"[0-9]+(?:\\.[0-9A-Za-z-]+)*", name):
+              raise SystemExit("Invalid version_name")
+          s, n1 = re.subn(r"versionCode\\s*=\\s*\\d+", f"versionCode = {code}", s, count=1)
+          s, n2 = re.subn(r'versionName\\s*=\\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
+          if n1 != 1 or n2 != 1:
+              raise SystemExit("Could not safely update app version")
+          open(p, "w", encoding="utf-8").write(s)
+          PY
+
+      - name: Build signed release APK
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleRelease --no-daemon --max-workers=2
+          test -s app/build/outputs/apk/release/app-release.apk
+
+      - name: Create GitHub Release and attach APK
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.version_name }}
+          name: PSJ Community v${{ inputs.version_name }}
+          body: |
+            ${{ inputs.release_notes }}
+
+            **Pembaruan:** Pasang APK ini di atas aplikasi PSJ Community yang sudah terpasang. Jangan uninstall aplikasi lama.
+          draft: true
+          files: app/build/outputs/apk/release/app-release.apk
