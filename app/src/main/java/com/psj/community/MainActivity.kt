@@ -574,8 +574,8 @@ fun LoginScreen(
                             ) {
                                 val eye = androidx.compose.ui.graphics.Path().apply {
                                     moveTo(size.width * 0.08f, size.height * 0.5f)
-                                    quadraticTo(size.width * 0.5f, size.height * 0.02f, size.width * 0.92f, size.height * 0.5f)
-                                    quadraticTo(size.width * 0.5f, size.height * 0.98f, size.width * 0.08f, size.height * 0.5f)
+                                    cubicTo(size.width * 0.32f, size.height * 0.08f, size.width * 0.68f, size.height * 0.08f, size.width * 0.92f, size.height * 0.5f)
+                                    cubicTo(size.width * 0.68f, size.height * 0.92f, size.width * 0.32f, size.height * 0.92f, size.width * 0.08f, size.height * 0.5f)
                                 }
                                 drawPath(
                                     eye,
