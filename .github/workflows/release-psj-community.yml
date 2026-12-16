@@ -76,10 +76,13 @@ jobs:
           name = os.environ["VERSION_NAME"]
           if not code.isdigit() or int(code) < 1:
               raise SystemExit("version_code must be a positive integer")
-          if not re.fullmatch(r"[0-9]+(?:\\.[0-9A-Za-z-]+)*", name):
+          current = re.search(r"versionCode\s*=\s*(\d+)", s)
+          if not current or int(code) <= int(current.group(1)):
+              raise SystemExit("version_code must be greater than the current app version")
+          if not re.fullmatch(r"[0-9]+(?:\.[0-9A-Za-z-]+)*", name):
               raise SystemExit("Invalid version_name")
-          s, n1 = re.subn(r"versionCode\\s*=\\s*\\d+", f"versionCode = {code}", s, count=1)
-          s, n2 = re.subn(r'versionName\\s*=\\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
+          s, n1 = re.subn(r"versionCode\s*=\s*\d+", f"versionCode = {code}", s, count=1)
+          s, n2 = re.subn(r'versionName\s*=\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
           if n1 != 1 or n2 != 1:
               raise SystemExit("Could not safely update app version")
           open(p, "w", encoding="utf-8").write(s)
