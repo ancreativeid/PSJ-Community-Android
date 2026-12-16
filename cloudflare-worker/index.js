@@ -357,10 +357,11 @@ async function dbRequest(
 
   if (!response.ok) {
     const error = new Error(
-      "Firebase database request gagal."
+      "Firebase database request gagal pada path: " + path
     );
 
     error.status = response.status;
+    error.firebasePath = path;
 
     throw error;
   }
@@ -2540,13 +2541,16 @@ async function handleRequest(request, env) {
       {
         action: action || "registrationApproval",
         message: error.message,
-        status: error.status || 500
+        status: error.status || 500,
+        firebasePath: error.firebasePath || null
       }
     );
 
-    const message = error.status === 401
-      ? "Sesi login tidak valid."
-      : error.status === 403
+    const message = action === "memberLogin" && error.status === 401
+      ? "Akses Worker ke Firebase ditolak saat membaca data login. Perlu pemeriksaan izin database."
+      : error.status === 401
+        ? "Sesi login tidak valid."
+        : error.status === 403
         ? "Akses ditolak."
         : error.message.includes("sedang")
           ? error.message
