@@ -356,12 +356,22 @@ async function dbRequest(
   }
 
   if (!response.ok) {
+    const firebaseReason =
+      typeof data?.error === "string"
+        ? data.error
+        : typeof data?.error?.message === "string"
+          ? data.error.message
+          : "Firebase tidak memberikan detail alasan.";
+
     const error = new Error(
       "Firebase database request gagal pada path: " + path
     );
 
     error.status = response.status;
     error.firebasePath = path;
+    error.firebaseReason = firebaseReason
+      .replace(/[\\r\\n\\t]+/g, " ")
+      .slice(0, 180);
 
     throw error;
   }
@@ -2542,19 +2552,35 @@ async function handleRequest(request, env) {
         action: action || "registrationApproval",
         message: error.message,
         status: error.status || 500,
-        firebasePath: error.firebasePath || null
+        firebasePath: error.firebasePath || null,
+        firebaseReason: error.firebaseReason || null
       }
     );
 
-    const message = action === "memberLogin" && error.status === 401
-      ? "Akses Worker ke Firebase ditolak saat membaca data login. Perlu pemeriksaan izin database."
+    const firebaseReadDenied =
+      action === "memberLogin" &&
+      Boolean(error.firebasePath) &&
+      [401, 403].includes(error.status);
+
+    const diagnosticPath =
+      typeof error.firebasePath === "string" &&
+      error.firebasePath.startsWith("_systemRateLimits/")
+        ? "_systemRateLimits/(hash disembunyikan)"
+        : error.firebasePath;
+
+    const message = firebaseReadDenied
+      ? "Firebase menolak pembacaan database. Jalur: " +
+        diagnosticPath +
+        ". HTTP " + error.status +
+        ". Alasan: " +
+        (error.firebaseReason || "tidak diberikan Firebase")
       : error.status === 401
         ? "Sesi login tidak valid."
         : error.status === 403
-        ? "Akses ditolak."
-        : error.message.includes("sedang")
-          ? error.message
-          : "Permintaan gagal diproses. Silakan coba kembali.";
+          ? "Akses ditolak."
+          : error.message.includes("sedang")
+            ? error.message
+            : "Permintaan gagal diproses. Silakan coba kembali.";
 
     const status =
       error.status === 401 ? 401 :
