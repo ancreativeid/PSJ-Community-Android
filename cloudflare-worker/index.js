@@ -370,7 +370,7 @@ async function dbRequest(
     error.status = response.status;
     error.firebasePath = path;
     error.firebaseReason = firebaseReason
-      .replace(/[\\r\\n\\t]+/g, " ")
+      .replace(/[\r\n\t]+/g, " ")
       .slice(0, 180);
 
     throw error;
