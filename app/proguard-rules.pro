@@ -19,3 +19,9 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# Firebase Realtime Database uses reflection to map model fields.
+# Keep model classes and their members in release builds so R8
+# cannot obfuscate or remove properties required by the mapper.
+-keep class com.psj.community.data.model.** { *; }
+-keepclassmembers class com.psj.community.data.model.** { *; }
