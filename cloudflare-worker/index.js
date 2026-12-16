@@ -262,7 +262,7 @@ async function getGoogleAccessToken(env) {
   const assertion = await signJwt({
     iss: serviceAccount.client_email,
     scope:
-      "https://www.googleapis.com/auth/cloud-platform " +
+      "https://www.googleapis.com/auth/userinfo.email " +
       "https://www.googleapis.com/auth/firebase.database",
     aud: GOOGLE_TOKEN_URL,
     iat: issuedAt,
