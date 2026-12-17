@@ -14,6 +14,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.psj.community.data.model.PSJEvent
@@ -134,6 +135,7 @@ fun EventScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
+            .background(Color(0xFFFFF5F8))
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
 
@@ -148,8 +150,9 @@ fun EventScreen(
 
             Text(
                 "ACARA KOMUNITAS",
+                color = Color(0xFFF01868),
                 style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.ExtraBold
             )
         }
 
@@ -165,7 +168,9 @@ fun EventScreen(
         if (isAdmin) {
             Button(
                 onClick = { resetForm() },
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF01868))
             ) {
                 Text("+ TAMBAH ACARA")
             }
@@ -205,7 +210,8 @@ fun EventScreen(
                         colors = CardDefaults.cardColors(
                             containerColor = MaterialTheme.colorScheme.surface
                         ),
-                        elevation = CardDefaults.cardElevation(2.dp)
+                        elevation = CardDefaults.cardElevation(4.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF7DCE7))
                     ) {
                         Column(
                             modifier = Modifier.padding(14.dp)
@@ -292,7 +298,9 @@ fun EventScreen(
                                 },
                                 enabled = event.attendanceEnabled &&
                                         account.memberId.isNotBlank(),
-                                modifier = Modifier.fillMaxWidth()
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(12.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF01868))
                             ) {
                                 Text("ISI ABSENSI")
                             }
@@ -313,9 +321,11 @@ fun EventScreen(
 
                                 Button(
                                     onClick = { loadRecap(event) },
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF242024))
                                 ) {
-                                    Text("DATA ABSENSI")
+                                    Text("DATA ABSENSI ANGGOTA")
                                 }
 
                                 Row(
