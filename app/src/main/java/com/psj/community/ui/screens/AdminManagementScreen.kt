@@ -22,9 +22,9 @@ import com.psj.community.data.repository.AdminManagementRepository
 import kotlinx.coroutines.launch
 
 private const val ADMIN_PANEL_SUPER_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
-private val AdminBlue = Color(0xFF0756A5)
-private val AdminLight = Color(0xFFEAF3FC)
-private val AdminDark = Color(0xFF172B4D)
+private val AdminBlue = Color(0xFFF01868)
+private val AdminLight = Color(0xFFFFF5F8)
+private val AdminDark = Color(0xFF171317)
 
 @Composable
 fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
@@ -102,7 +102,7 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
                                         isAdmin -> "ADMIN"
                                         else -> "ANGGOTA"
                                     },
-                                    color = if (isAdmin || isSuperAdmin) Color(0xFF167044) else Color(0xFF52657D),
+                                    color = if (isAdmin || isSuperAdmin) Color(0xFF167044) else Color(0xFF665D64),
                                     fontSize = 11.sp
                                 )
                             }
