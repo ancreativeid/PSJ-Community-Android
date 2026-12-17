@@ -11,17 +11,17 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val PSJBlue = Color(0xFF174A91)
-private val PSJRed = Color(0xFFD71920)
-private val PSJGold = Color(0xFFFFC857)
-private val PSJBackground = Color(0xFFF4F6FA)
+private val PSJBlue = Color(0xFFF01868)
+private val PSJRed = Color(0xFFF01868)
+private val PSJGold = Color(0xFFF5A12A)
+private val PSJBackground = Color(0xFFFFF5F8)
 
 private val DarkColorScheme = darkColorScheme(
     primary = PSJBlue,
     secondary = PSJGold,
     tertiary = PSJRed,
-    background = Color(0xFF111827),
-    surface = Color(0xFF1F2937)
+    background = Color(0xFF171317),
+    surface = Color(0xFF252025)
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -31,10 +31,10 @@ private val LightColorScheme = lightColorScheme(
     background = PSJBackground,
     surface = Color.White,
     onPrimary = Color.White,
-    onSecondary = Color(0xFF172B4D),
+    onSecondary = Color(0xFF171317),
     onTertiary = Color.White,
-    onBackground = Color(0xFF172B4D),
-    onSurface = Color(0xFF172B4D)
+    onBackground = Color(0xFF171317),
+    onSurface = Color(0xFF171317)
 )
 
 @Composable
