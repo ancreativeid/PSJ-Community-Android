@@ -151,7 +151,7 @@ private class InternalFundRepository {
 @Composable
 fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val allowed = uid == INTERNAL_TREASURER_UID && account.memberId.equals("PSJ-006", true)
+    val isTreasurer = uid == INTERNAL_TREASURER_UID && account.memberId.equals("PSJ-006", true)
     val repo = remember { InternalFundRepository() }
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<InternalMember>>(emptyList()) }
@@ -179,15 +179,6 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
     }
     LaunchedEffect(Unit) { refresh() }
 
-    if (!allowed) {
-        Column(Modifier.fillMaxSize().background(InternalBg), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-            Text("AKSES KHUSUS BENDAHARA", color = InternalPink, fontWeight = FontWeight.ExtraBold)
-            Text("Menu ini hanya tersedia untuk PSJ-006.", color = InternalDark, modifier = Modifier.padding(16.dp))
-            TextButton(onClick = onBack) { Text("Kembali") }
-        }
-        return
-    }
-
     Column(Modifier.fillMaxSize().background(InternalBg)) {
         Row(Modifier.fillMaxWidth().background(InternalPink).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("‹", color = Color.White, fontSize = 30.sp, modifier = Modifier.clickable { onBack() })
@@ -210,7 +201,9 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
             }
             Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                 Text("RIWAYAT PEMINJAMAN", color = InternalDark, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                Button(onClick = { selectedMember = null; addOpen = true }, colors = ButtonDefaults.buttonColors(containerColor = InternalPink)) { Text("+ Pinjam") }
+                if (isTreasurer) {
+                    Button(onClick = { selectedMember = null; addOpen = true }, colors = ButtonDefaults.buttonColors(containerColor = InternalPink)) { Text("+ Pinjam") }
+                }
             }
             if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = InternalPink) }
             if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
@@ -227,7 +220,7 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
                             Text("Pinjaman: " + internalMoney(loan.amount), color = InternalDark, fontSize = 12.sp)
                             Text("Sisa: " + internalMoney(loan.remaining), color = InternalPink, fontWeight = FontWeight.ExtraBold)
                             if (loan.note.isNotBlank()) Text(loan.note, color = InternalDark, fontSize = 12.sp)
-                            if (loan.remaining > 0L) TextButton(onClick = { repayLoan = loan }) { Text("Catat Pengembalian", color = InternalPink) }
+                            if (isTreasurer && loan.remaining > 0L) TextButton(onClick = { repayLoan = loan }) { Text("Catat Pengembalian", color = InternalPink) }
                         }
                     }
                 }
