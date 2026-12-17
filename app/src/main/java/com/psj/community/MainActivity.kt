@@ -1734,12 +1734,10 @@ Spacer(Modifier.height(10.dp))
                         } else {
 
                             Card(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        selectedMenu = "Acara Komunitas"
-                                    },
-                                shape = RoundedCornerShape(18.dp)
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                                colors = CardDefaults.cardColors(containerColor = Color.White),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 5.dp)
                             ) {
                                 Column {
 
@@ -1786,10 +1784,42 @@ Spacer(Modifier.height(10.dp))
                                             color = PSJMuted
                                         )
 
-                                        Text(
-                                            "Lokasi: ${event.location}",
-                                            color = PSJMuted
-                                        )
+                                        Spacer(Modifier.height(10.dp))
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Surface(
+                                                color = if (event.attendanceEnabled) Color(0xFFE8F7EE) else Color(0xFFFFEEEE),
+                                                shape = RoundedCornerShape(20.dp)
+                                            ) {
+                                                Text(
+                                                    if (event.attendanceEnabled) "ABSENSI DIBUKA" else "ABSENSI DITUTUP",
+                                                    color = if (event.attendanceEnabled) Color(0xFF187545) else Color(0xFFB3261E),
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.ExtraBold,
+                                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                                )
+                                            }
+                                            Spacer(Modifier.weight(1f))
+                                            TextButton(
+                                                onClick = { selectedMenu = "Acara Komunitas" }
+                                            ) {
+                                                Text("DETAIL ACARA  →", color = PSJBlue, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        if (canUseAdminFeatures) {
+                                            Spacer(Modifier.height(8.dp))
+                                            Button(
+                                                onClick = { selectedMenu = "Absensi Digital" },
+                                                modifier = Modifier.fillMaxWidth().height(48.dp),
+                                                shape = RoundedCornerShape(14.dp),
+                                                colors = ButtonDefaults.buttonColors(containerColor = PSJBlue)
+                                            ) {
+                                                Text("✓  ABSENSI DATA ANGGOTA", fontWeight = FontWeight.ExtraBold)
+                                            }
+                                        }
                                     }
                                 }
                             }
