@@ -26,11 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.psj.community.R
 
-private val PsjNavy = Color(0xFF102B46)
-private val PsjBlue = Color(0xFF174A70)
-private val PsjGreen = Color(0xFF2E8B57)
-private val PsjPale = Color(0xFFF3F7F5)
-private val PsjText = Color(0xFF263746)
+private val PsjNavy = Color(0xFFF01868)
+private val PsjBlue = Color(0xFFB80D50)
+private val PsjGreen = Color(0xFFF5A12A)
+private val PsjPale = Color(0xFFFFF5F8)
+private val PsjText = Color(0xFF171317)
 
 @Composable
 fun OrganizationScreen(onBack: () -> Unit) {
@@ -262,37 +262,40 @@ private fun ProfileCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(
-            containerColor = Color.White
-        ),
-        elevation = CardDefaults.cardElevation(
-            defaultElevation = 2.dp
-        )
+        shape = RoundedCornerShape(19.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White),
+        elevation = CardDefaults.cardElevation(defaultElevation = 3.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically
-            ) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 15.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Surface(
+                    modifier = Modifier.size(38.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    color = PsjNavy.copy(alpha = 0.10f)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Text(
+                            symbol,
+                            color = PsjNavy,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
                 Text(
-                    text = symbol,
-                    color = PsjGreen,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Text(
-                    text = title,
-                    modifier = Modifier.padding(start = 10.dp),
-                    color = PsjNavy,
+                    title,
+                    modifier = Modifier.padding(start = 11.dp),
+                    color = PsjText,
                     fontWeight = FontWeight.ExtraBold,
-                    fontSize = 13.sp
+                    fontSize = 12.sp
                 )
             }
-
             Spacer(Modifier.height(13.dp))
+            Box(
+                modifier = Modifier.fillMaxWidth().height(1.dp)
+                    .background(Color(0xFFF7E8EE))
+            )
+            Spacer(Modifier.height(12.dp))
             content()
         }
     }
