@@ -212,14 +212,10 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         catch (e: Exception) { memberLoadError = e.localizedMessage ?: "Gagal memuat data anggota aktif." }
     }
 
-    LaunchedEffect(category, canManage) {
-        if (canManage) {
-            try {
-                repo.resetOldTransactionsOnce()
-            } catch (e: Exception) {
-                error = "Reset kas belum berhasil: ${e.localizedMessage ?: "periksa akses database"}"
-            }
-        }
+    // Jangan pernah menghapus riwayat transaksi secara otomatis saat layar dibuka.
+    // Riwayat kas yang sudah ada harus tetap utuh; reset hanya boleh melalui
+    // prosedur migrasi manual yang disetujui dan diverifikasi terpisah.
+    LaunchedEffect(category) {
         refresh()
     }
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
