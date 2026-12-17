@@ -151,8 +151,13 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             events = list
             selectedEvent = list.firstOrNull { it.attendanceEnabled } ?: list.firstOrNull()
         }.onFailure { error = it.message ?: "Gagal memuat acara." }
-        memberRepo.getActiveMembers().onSuccess { members = it }
-            .onFailure { if (error.isBlank()) error = it.message ?: "Gagal memuat anggota aktif." }
+        if (isAdmin) {
+            memberRepo.getActiveMembers().onSuccess { members = it }
+                .onFailure { if (error.isBlank()) error = it.message ?: "Gagal memuat anggota aktif." }
+        } else {
+            // Anggota biasa tidak perlu mengunduh seluruh profil anggota lain.
+            members = emptyList()
+        }
         loading = false
     }
 
@@ -386,13 +391,16 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                 }
                             } else {
                                 item { Text("Status absensi pribadi", color = AttendanceMuted, fontSize = 13.sp) }
-                                val ownMember = members.firstOrNull { it.id == account.memberId }
-                                if (ownMember != null) {
+                                if (account.memberId.isNotBlank()) {
                                     item {
-                                        AttendancePersonRow(ownMember.id, ownMember.name, attendanceByMember[ownMember.id]?.status ?: "BELUM ISI")
+                                        AttendancePersonRow(
+                                            account.memberId,
+                                            account.displayName.ifBlank { account.memberId },
+                                            attendanceByMember[account.memberId]?.status ?: "BELUM ISI"
+                                        )
                                     }
                                 } else {
-                                    item { Text("Profil anggota tidak ditemukan.", color = AttendanceMuted) }
+                                    item { Text("ID anggota pada akun tidak ditemukan.", color = AttendanceMuted) }
                                 }
                             }
                         }
