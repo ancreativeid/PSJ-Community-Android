@@ -237,7 +237,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
         )
         Text(
             "✧       ✦       ✧       ✦",
-            color = Color(0xFFFFD36A),
+            color = PSJGold,
             fontSize = 20.sp,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
@@ -262,14 +262,14 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 ) {
                     Text(
                         "ANNIVERSARY CELEBRATION",
-                        color = Color(0xFFFFD36A),
+                        color = PSJGold,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.ExtraBold,
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                     )
                 }
                 Surface(
-                    color = Color(0xFF12366C),
+                    color = PSJDark,
                     shape = RoundedCornerShape(bottomStart = 14.dp)
                 ) {
                     Text(
@@ -346,7 +346,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 color = Color.White,
                 shape = RoundedCornerShape(24.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE2E8F0)),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFF7DCE7)),
                 shadowElevation = 8.dp
             ) {
                 Column(
@@ -374,7 +374,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     )
                     Text(
                         "Mari bersama-sama membangun komunitas yang semakin modern, tertib, kompak, dan profesional.",
-                        color = Color(0xFFF0F2F7),
+                        color = PSJDark,
                         fontSize = 14.sp,
                         lineHeight = 22.sp
                     )
@@ -911,8 +911,8 @@ fun DashboardScreen(
                             .background(
                                 Brush.verticalGradient(
                                     listOf(
-                                        Color(0xFF0B70C9),
-                                        Color(0xFF063B78)
+                                        PSJBlue,
+                                        PSJDark
                                     )
                                 )
                             )
@@ -1500,8 +1500,8 @@ fun DashboardScreen(
                                         .background(
                                             Brush.verticalGradient(
                                                 listOf(
-                                                    Color(0xFF0B70C9),
-                                                    Color(0xFF063B78)
+                                                    PSJBlue,
+                                                    PSJDark
                                                 )
                                             )
                                         ),
@@ -2004,7 +2004,7 @@ fun DrawerDivider() {
                 vertical = 7.dp
             )
             .height(1.dp)
-            .background(Color(0xFFE6ECF2))
+            .background(Color(0xFFF7DCE7))
     )
 }
 
