@@ -52,9 +52,9 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val RegistrationBlue = Color(0xFF0756A5)
-private val RegistrationLightBlue = Color(0xFFEAF3FC)
-private val RegistrationDark = Color(0xFF172B4D)
+private val RegistrationBlue = Color(0xFFF01868)
+private val RegistrationLightBlue = Color(0xFFFFF5F8)
+private val RegistrationDark = Color(0xFF171317)
 private val RegistrationGreen = Color(0xFF167044)
 private val RegistrationRed = Color(0xFFB3261E)
 private val RegistrationOrange = Color(0xFFB36B00)
