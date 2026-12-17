@@ -388,7 +388,9 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                 item { Text("Status absensi pribadi", color = AttendanceMuted, fontSize = 13.sp) }
                                 val ownMember = members.firstOrNull { it.id == account.memberId }
                                 if (ownMember != null) {
-                                    AttendancePersonRow(ownMember.id, ownMember.name, attendanceByMember[ownMember.id]?.status ?: "BELUM ISI")
+                                    item {
+                                        AttendancePersonRow(ownMember.id, ownMember.name, attendanceByMember[ownMember.id]?.status ?: "BELUM ISI")
+                                    }
                                 } else {
                                     item { Text("Profil anggota tidak ditemukan.", color = AttendanceMuted) }
                                 }
