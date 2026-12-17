@@ -995,7 +995,7 @@ fun DashboardScreen(
                     }
 
                     DrawerMenuItem(
-                        icon = "👥",
+                        icon = "✦",
                         title = "Profil PSJ",
                         selected = selectedMenu == "Profil PSJ"
                     ) {
@@ -1912,7 +1912,7 @@ Spacer(Modifier.height(10.dp))
 
                     DashboardNavItem(
                         "Profil",
-                        "👤",
+                        "◎",
                         selectedMenu == "Profil PSJ"
                     ) {
                         selectedMenu = "Profil PSJ"
@@ -2097,27 +2097,41 @@ fun RowScope.DashboardNavItem(
     Column(
         modifier = Modifier
             .weight(1f)
-            .clickable {
-                onClick()
-            }
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .clickable { onClick() }
+            .padding(horizontal = 2.dp, vertical = 2.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        Text(
-            icon,
-            fontSize = 21.sp,
-            color = if (selected) PSJBlue else PSJMuted
-        )
-
+        Surface(
+            modifier = Modifier.size(if (selected) 38.dp else 34.dp),
+            shape = RoundedCornerShape(13.dp),
+            color = if (selected) PSJBlue.copy(alpha = 0.12f) else Color.Transparent
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    icon,
+                    fontSize = 22.sp,
+                    color = if (selected) PSJBlue else PSJMuted,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
+        Spacer(Modifier.height(3.dp))
         Text(
             title,
             fontSize = 10.sp,
             color = if (selected) PSJBlue else PSJMuted,
-            fontWeight = if (selected) {
-                FontWeight.Bold
-            } else {
-                FontWeight.Normal
-            }
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
+        )
+        Spacer(Modifier.height(2.dp))
+        Box(
+            modifier = Modifier
+                .width(if (selected) 16.dp else 4.dp)
+                .height(3.dp)
+                .background(
+                    if (selected) PSJBlue else Color.Transparent,
+                    RoundedCornerShape(3.dp)
+                )
         )
     }
 }
