@@ -49,10 +49,10 @@ fun NotificationScreen(
     LaunchedEffect(uid) { refresh() }
 
     Column(
-        modifier = Modifier.fillMaxSize().background(Color(0xFFEAF3FC))
+        modifier = Modifier.fillMaxSize().background(Color(0xFFFFF5F8))
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().background(Color(0xFF0756A5))
+            modifier = Modifier.fillMaxWidth().background(Color(0xFFF01868))
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -73,7 +73,7 @@ fun NotificationScreen(
 
         when {
             loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(color = Color(0xFF0756A5))
+                CircularProgressIndicator(color = Color(0xFFF01868))
             }
             error.isNotBlank() -> Text(error, color = Color(0xFFC62828),
                 modifier = Modifier.padding(18.dp))
@@ -82,7 +82,7 @@ fun NotificationScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Text("Belum ada notifikasi.\nPembaruan PSJ akan muncul di sini.",
-                    color = Color(0xFF52657D), fontSize = 14.sp)
+                    color = Color(0xFF665D64), fontSize = 14.sp)
             }
             else -> LazyColumn(
                 modifier = Modifier.fillMaxSize(),
@@ -100,14 +100,14 @@ fun NotificationScreen(
                             }
                         },
                         colors = CardDefaults.cardColors(
-                            containerColor = if (item.isRead) Color.White else Color(0xFFE2F0FF)
+                            containerColor = if (item.isRead) Color.White else Color(0xFFFFE3EC)
                         ),
                         shape = RoundedCornerShape(14.dp)
                     ) {
                         Column(Modifier.fillMaxWidth().padding(15.dp)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(item.title.ifBlank { "Pembaruan PSJ" },
-                                    color = Color(0xFF172B4D), fontWeight = FontWeight.Bold,
+                                    color = Color(0xFF171317), fontWeight = FontWeight.Bold,
                                     fontSize = 15.sp, modifier = Modifier.weight(1f))
                                 if (!item.isRead) {
                                     Surface(color = Color(0xFFE53935),
@@ -119,13 +119,13 @@ fun NotificationScreen(
                                 }
                             }
                             Spacer(Modifier.height(6.dp))
-                            Text(item.message, color = Color(0xFF52657D), fontSize = 13.sp)
+                            Text(item.message, color = Color(0xFF665D64), fontSize = 13.sp)
                             Spacer(Modifier.height(8.dp))
                             Text(
                                 if (item.createdAt > 0) SimpleDateFormat(
                                     "dd MMM yyyy • HH:mm", Locale("id", "ID")
                                 ).format(Date(item.createdAt)) else "",
-                                color = Color(0xFF8291A5), fontSize = 10.sp
+                                color = Color(0xFF8C8188), fontSize = 10.sp
                             )
                         }
                     }
