@@ -138,13 +138,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val scope = rememberCoroutineScope()
     val repo = remember { KasRepository() }
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    // Pengelolaan Kas hanya untuk Super Admin dan Bendahara PSJ-006.
-    // Admin lain dan anggota tetap memiliki akses baca sesuai Firebase Rules.
-    val isSuperAdmin = uid == KAS_SUPER_ADMIN_UID ||
-        account.role.trim().equals("super_admin", ignoreCase = true)
+    // Hak tambah, edit, hapus, dan unggah bukti hanya untuk Bendahara PSJ-006.
+    // Super Admin, admin lain, dan anggota lainnya hanya dapat melihat data.
     val isTreasurer = account.memberId.equals("PSJ-006", ignoreCase = true) &&
         uid == KAS_ADMIN_UID
-    val canManage = isSuperAdmin || isTreasurer
+    val canManage = isTreasurer
     var showInternal by remember { mutableStateOf(false) }
     if (showInternal) {
         KasInternalScreen(account = account, onBack = { showInternal = false })
