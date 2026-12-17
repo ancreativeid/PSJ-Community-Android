@@ -32,6 +32,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.ui.text.TextStyle
+import com.psj.community.ui.theme.Poppins
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,12 +56,13 @@ import com.psj.community.ui.theme.MyComposeApplicationTheme
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 
-private val PSJBlue = Color(0xFF174A91)
-private val PSJRed = Color(0xFFD71920)
-private val PSJGold = Color(0xFFFFC857)
-private val PSJLightBlue = Color(0xFFF4F6FA)
-private val PSJDark = Color(0xFF172B4D)
-private val PSJMuted = Color(0xFF52657D)
+private val PSJBlue = Color(0xFFF01868)
+private val PSJRed = Color(0xFFF01868)
+private val PSJGold = Color(0xFFF5A12A)
+private val PSJLightBlue = Color(0xFFFFF5F8)
+private val PSJDark = Color(0xFF171317)
+private val PSJMuted = Color(0xFF6F626A)
+private val PSJSplashBlue = Color(0xFF174A91)
 
 private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
@@ -70,7 +73,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             MyComposeApplicationTheme {
-                PSJApp()
+                CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins)) {
+                    PSJApp()
+                }
             }
         }
     }
@@ -157,7 +162,7 @@ fun SplashScreen() {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(PSJBlue)
+            .background(PSJSplashBlue)
             .padding(24.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
@@ -363,7 +368,7 @@ fun WelcomeScreen(onStart: () -> Unit) {
                     )
                     Text(
                         "Semoga aplikasi ini dapat memberikan manfaat bagi seluruh Keluarga Besar PSJ - Pencari Spxinstant se-Jabodetabek.",
-                        color = Color(0xFFF0F2F7),
+                        color = PSJDark,
                         fontSize = 14.sp,
                         lineHeight = 22.sp
                     )
