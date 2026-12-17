@@ -29,8 +29,8 @@ import java.util.Locale
 
 private const val PROPOSAL_SUPER_ADMIN = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 private const val PROPOSAL_ADMIN = "UeCyjzZDMfee8abpngslBfnwRev2"
-private val ProposalBlue = Color(0xFF0756A5)
-private val ProposalPale = Color(0xFFEAF3FC)
+private val ProposalBlue = Color(0xFFF01868)
+private val ProposalPale = Color(0xFFFFF5F8)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -294,7 +294,7 @@ private fun createProposalPdf(proposal: PSJProposal): ByteArray {
         }
     }
 
-    paint.color = android.graphics.Color.rgb(7, 86, 165)
+    paint.color = android.graphics.Color.rgb(240, 24, 104)
     paint.textSize = 18f
     paint.typeface = android.graphics.Typeface.create("sans-serif", android.graphics.Typeface.BOLD)
     canvas.drawText("PSJ COMMUNITY", left, y, paint); y += 25f
