@@ -72,7 +72,7 @@ jobs:
           p = "app/build.gradle.kts"
           s = open(p, encoding="utf-8").read()
           code = 10000 + int(os.environ["RUN_NUMBER"])
-          name = "5.4"
+          name = f"5.4.{int(os.environ[\"RUN_NUMBER\"])}"
           current = re.search(r"versionCode\s*=\s*(\d+)", s)
           if not current or code <= int(current.group(1)):
               raise SystemExit("Automatic versionCode is not greater than current app version")
