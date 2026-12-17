@@ -19,8 +19,8 @@ import kotlinx.coroutines.launch
 import com.psj.community.data.model.PSJRegistration
 import com.psj.community.data.repository.PSJRegistrationRepository
 
-private val PSJBlue = Color(0xFF0756A5)
-private val PSJBackground = Color(0xFFEAF3FC)
+private val PSJBlue = Color(0xFFF01868)
+private val PSJBackground = Color(0xFFFFF5F8)
 
 @Composable
 fun PSJRegistrationScreen(
