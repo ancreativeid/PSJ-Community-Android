@@ -44,8 +44,11 @@ private data class KasTransaction(
     val id: String = "", val category: String = "", val type: String = "",
     val amount: Long = 0L, val date: String = "", val note: String = "",
     val proofUrl: String = "", val proofPath: String = "",
+    val memberId: String = "", val memberName: String = "",
     val createdAt: Long = 0L, val createdBy: String = ""
 )
+
+private data class KasMember(val id: String, val name: String)
 
 private class KasRepository {
     private val root = FirebaseDatabase.getInstance(KAS_DB_URL).reference.child("kas")
@@ -74,12 +77,26 @@ private class KasRepository {
                 note = child.child("note").getValue(String::class.java).orEmpty(),
                 proofUrl = child.child("proofUrl").getValue(String::class.java).orEmpty(),
                 proofPath = child.child("proofPath").getValue(String::class.java).orEmpty(),
+                memberId = child.child("memberId").getValue(String::class.java).orEmpty(),
+                memberName = child.child("memberName").getValue(String::class.java).orEmpty(),
                 createdAt = createdAt,
                 createdBy = child.child("createdBy").getValue(String::class.java).orEmpty()
             )
         }.sortedWith(compareBy<KasTransaction> { it.date.isBlank() }.thenBy { it.date }.thenBy { it.createdAt })
     }
 
+    suspend fun loadActiveMembers(): List<KasMember> {
+        val snapshot = FirebaseDatabase.getInstance(KAS_DB_URL).reference
+            .child("members").child("active").get().await()
+        return snapshot.children.mapNotNull { child ->
+            val id = child.key ?: return@mapNotNull null
+            if (!id.matches(Regex("PSJ-\\d{3}"))) return@mapNotNull null
+            val name = listOf("nama", "namaLengkap", "name")
+                .firstNotNullOfOrNull { key -> child.child(key).getValue(String::class.java)?.trim()?.takeIf { it.isNotBlank() } }
+                ?: id
+            KasMember(id, name)
+        }.sortedBy { it.id.substringAfter("-").toIntOrNull() ?: Int.MAX_VALUE }
+    }
     suspend fun add(row: KasTransaction): String {
         val ref = root.child(row.category).child("transactions").push()
         val id = ref.key ?: error("ID transaksi gagal dibuat.")
@@ -151,6 +168,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val categories = listOf("bulanan" to "Bulanan", "anniversary" to "Anniversary", "solidaritas" to "Solidaritas")
     var category by remember { mutableStateOf("anniversary") }
     var rows by remember { mutableStateOf<List<KasTransaction>>(emptyList()) }
+    var activeMembers by remember { mutableStateOf<List<KasMember>>(emptyList()) }
+    var memberLoadError by remember { mutableStateOf("") }
+    var showMemberPicker by remember { mutableStateOf(false) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
@@ -182,6 +202,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             } catch (e: Exception) { error = "Unggah bukti gagal: ${e.localizedMessage}" }
             finally { uploadingId = ""; pendingProof = null }
         } else pendingProof = null
+    }
+
+    LaunchedEffect(Unit) {
+        try { activeMembers = repo.loadActiveMembers() }
+        catch (e: Exception) { memberLoadError = e.localizedMessage ?: "Gagal memuat data anggota aktif." }
     }
 
     LaunchedEffect(category, canManage) {
@@ -248,6 +273,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                                 Text(kasRupiah(row.amount), color = KasDark, fontWeight = FontWeight.ExtraBold)
                             }
                             Text(if (row.date.isBlank()) "Tanggal belum dicantumkan" else row.date, color = KasDark, fontSize = 12.sp)
+                            Text(if (row.memberName.isNotBlank()) "Anggota: " + row.memberName + if (row.memberId.isNotBlank()) " (" + row.memberId + ")" else "" else "Anggota: belum dicatat", color = KasDark, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                             if (row.note.isNotBlank()) Text(row.note, color = KasDark, fontSize = 13.sp)
                             if (row.proofUrl.isNotBlank()) {
                                 TextButton(onClick = {
@@ -279,15 +305,35 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         var amount by remember { mutableStateOf("") }
         var date by remember { mutableStateOf("") }
         var note by remember { mutableStateOf("") }
+        var selectedMember by remember { mutableStateOf<KasMember?>(null) }
+        var allFriendMode by remember { mutableStateOf(false) }
+        var friendName by remember { mutableStateOf("") }
         var dialogError by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } },
             title = { Text("Tambah Transaksi") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         FilterChip(type == "PEMASUKAN", { type = "PEMASUKAN" }, label = { Text("Pemasukan") })
                         FilterChip(type == "PENGELUARAN", { type = "PENGELUARAN" }, label = { Text("Pengeluaran") })
+                    }
+                    if (type == "PEMASUKAN") {
+                        if (category == "anniversary" || category == "solidaritas") {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                FilterChip(selected = !allFriendMode, onClick = { allFriendMode = false; friendName = "" }, label = { Text("Anggota PSJ") })
+                                FilterChip(selected = allFriendMode, onClick = { allFriendMode = true; selectedMember = null }, label = { Text("All Friends PSJ") })
+                            }
+                        }
+                        if (allFriendMode && (category == "anniversary" || category == "solidaritas")) {
+                            OutlinedTextField(friendName, { friendName = it }, label = { Text("Nama penyumbang All Friends PSJ") }, singleLine = true)
+                        } else {
+                            OutlinedButton(onClick = { showMemberPicker = true }, modifier = Modifier.fillMaxWidth()) {
+                                Text(selectedMember?.let { "Anggota: " + it.name + " (" + it.id + ")" } ?: "PILIH NAMA ANGGOTA *")
+                            }
+                            if (memberLoadError.isNotBlank()) Text(memberLoadError, color = Color(0xFFB3261E), fontSize = 11.sp)
+                            else Text("Data diambil dari anggota aktif PSJ.", color = KasDark, fontSize = 11.sp)
+                        }
                     }
                     OutlinedTextField(amount, { amount = it.filter(Char::isDigit) }, label = { Text("Nominal (Rp)") }, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number), singleLine = true)
                     OutlinedTextField(date, { date = it }, label = { Text("Tanggal (YYYY-MM-DD)") }, placeholder = { Text("Contoh: 2026-12-07") }, singleLine = true)
@@ -306,6 +352,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
                     else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (type == "PEMASUKAN" && !allFriendMode && selectedMember == null) dialogError = "Pilih nama anggota terlebih dahulu."
+                    else if (type == "PEMASUKAN" && allFriendMode && friendName.isBlank()) dialogError = "Nama penyumbang All Friends PSJ wajib diisi."
                     else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
                     else scope.launch {
                         savingNewTransaction = true
@@ -314,7 +362,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             val proofUrl = if (type == "PENGELUARAN") {
                                 repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
                             } else ""
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, createdAt = System.currentTimeMillis(), createdBy = uid))
+                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, memberId = selectedMember?.id.orEmpty(), memberName = selectedMember?.name ?: if (allFriendMode) friendName.trim() else "", createdAt = System.currentTimeMillis(), createdBy = uid))
                             showAdd = false
                             newProofUri = null
                             refresh()
@@ -324,6 +372,25 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 }, enabled = !savingNewTransaction) { Text(if (savingNewTransaction) "Mengunggah..." else "Simpan") }
             },
             dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
+        )
+    if (showMemberPicker) {
+        AlertDialog(
+            onDismissRequest = { showMemberPicker = false },
+            title = { Text("Pilih Anggota Aktif PSJ") },
+            text = {
+                if (activeMembers.isEmpty()) {
+                    Text(if (memberLoadError.isNotBlank()) memberLoadError else "Memuat data anggota aktif...")
+                } else {
+                    LazyColumn(Modifier.heightIn(max = 420.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        items(activeMembers, key = { it.id }) { member ->
+                            TextButton(onClick = { selectedMember = member; showMemberPicker = false }, modifier = Modifier.fillMaxWidth()) {
+                                Text(member.id + " • " + member.name, modifier = Modifier.fillMaxWidth(), color = KasDark)
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showMemberPicker = false }) { Text("Tutup") } }
         )
     }
 }
