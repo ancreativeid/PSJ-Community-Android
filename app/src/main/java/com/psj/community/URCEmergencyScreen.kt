@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.google.firebase.auth.FirebaseAuth
+import com.psj.community.data.model.PSJMemberProfile
 import com.psj.community.data.model.PSJEmergencyReport
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.repository.MemberRepository
@@ -52,7 +53,8 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     var locationText by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
     var emergencyContact by remember { mutableStateOf("") }
-    var adminWhatsapp by remember { mutableStateOf("") }
+    var urcContacts by remember { mutableStateOf<List<PSJMemberProfile>>(emptyList()) }
+    var contactsLoading by remember { mutableStateOf(true) }
     var reports by remember { mutableStateOf<List<PSJEmergencyReport>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
     var sending by remember { mutableStateOf(false) }
@@ -76,11 +78,26 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
 
     LaunchedEffect(reloadKey, account.memberId, canManage) {
         loadReports()
-        // Kontak sementara URC diambil dari data anggota PSJ-006.
-        memberRepository.getActiveMember("PSJ-006").fold(
-            onSuccess = { adminWhatsapp = it?.whatsapp.orEmpty() },
-            onFailure = { adminWhatsapp = "" }
+        // Direktori URC membaca anggota aktif; profil lain tidak wajib lengkap.
+        contactsLoading = true
+        memberRepository.getActiveMembers().fold(
+            onSuccess = { members ->
+                urcContacts = members
+                    .filter { member ->
+                        member.name.isNotBlank() &&
+                            member.position.isNotBlank() &&
+                            isUrcDirectoryPosition(member.position) &&
+                            !member.status.equals("nonaktif", true) &&
+                            !member.status.equals("inactive", true)
+                    }
+                    .sortedWith(
+                        compareBy<PSJMemberProfile> { urcPositionOrder(it.position) }
+                            .thenBy { it.name.lowercase(Locale.ROOT) }
+                    )
+            },
+            onFailure = { urcContacts = emptyList() }
         )
+        contactsLoading = false
     }
 
     fun applyLastKnownLocation() {
@@ -132,14 +149,58 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                         Spacer(Modifier.height(5.dp))
                         Text("URC (Unit Reaksi Cepat) PSJ hadir membantu anggota yang mengalami kendala saat bekerja maupun dalam perjalanan.", color = UrcDark, fontSize = 14.sp, lineHeight = 21.sp)
                         Spacer(Modifier.height(10.dp))
-                        Text("KONTAK PETUGAS SEMENTARA • ADMIN PSJ-006", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                        if (adminWhatsapp.isBlank()) {
-                            Text("Nomor WhatsApp PSJ-006 belum tersedia pada data anggota.", color = UrcMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 5.dp))
-                        } else {
-                            val normalizedPhone = adminWhatsapp.filter { it.isDigit() }.let { if (it.startsWith("0")) "62" + it.drop(1) else it }
-                            Row(Modifier.fillMaxWidth().padding(top = 7.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + normalizedPhone))) }, modifier = Modifier.weight(1f), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A))) { Text("WHATSAPP", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
-                                OutlinedButton(onClick = { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + normalizedPhone))) }, modifier = Modifier.weight(1f)) { Text("TELEPON", fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        Text("DAFTAR KONTAK PENGURUS & PETUGAS URC", color = UrcBlue, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Kontak ditampilkan berdasarkan jabatan anggota aktif. Profil tidak harus lengkap.", color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        when {
+                            contactsLoading -> {
+                                Box(Modifier.fillMaxWidth().padding(12.dp), contentAlignment = Alignment.Center) {
+                                    CircularProgressIndicator(color = UrcBlue, modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                }
+                            }
+                            urcContacts.isEmpty() -> {
+                                Text("Belum ada anggota aktif dengan jabatan pengurus atau URC yang terdata.", color = UrcMuted, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
+                            }
+                            else -> {
+                                urcContacts.forEach { contact ->
+                                    val digits = contact.whatsapp.filter { it.isDigit() }
+                                    val normalizedPhone = when {
+                                        digits.startsWith("0") -> "62" + digits.drop(1)
+                                        digits.startsWith("62") -> digits
+                                        digits.startsWith("8") -> "62$digits"
+                                        else -> digits
+                                    }
+                                    val validWhatsapp = normalizedPhone.length in 10..15
+                                    Surface(
+                                        color = Color.White,
+                                        shape = RoundedCornerShape(12.dp),
+                                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                                        shadowElevation = 1.dp
+                                    ) {
+                                        Row(
+                                            Modifier.fillMaxWidth().padding(11.dp),
+                                            verticalAlignment = Alignment.CenterVertically
+                                        ) {
+                                            Column(Modifier.weight(1f)) {
+                                                Text(contact.name.ifBlank { contact.id }, color = UrcDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                                Text(contact.position, color = UrcBlue, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                                                if (!validWhatsapp) {
+                                                    Text("Nomor WhatsApp belum tersedia", color = UrcMuted, fontSize = 11.sp)
+                                                }
+                                            }
+                                            if (validWhatsapp) {
+                                                Button(
+                                                    onClick = {
+                                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$normalizedPhone")))
+                                                    },
+                                                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168C4A)),
+                                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 7.dp)
+                                                ) {
+                                                    Text("WHATSAPP", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
@@ -280,5 +341,34 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
             }
             if (canManage && report.handlerName.isNotBlank()) Text("Ditangani: " + report.handlerName, color = UrcMuted, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp))
         }
+    }
+}
+
+
+private fun isUrcDirectoryPosition(position: String): Boolean {
+    val normalized = position.trim().lowercase(Locale.ROOT)
+        .replace(Regex("[^a-z0-9 ]"), " ")
+        .replace(Regex("\\s+"), " ")
+    return normalized in setOf(
+        "pembina",
+        "ketua umum",
+        "wakil ketua umum",
+        "bendahara",
+        "ketua urc",
+        "wakil urc"
+    ) || normalized.contains("urc") || normalized.contains("unit reaksi cepat")
+}
+
+private fun urcPositionOrder(position: String): Int {
+    val normalized = position.trim().lowercase(Locale.ROOT)
+    return when {
+        normalized == "pembina" -> 0
+        normalized == "ketua umum" -> 1
+        normalized == "wakil ketua umum" -> 2
+        normalized == "bendahara" -> 3
+        normalized == "ketua urc" -> 4
+        normalized == "wakil urc" -> 5
+        normalized.contains("urc") || normalized.contains("unit reaksi cepat") -> 6
+        else -> 7
     }
 }
