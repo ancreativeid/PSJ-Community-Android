@@ -59,6 +59,26 @@ class PSJAttendanceRepository {
         }
     }
 
+    // Anggota biasa hanya membaca catatan absensinya sendiri pada acara terpilih.
+    suspend fun getMemberEventAttendance(
+        eventId: String,
+        memberId: String
+    ): Result<List<PSJAttendance>> {
+        return try {
+            if (eventId.isBlank() || memberId.isBlank()) {
+                throw Exception("ID acara atau anggota tidak valid")
+            }
+            val snapshot = database.child(eventId).child(memberId).get().await()
+            val item = snapshot.getValue(PSJAttendance::class.java)
+            Result.success(
+                if (item == null) emptyList()
+                else listOf(item.copy(eventId = eventId, memberId = memberId))
+            )
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // Mengambil seluruh absensi pada satu acara.
     suspend fun getEventAttendance(
         eventId: String
