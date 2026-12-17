@@ -30,10 +30,10 @@ import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.repository.PSJDocumentationRepository
 import kotlinx.coroutines.launch
 
-private val DocumentationBlue = Color(0xFF0756A5)
-private val DocumentationPale = Color(0xFFEAF3FC)
-private val DocumentationDark = Color(0xFF172B4D)
-private val DocumentationMuted = Color(0xFF52657D)
+private val DocumentationBlue = Color(0xFFF01868)
+private val DocumentationPale = Color(0xFFFFF5F8)
+private val DocumentationDark = Color(0xFF171317)
+private val DocumentationMuted = Color(0xFF665D64)
 
 @Composable
 fun DokumentasiScreen(
