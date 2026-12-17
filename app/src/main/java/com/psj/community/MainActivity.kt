@@ -158,48 +158,54 @@ private fun PSJLogo(modifier: Modifier = Modifier) {
     )
 }
 
-// Ilustrasi lima anggota PSJ untuk Splash Screen.
-// Warna karakter mengikuti identitas logo: biru, merah, putih, dan emas.
+// Ilustrasi lima anggota PSJ duduk santai untuk Splash Screen.
+// Susunan: dua pria di kiri, pria berkacamata di tengah,
+// satu pria dan satu wanita berjilbab di kanan.
 @Composable
 private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
     Canvas(modifier = modifier) {
         val sx = size.width / 360f
         val sy = size.height / 160f
-        fun person(x: Float, y: Float, scale: Float, woman: Boolean = false, glasses: Boolean = false, front: Boolean = false) {
+        val blue = Color(0xFF123FAD)
+        val red = Color(0xFFE32636)
+        val gold = Color(0xFFFFC928)
+        val skin = Color(0xFFFFC69B)
+        val dark = Color(0xFF28202A)
+
+        // Bangku panjang agar posisi duduk terlihat jelas.
+        drawRoundRect(Color(0xFF8B572A), Offset(24*sx, 112*sy), Size(312*sx, 10*sy), CornerRadius(5*sx))
+        drawRoundRect(Color(0xFF68401F), Offset(42*sx, 120*sy), Size(8*sx, 25*sy), CornerRadius(3*sx))
+        drawRoundRect(Color(0xFF68401F), Offset(310*sx, 120*sy), Size(8*sx, 25*sy), CornerRadius(3*sx))
+
+        fun seatedPerson(x: Float, y: Float, scale: Float, woman: Boolean = false, glasses: Boolean = false, front: Boolean = false) {
             val s = scale * sx
             val cx = x * sx
             val cy = y * sy
-            val blue = Color(0xFF123FAD)
-            val red = Color(0xFFE32636)
-            val gold = Color(0xFFFFC928)
-            val skin = Color(0xFFFFC69B)
-            val dark = Color(0xFF28202A)
-            // Arms and torso
-            drawLine(blue, Offset(cx - 15*s, cy + 48*s), Offset(cx - 31*s, cy + 83*s), 8*s)
-            drawLine(blue, Offset(cx + 15*s, cy + 48*s), Offset(cx + 31*s, cy + 83*s), 8*s)
-            drawRoundRect(blue, Offset(cx - 25*s, cy + 42*s), Size(50*s, 65*s), CornerRadius(12*s))
-            // Jersey trim
-            drawLine(red, Offset(cx - 23*s, cy + 52*s), Offset(cx - 11*s, cy + 65*s), 3*s)
-            drawLine(Color.White, Offset(cx - 20*s, cy + 57*s), Offset(cx - 10*s, cy + 68*s), 2*s)
-            drawLine(red, Offset(cx + 23*s, cy + 52*s), Offset(cx + 11*s, cy + 65*s), 3*s)
-            drawLine(Color.White, Offset(cx + 20*s, cy + 57*s), Offset(cx + 10*s, cy + 68*s), 2*s)
-            drawLine(gold, Offset(cx - 7*s, cy + 45*s), Offset(cx, cy + 54*s), 2*s)
-            drawLine(gold, Offset(cx + 7*s, cy + 45*s), Offset(cx, cy + 54*s), 2*s)
-            // Chest emblem
-            drawCircle(gold, 3.2f*s, Offset(cx + 12*s, cy + 72*s))
-            drawCircle(Color.White, 1.7f*s, Offset(cx + 12*s, cy + 72*s))
-            // Head and hair / hijab
+            // Kaki ditekuk santai di depan bangku.
+            drawLine(dark, Offset(cx - 12*s, cy + 94*s), Offset(cx - 25*s, cy + 112*s), 8*s)
+            drawLine(dark, Offset(cx + 12*s, cy + 94*s), Offset(cx + 27*s, cy + 112*s), 8*s)
+            drawRoundRect(Color(0xFF24242A), Offset(cx - 31*s, cy + 108*s), Size(20*s, 7*s), CornerRadius(4*s))
+            drawRoundRect(Color(0xFF24242A), Offset(cx + 18*s, cy + 108*s), Size(20*s, 7*s), CornerRadius(4*s))
+            // Badan polo dalam posisi duduk.
+            drawLine(blue, Offset(cx - 17*s, cy + 48*s), Offset(cx - 30*s, cy + 78*s), 8*s)
+            drawLine(blue, Offset(cx + 17*s, cy + 48*s), Offset(cx + 30*s, cy + 78*s), 8*s)
+            drawRoundRect(blue, Offset(cx - 25*s, cy + 40*s), Size(50*s, 57*s), CornerRadius(12*s))
+            drawLine(red, Offset(cx - 22*s, cy + 51*s), Offset(cx - 10*s, cy + 63*s), 3*s)
+            drawLine(Color.White, Offset(cx + 22*s, cy + 51*s), Offset(cx + 10*s, cy + 63*s), 2*s)
+            drawLine(gold, Offset(cx - 7*s, cy + 44*s), Offset(cx, cy + 54*s), 2*s)
+            drawLine(gold, Offset(cx + 7*s, cy + 44*s), Offset(cx, cy + 54*s), 2*s)
+            drawCircle(gold, 3*s, Offset(cx + 12*s, cy + 70*s))
+            // Kepala dan rambut / jilbab.
             if (woman) {
-                drawCircle(blue, 22*s, Offset(cx, cy + 22*s))
-                drawCircle(Color(0xFF174CC4), 19*s, Offset(cx, cy + 24*s))
-                drawCircle(skin, 14*s, Offset(cx, cy + 22*s))
-                drawArc(blue, 190f, 160f, false, Offset(cx - 19*s, cy + 10*s), Size(38*s, 43*s), style = Stroke(5*s))
+                drawCircle(blue, 22*s, Offset(cx, cy + 23*s))
+                drawCircle(Color(0xFF174CC4), 18*s, Offset(cx, cy + 24*s))
+                drawCircle(skin, 13*s, Offset(cx, cy + 22*s))
+                drawArc(blue, 190f, 160f, false, Offset(cx - 19*s, cy + 8*s), Size(38*s, 43*s), style = Stroke(5*s))
             } else {
                 drawCircle(dark, 19*s, Offset(cx, cy + 21*s))
                 drawCircle(skin, 16*s, Offset(cx, cy + 24*s))
                 drawArc(dark, 190f, 160f, false, Offset(cx - 17*s, cy + 7*s), Size(34*s, 28*s))
             }
-            // Eyes and smile
             drawCircle(dark, 1.5f*s, Offset(cx - 6*s, cy + 23*s))
             drawCircle(dark, 1.5f*s, Offset(cx + 6*s, cy + 23*s))
             drawArc(Color(0xFF9B4C42), 15f, 150f, false, Offset(cx - 6*s, cy + 28*s), Size(12*s, 6*s), style = Stroke(1.5f*s))
@@ -208,19 +214,22 @@ private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
                 drawRoundRect(Color(0xFF171717), Offset(cx + 2*s, cy + 17*s), Size(12*s, 10*s), CornerRadius(3*s), style = Stroke(1.8f*s))
                 drawLine(Color(0xFF171717), Offset(cx - 2*s, cy + 22*s), Offset(cx + 2*s, cy + 22*s), 1.5f*s)
             }
-            // Raised friendly hand
-            drawCircle(skin, 5*s, Offset(cx + 34*s, cy + 79*s))
+            // Telapak tangan rileks di atas lutut.
+            drawCircle(skin, 5*s, Offset(cx - 29*s, cy + 81*s))
+            drawCircle(skin, 5*s, Offset(cx + 29*s, cy + 81*s))
             if (front) {
-                drawCircle(skin, 7*s, Offset(cx - 33*s, cy + 78*s))
-                drawLine(skin, Offset(cx - 34*s, cy + 78*s), Offset(cx - 40*s, cy + 61*s), 4*s)
+                drawCircle(skin, 5*s, Offset(cx - 31*s, cy + 79*s))
+                drawCircle(skin, 5*s, Offset(cx + 31*s, cy + 79*s))
             }
         }
-        // Four friends behind, then the glasses-wearing member in front.
-        person(55f, 7f, 0.78f)
-        person(137f, 1f, 0.82f)
-        person(231f, 5f, 0.80f)
-        person(305f, 12f, 0.78f, woman = true)
-        person(180f, 25f, 1.12f, glasses = true, front = true)
+
+        // Dua pria di kiri, satu pria berkacamata di tengah,
+        // lalu satu pria dan satu wanita berjilbab di kanan.
+        seatedPerson(55f, 15f, 0.78f)
+        seatedPerson(121f, 9f, 0.82f)
+        seatedPerson(180f, 3f, 0.96f, glasses = true, front = true)
+        seatedPerson(244f, 9f, 0.82f)
+        seatedPerson(307f, 15f, 0.78f, woman = true)
     }
 }
 
