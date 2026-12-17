@@ -173,6 +173,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var activeMembers by remember { mutableStateOf<List<KasMember>>(emptyList()) }
     var memberLoadError by remember { mutableStateOf("") }
     var showMemberPicker by remember { mutableStateOf(false) }
+    var selectedMember by remember { mutableStateOf<KasMember?>(null) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
@@ -307,7 +308,6 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         var amount by remember { mutableStateOf("") }
         var date by remember { mutableStateOf("") }
         var note by remember { mutableStateOf("") }
-        var selectedMember by remember { mutableStateOf<KasMember?>(null) }
         var allFriendMode by remember { mutableStateOf(false) }
         var friendName by remember { mutableStateOf("") }
         var dialogError by remember { mutableStateOf("") }
