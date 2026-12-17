@@ -62,7 +62,7 @@ private val PSJGold = Color(0xFFF5A12A)
 private val PSJLightBlue = Color(0xFFFFF5F8)
 private val PSJDark = Color(0xFF171317)
 private val PSJMuted = Color(0xFF6F626A)
-private val PSJSplashBlue = Color(0xFF174A91)
+private val PSJSplashBlue = Color(0xFFF01868)
 
 private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
