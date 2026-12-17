@@ -822,6 +822,18 @@ async function verifySuperAdmin(env, request) {
     throw error;
   }
 
+  // Firebase Auth UID alone is not sufficient: also require the
+  // canonical account record to remain explicitly active and super_admin.
+  const account = await dbGet(env, "accounts/" + user.uid);
+  const role = cleanString(account?.role, 30).toLowerCase();
+  const status = cleanString(account?.status, 30).toLowerCase();
+
+  if (!account || role !== "super_admin" || status !== "active") {
+    const error = new Error("Akun Super Admin tidak aktif atau role tidak sesuai.");
+    error.status = 403;
+    throw error;
+  }
+
   return user;
 }
 
