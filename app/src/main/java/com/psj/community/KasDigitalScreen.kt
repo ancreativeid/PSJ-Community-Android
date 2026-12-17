@@ -54,7 +54,29 @@ private class KasRepository {
         val snap = root.child(category).child("transactions").get().await()
         return snap.children.mapNotNull { child ->
             val key = child.key ?: return@mapNotNull null
-            child.getValue(KasTransaction::class.java)?.copy(id = key)
+
+            // Baca setiap field langsung dari snapshot agar transaksi lama tetap tampil
+            // meskipun ada field tambahan atau format nominal yang berbeda di Firebase.
+            val amount = child.child("amount").getValue(Long::class.java)
+                ?: child.child("amount").getValue(Double::class.java)?.toLong()
+                ?: child.child("amount").getValue(String::class.java)?.toLongOrNull()
+                ?: 0L
+            val createdAt = child.child("createdAt").getValue(Long::class.java)
+                ?: child.child("createdAt").getValue(Double::class.java)?.toLong()
+                ?: 0L
+
+            KasTransaction(
+                id = key,
+                category = child.child("category").getValue(String::class.java) ?: category,
+                type = child.child("type").getValue(String::class.java).orEmpty().uppercase(Locale.ROOT),
+                amount = amount,
+                date = child.child("date").getValue(String::class.java).orEmpty(),
+                note = child.child("note").getValue(String::class.java).orEmpty(),
+                proofUrl = child.child("proofUrl").getValue(String::class.java).orEmpty(),
+                proofPath = child.child("proofPath").getValue(String::class.java).orEmpty(),
+                createdAt = createdAt,
+                createdBy = child.child("createdBy").getValue(String::class.java).orEmpty()
+            )
         }.sortedWith(compareBy<KasTransaction> { it.date.isBlank() }.thenBy { it.date }.thenBy { it.createdAt })
     }
 
