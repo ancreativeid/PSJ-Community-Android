@@ -91,6 +91,17 @@ private class KasRepository {
         root.child(row.category).child("transactions").child(row.id).removeValue().await()
     }
 
+    // Clear legacy entries once so all three funds start at zero, as approved.
+    // Member records and unrelated Firebase paths are not changed.
+    suspend fun resetOldTransactionsOnce() {
+        val resetRef = root.child("system").child("transactionsResetV1")
+        if (resetRef.get().await().getValue(Boolean::class.java) == true) return
+        listOf("bulanan", "anniversary", "solidaritas").forEach { fund ->
+            root.child(fund).child("transactions").removeValue().await()
+        }
+        resetRef.setValue(true).await()
+    }
+
     suspend fun uploadProof(contentResolver: ContentResolver, uri: Uri): String {
         return CloudinaryUploader.uploadImage(contentResolver, uri)
     }
@@ -145,7 +156,6 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var showAdd by remember { mutableStateOf(false) }
-    var showSeedConfirm by remember { mutableStateOf(false) }
     var pendingProof by remember { mutableStateOf<KasTransaction?>(null) }
     var uploadingId by remember { mutableStateOf("") }
     var newProofUri by remember { mutableStateOf<Uri?>(null) }
@@ -176,7 +186,16 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         } else pendingProof = null
     }
 
-    LaunchedEffect(category) { refresh() }
+    LaunchedEffect(category, canManage) {
+        if (canManage) {
+            try {
+                repo.resetOldTransactionsOnce()
+            } catch (e: Exception) {
+                error = "Reset kas belum berhasil: ${e.localizedMessage ?: "periksa akses database"}"
+            }
+        }
+        refresh()
+    }
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
     val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
     val balance = income - expense
@@ -218,9 +237,6 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                 Text("RIWAYAT TRANSAKSI", color = KasDark, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
                 if (canManage) TextButton(onClick = { showAdd = true }) { Text("+ Transaksi") }
-            }
-            if (canManage && category != "bulanan" && rows.isEmpty() && !loading) {
-                OutlinedButton(onClick = { showSeedConfirm = true }, modifier = Modifier.fillMaxWidth()) { Text("Muat Data Awal PSJ") }
             }
             if (loading) Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
@@ -312,19 +328,3 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
         )
     }
-
-    if (showSeedConfirm) AlertDialog(
-        onDismissRequest = { showSeedConfirm = false },
-        title = { Text("Muat Data Awal") },
-        text = { Text("Sistem akan menambahkan transaksi awal Anniversary dan Solidaritas sesuai data yang telah dikonfirmasi. Lanjutkan?") },
-        confirmButton = {
-            TextButton(onClick = {
-                scope.launch {
-                    try { repo.seedInitialData(); showSeedConfirm = false; refresh() }
-                    catch (e: Exception) { error = e.localizedMessage ?: "Gagal memuat data awal."; showSeedConfirm = false }
-                }
-            }) { Text("Ya, Muat Data") }
-        },
-        dismissButton = { TextButton(onClick = { showSeedConfirm = false }) { Text("Batal") } }
-    )
-}
