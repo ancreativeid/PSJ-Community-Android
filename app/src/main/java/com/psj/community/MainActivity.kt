@@ -94,7 +94,7 @@ fun PSJApp() {
     val authRepository = remember { FirebaseAuthRepository() }
 
     LaunchedEffect(Unit) {
-        kotlinx.coroutines.delay(1800)
+        kotlinx.coroutines.delay(4000)
         currentPage = 1
     }
 
