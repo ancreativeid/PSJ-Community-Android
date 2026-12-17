@@ -1982,40 +1982,45 @@ fun DrawerMenuItem(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 10.dp, vertical = 2.dp)
+            .padding(horizontal = 10.dp, vertical = 3.dp)
             .background(
-                color = if (selected) {
-                    PSJLightBlue
-                } else {
-                    Color.Transparent
-                },
-                shape = RoundedCornerShape(10.dp)
+                color = if (selected) PSJBlue.copy(alpha = 0.09f) else Color.Transparent,
+                shape = RoundedCornerShape(14.dp)
             )
-            .clickable {
-                onClick()
-            }
-            .padding(
-                horizontal = 12.dp,
-                vertical = 11.dp
-            ),
+            .clickable { onClick() }
+            .padding(horizontal = 11.dp, vertical = 9.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(
-            icon,
-            color = iconColor,
-            fontSize = 19.sp,
-            modifier = Modifier.width(34.dp)
+        Box(
+            modifier = Modifier
+                .width(4.dp)
+                .height(29.dp)
+                .background(
+                    if (selected) PSJBlue else Color.Transparent,
+                    RoundedCornerShape(4.dp)
+                )
         )
-
+        Spacer(Modifier.width(8.dp))
+        Surface(
+            modifier = Modifier.size(36.dp),
+            shape = RoundedCornerShape(11.dp),
+            color = if (selected) PSJBlue.copy(alpha = 0.13f) else PSJLightBlue
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text(
+                    icon,
+                    color = iconColor,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Text(
             title,
-            color = textColor,
+            modifier = Modifier.padding(start = 12.dp),
+            color = if (selected) PSJBlue else textColor,
             fontSize = 13.sp,
-            fontWeight = if (selected) {
-                FontWeight.Bold
-            } else {
-                FontWeight.Medium
-            }
+            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
         )
     }
 }
