@@ -326,3 +326,4 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
         )
     }
+}
