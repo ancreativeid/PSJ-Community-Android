@@ -1,23 +1,13 @@
 name: Release PSJ Community APK
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
-    inputs:
-      version_code:
-        description: "Android versionCode (must be greater than the installed version)"
-        required: true
-        type: string
-      version_name:
-        description: "Release version, for example 5.1"
-        required: true
-        type: string
-      release_notes:
-        description: "What changed in this release"
-        required: true
-        type: string
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   release:
@@ -73,29 +63,25 @@ jobs:
           } > release.properties
           chmod 600 release-keystore.jks release.properties
 
-      - name: Set requested Android version
+      - name: Set automatic Android version
         env:
-          VERSION_CODE: ${{ inputs.version_code }}
-          VERSION_NAME: ${{ inputs.version_name }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
           import os, re
           p = "app/build.gradle.kts"
           s = open(p, encoding="utf-8").read()
-          code = os.environ["VERSION_CODE"]
-          name = os.environ["VERSION_NAME"]
-          if not code.isdigit() or int(code) < 1:
-              raise SystemExit("version_code must be a positive integer")
-          current = re.search(r"versionCode\s*=\s*(\d+)", s)
-          if not current or int(code) <= int(current.group(1)):
-              raise SystemExit("version_code must be greater than the current app version")
-          if not re.fullmatch(r"[0-9]+(?:\.[0-9A-Za-z-]+)*", name):
-              raise SystemExit("Invalid version_name")
-          s, n1 = re.subn(r"versionCode\s*=\s*\d+", f"versionCode = {code}", s, count=1)
-          s, n2 = re.subn(r'versionName\s*=\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
+          code = 10000 + int(os.environ["RUN_NUMBER"])
+          name = "5.4"
+          current = re.search(r"versionCode\\s*=\\s*(\\d+)", s)
+          if not current or code <= int(current.group(1)):
+              raise SystemExit("Automatic versionCode is not greater than current app version")
+          s, n1 = re.subn(r"versionCode\\s*=\\s*\\d+", f"versionCode = {code}", s, count=1)
+          s, n2 = re.subn(r'versionName\\s*=\\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
           if n1 != 1 or n2 != 1:
               raise SystemExit("Could not safely update app version")
           open(p, "w", encoding="utf-8").write(s)
+          print(f"Building PSJ Community v{name} (versionCode {code})")
           PY
 
       - name: Build signed release APK
@@ -103,15 +89,12 @@ jobs:
           chmod +x gradlew
           ./gradlew :app:assembleRelease --no-daemon --max-workers=2
           test -s app/build/outputs/apk/release/app-release.apk
+          cp app/build/outputs/apk/release/app-release.apk PSJ-Community.apk
 
-      - name: Create GitHub Release and attach APK
-        uses: softprops/action-gh-release@v2
+      - name: Upload signed Release APK
+        uses: actions/upload-artifact@v4
         with:
-          tag_name: v${{ inputs.version_name }}
-          name: PSJ Community v${{ inputs.version_name }}
-          body: |
-            ${{ inputs.release_notes }}
-
-            **Pembaruan:** Pasang APK ini di atas aplikasi PSJ Community yang sudah terpasang. Jangan uninstall aplikasi lama.
-          draft: true
-          files: app/build/outputs/apk/release/app-release.apk
+          name: PSJ-Community-Release
+          path: PSJ-Community.apk
+          if-no-files-found: error
+          retention-days: 90
