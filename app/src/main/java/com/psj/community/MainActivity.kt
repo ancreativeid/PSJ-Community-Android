@@ -1166,14 +1166,11 @@ fun DashboardScreen(
 
                     DrawerMenuItem(
                         icon = "ℹ",
-                        title = "Tentang Aplikasi"
+                        title = "Tentang Aplikasi",
+                        selected = selectedMenu == "Tentang Aplikasi"
                     ) {
-                        openDrawerMenu(
-                            "Tentang Aplikasi",
-                            scope,
-                            drawerState,
-                            context
-                        )
+                        selectedMenu = "Tentang Aplikasi"
+                        scope.launch { drawerState.close() }
                     }
 
                     Spacer(Modifier.height(12.dp))
@@ -1316,6 +1313,12 @@ fun DashboardScreen(
 
             ResignationScreen(
                 account = account,
+                onBack = { selectedMenu = "Beranda" }
+            )
+
+        } else if (selectedMenu == "Tentang Aplikasi") {
+
+            AboutApplicationScreen(
                 onBack = { selectedMenu = "Beranda" }
             )
 
@@ -1919,6 +1922,104 @@ Spacer(Modifier.height(10.dp))
                     }
                 }
             }
+        }
+    }
+}
+
+// ======================================================
+// TENTANG APLIKASI
+// ======================================================
+
+@Composable
+private fun AboutApplicationScreen(onBack: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PSJLightBlue)
+            .verticalScroll(rememberScrollState())
+            .padding(18.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("TENTANG APLIKASI", modifier = Modifier.weight(1f), color = PSJDark, fontSize = 19.sp, fontWeight = FontWeight.ExtraBold)
+            TextButton(onClick = onBack) { Text("KEMBALI", color = PSJBlue, fontWeight = FontWeight.Bold) }
+        }
+        Spacer(Modifier.height(12.dp))
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp), color = Color.White, shadowElevation = 5.dp) {
+            Column(modifier = Modifier.padding(22.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                PSJLogo(Modifier.size(width = 170.dp, height = 92.dp))
+                Spacer(Modifier.height(12.dp))
+                Text("PSJ COMMUNITY", color = PSJBlue, fontSize = 23.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Pencari Spxinstant se-Jabodetabek", color = PSJDark, fontSize = 13.sp, textAlign = TextAlign.Center)
+                Spacer(Modifier.height(8.dp))
+                Text("SOLID • PROFESIONAL • MAJU", color = PSJGold, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        AboutInfoCard(title = "TENTANG PSJ COMMUNITY") {
+            Text("PSJ Community merupakan aplikasi resmi komunitas Pencari Spxinstant se-Jabodetabek. Aplikasi ini hadir untuk mendukung komunikasi, koordinasi, administrasi, kegiatan, dan pelayanan anggota dalam satu platform digital.", color = PSJMuted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "VISI") {
+            Text("Menjadikan PSJ sebagai komunitas yang solid, profesional, mandiri, dan terus berkembang melalui potensi serta keterampilan setiap anggota.", color = PSJMuted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "MISI") {
+            listOf(
+                "Mempererat solidaritas dan kekeluargaan antaranggota.",
+                "Mempermudah informasi dan koordinasi kegiatan komunitas.",
+                "Mendukung kegiatan sosial dan bantuan darurat melalui URC.",
+                "Mengembangkan potensi anggota dalam desain, editing, coding, marketing, fotografi, dan bidang lainnya.",
+                "Membangun peluang usaha serta kerja sama antaranggota."
+            ).forEachIndexed { index, item ->
+                Text("${index + 1}. $item", color = PSJMuted, fontSize = 13.sp, lineHeight = 20.sp, modifier = Modifier.padding(bottom = 7.dp))
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "FITUR APLIKASI") {
+            Text("Dashboard • Profil Anggota • KTA Digital • Data Anggota • Acara Komunitas • Absensi Digital • Kas Digital • Dokumentasi • Notifikasi • URC Darurat • Proposal Otomatis • Administrasi Keanggotaan", color = PSJMuted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "PENGELOLA") {
+            Text("Aplikasi dikelola oleh Super Admin dan Administrator PSJ Community untuk mendukung operasional serta pelayanan komunitas.", color = PSJMuted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), color = PSJDark) {
+            Column(modifier = Modifier.padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("VERSI APLIKASI", color = PSJGold, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(7.dp))
+                Text("v${BuildConfig.VERSION_NAME}", color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Build ${BuildConfig.VERSION_CODE}", color = Color.White.copy(alpha = 0.82f), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Spacer(Modifier.height(7.dp))
+                Text("Nomor versi diperbarui otomatis mengikuti APK terbaru yang terpasang.", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp, textAlign = TextAlign.Center, lineHeight = 17.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "PENGEMBANGAN & HAK CIPTA") {
+            Text("Dikembangkan untuk mendukung digitalisasi dan kemajuan komunitas Pencari Spxinstant se-Jabodetabek.\n\n© 2025–2026 PSJ Community. Hak cipta dilindungi.", color = PSJMuted, fontSize = 13.sp, lineHeight = 21.sp)
+        }
+        Spacer(Modifier.height(12.dp))
+        AboutInfoCard(title = "MEDIA SOSIAL RESMI") {
+            Text("TikTok: @pencari_spxinstant_", color = PSJMuted, fontSize = 13.sp)
+            Spacer(Modifier.height(5.dp))
+            Text("Instagram: @pencari_spxinstant", color = PSJMuted, fontSize = 13.sp)
+        }
+        Spacer(Modifier.height(18.dp))
+        Text("SATU KOMUNITAS • SATU KELUARGA • TUMBUH BERSAMA", color = PSJBlue, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+@Composable
+private fun AboutInfoCard(title: String, content: @Composable ColumnScope.() -> Unit) {
+    Surface(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp), color = Color.White, shadowElevation = 2.dp) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(title, color = PSJBlue, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(9.dp))
+            content()
         }
     }
 }
