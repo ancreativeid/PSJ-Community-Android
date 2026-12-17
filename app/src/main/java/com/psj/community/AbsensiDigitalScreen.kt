@@ -128,10 +128,19 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         scope.launch {
             refreshing = true
             error = ""
-            attendanceRepo.getEventAttendance(event.id).onSuccess { attendance = it }
+            val attendanceResult = if (isAdmin) {
+                attendanceRepo.getEventAttendance(event.id)
+            } else {
+                attendanceRepo.getMemberEventAttendance(event.id, account.memberId)
+            }
+            attendanceResult.onSuccess { attendance = it }
                 .onFailure { error = it.message ?: "Gagal memuat absensi anggota." }
-            guestRepo.getGuests(event.id).onSuccess { guests = it }
-                .onFailure { if (error.isBlank()) error = "Data tamu belum dapat dibaca: " + (it.message ?: "akses ditolak") }
+            if (isAdmin) {
+                guestRepo.getGuests(event.id).onSuccess { guests = it }
+                    .onFailure { if (error.isBlank()) error = "Data tamu belum dapat dibaca: " + (it.message ?: "akses ditolak") }
+            } else {
+                guests = emptyList()
+            }
             refreshing = false
         }
     }
@@ -328,44 +337,61 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 when (tab) {
                     AttendanceTab.STATISTIK -> {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-                            item {
-                                AttendanceStatCard("Persentase Kehadiran", "$percentage%", "Berdasarkan $present anggota hadir dari ${members.size} anggota aktif")
-                            }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AttendanceStatCard("Total Anggota", members.size.toString(), "Anggota aktif", Modifier.weight(1f))
-                                    AttendanceStatCard("Hadir", present.toString(), "Sudah mengisi", Modifier.weight(1f))
+                            if (isAdmin) {
+                                item {
+                                    AttendanceStatCard("Persentase Kehadiran", "$percentage%", "Berdasarkan $present anggota hadir dari ${members.size} anggota aktif")
                                 }
-                            }
-                            item {
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    AttendanceStatCard("Tidak Hadir", absent.toString(), "Mengisi tidak hadir", Modifier.weight(1f))
-                                    AttendanceStatCard("Belum Isi", notFilled.toString(), "Belum mengirim", Modifier.weight(1f))
+                                item {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AttendanceStatCard("Total Anggota", members.size.toString(), "Anggota aktif", Modifier.weight(1f))
+                                        AttendanceStatCard("Hadir", present.toString(), "Sudah mengisi", Modifier.weight(1f))
+                                    }
                                 }
-                            }
-                            item {
-                                Text("Ekspor dan Bagikan Rekap", color = AttendanceDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
-                                Spacer(Modifier.height(8.dp))
-                                Button(onClick = { exportCsv() }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
-                                    Text("REKAP EXCEL (CSV)", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                item {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        AttendanceStatCard("Tidak Hadir", absent.toString(), "Mengisi tidak hadir", Modifier.weight(1f))
+                                        AttendanceStatCard("Belum Isi", notFilled.toString(), "Belum mengirim", Modifier.weight(1f))
+                                    }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                OutlinedButton(onClick = { exportPdf() }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
-                                    Text("REKAP PDF", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                item {
+                                    Text("Ekspor dan Bagikan Rekap", color = AttendanceDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = { exportCsv() }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+                                        Text("REKAP EXCEL (CSV)", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    OutlinedButton(onClick = { exportPdf() }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp)) {
+                                        Text("REKAP PDF", fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(onClick = { shareText(makeSummary(), "Bagikan rekap ke WhatsApp Grup") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16834A))) {
+                                        Text("BAGIKAN WHATSAPP KE GRUP", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    }
                                 }
-                                Spacer(Modifier.height(8.dp))
-                                Button(onClick = { shareText(makeSummary(), "Bagikan rekap ke WhatsApp Grup") }, modifier = Modifier.fillMaxWidth().height(50.dp), shape = RoundedCornerShape(12.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF16834A))) {
-                                    Text("BAGIKAN WHATSAPP KE GRUP", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                            } else {
+                                item {
+                                    val ownStatus = attendanceByMember[account.memberId]?.status ?: "BELUM ISI"
+                                    AttendanceStatCard("Status Kehadiran Anda", ownStatus, "Untuk acara yang sedang dipilih")
                                 }
                             }
                         }
                     }
                     AttendanceTab.ANGGOTA -> {
                         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 14.dp)) {
-                            item { Text("Daftar seluruh anggota aktif PSJ", color = AttendanceMuted, fontSize = 13.sp) }
-                            items(members) { member ->
-                                val status = attendanceByMember[member.id]?.status ?: "BELUM ISI"
-                                AttendancePersonRow(member.id, member.name, status)
+                            if (isAdmin) {
+                                item { Text("Daftar seluruh anggota aktif PSJ", color = AttendanceMuted, fontSize = 13.sp) }
+                                items(members) { member ->
+                                    val status = attendanceByMember[member.id]?.status ?: "BELUM ISI"
+                                    AttendancePersonRow(member.id, member.name, status)
+                                }
+                            } else {
+                                item { Text("Status absensi pribadi", color = AttendanceMuted, fontSize = 13.sp) }
+                                val ownMember = members.firstOrNull { it.id == account.memberId }
+                                if (ownMember != null) {
+                                    AttendancePersonRow(ownMember.id, ownMember.name, attendanceByMember[ownMember.id]?.status ?: "BELUM ISI")
+                                } else {
+                                    item { Text("Profil anggota tidak ditemukan.", color = AttendanceMuted) }
+                                }
                             }
                         }
                     }
