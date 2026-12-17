@@ -308,7 +308,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                         repository.submitReport(report).fold(
                             onSuccess = { reportId ->
                                 message = "Laporan berhasil disimpan. Bagikan ke grup WhatsApp URC PSJ untuk mempercepat respons."
-                                val shareText = """\uD83D\uDEA8 LAPORAN URC DARURAT PSJ
+                                val shareText = """🚨 LAPORAN URC DARURAT PSJ
 ID: ${reportId.takeLast(8).uppercase(Locale.ROOT)}
 Pelapor: ${account.displayName} (${account.memberId})
 Jenis bantuan: $selectedType
@@ -351,6 +351,9 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
                     Text(report.emergencyType.uppercase(), color = UrcRed, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Text(report.memberName + " • " + report.memberId, color = UrcDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(report.location, color = UrcMuted, fontSize = 13.sp)
+            if (report.locationNote.isNotBlank()) Text("Patokan: " + report.locationNote, color = UrcMuted, fontSize = 12.sp)
+            Text("Urgensi: " + report.urgency, color = UrcRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text("Jumlah orang: " + report.peopleCount, color = UrcMuted, fontSize = 12.sp)
                 }
                 Surface(color = when (report.status) {
                     "Bantuan Selesai" -> Color(0xFFE8F5E9)
