@@ -1190,18 +1190,7 @@ fun DashboardScreen(
                         }
                     }
 
-                    Spacer(Modifier.height(20.dp))
 
-                    Text(
-                        "PSJ COMMUNITY V2.0",
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(bottom = 18.dp),
-                        color = PSJMuted,
-                        fontSize = 10.sp,
-                        textAlign = TextAlign.Center,
-                        fontWeight = FontWeight.Bold
-                    )
                 }
             }
         }
