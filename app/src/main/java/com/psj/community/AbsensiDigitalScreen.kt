@@ -37,10 +37,10 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-private val AttendanceBlue = Color(0xFF0756A5)
-private val AttendanceDark = Color(0xFF172B4D)
-private val AttendanceMuted = Color(0xFF52657D)
-private val AttendanceBg = Color(0xFFEAF3FC)
+private val AttendanceBlue = Color(0xFFF01868)
+private val AttendanceDark = Color(0xFF171317)
+private val AttendanceMuted = Color(0xFF665D64)
+private val AttendanceBg = Color(0xFFFFF5F8)
 
 private data class PSJGuestAttendance(
     val id: String = "",
@@ -222,7 +222,7 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         val event = selectedEvent ?: return
         val pdf = PdfDocument()
         val paint = Paint().apply { textSize = 11f; color = android.graphics.Color.BLACK }
-        val titlePaint = Paint().apply { textSize = 16f; isFakeBoldText = true; color = android.graphics.Color.rgb(7, 86, 165) }
+        val titlePaint = Paint().apply { textSize = 16f; isFakeBoldText = true; color = android.graphics.Color.rgb(240, 24, 104) }
         val lines = makeSummary().lines()
         try {
             val pageWidth = 595
