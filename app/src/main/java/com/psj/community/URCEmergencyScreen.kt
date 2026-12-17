@@ -35,10 +35,10 @@ import com.psj.community.data.repository.PSJEmergencyRepository
 import kotlinx.coroutines.launch
 import java.util.Locale
 
-private val UrcBlue = Color(0xFF0756A5)
-private val UrcPale = Color(0xFFEAF3FC)
-private val UrcDark = Color(0xFF172B4D)
-private val UrcMuted = Color(0xFF52657D)
+private val UrcBlue = Color(0xFFF01868)
+private val UrcPale = Color(0xFFFFF5F8)
+private val UrcDark = Color(0xFF171317)
+private val UrcMuted = Color(0xFF665D64)
 private val UrcRed = Color(0xFFB3261E)
 private val UrcTypes = listOf("Kecelakaan / insiden di jalan", "Kendaraan mogok", "Ban bocor", "Kerusakan kendaraan", "Kesehatan / pertolongan", "Gangguan keamanan", "Kehilangan barang", "Tersesat / petunjuk lokasi", "Bantuan anggota PSJ", "Lainnya")
 private val UrcUrgencies = listOf("Darurat — perlu pertolongan segera", "Mendesak — perlu bantuan secepatnya", "Bantuan biasa — tidak mendesak")
