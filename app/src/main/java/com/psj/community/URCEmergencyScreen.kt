@@ -211,11 +211,10 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                     }
                 }
             }
-            if (!canManage) {
-                item {
+            item {
                     Surface(color = Color.White, shape = RoundedCornerShape(16.dp), shadowElevation = 2.dp) {
                         Column(Modifier.fillMaxWidth().padding(14.dp)) {
-                            Text("PANGGIL BANTUAN DARURAT", color = UrcDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("FORMULIR PERMINTAAN BANTUAN DARURAT", color = UrcDark, fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
                             Spacer(Modifier.height(10.dp))
                             Box {
                                 OutlinedButton(onClick = { showTypeMenu = true }, modifier = Modifier.fillMaxWidth()) {
@@ -251,7 +250,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                         }
                     }
                 }
-            } else {
+            if (canManage) {
                 item {
                     Surface(color = Color(0xFFE8F5E9), shape = RoundedCornerShape(14.dp)) {
                         Column(Modifier.fillMaxWidth().padding(13.dp)) {
