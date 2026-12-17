@@ -40,7 +40,8 @@ private val UrcPale = Color(0xFFEAF3FC)
 private val UrcDark = Color(0xFF172B4D)
 private val UrcMuted = Color(0xFF52657D)
 private val UrcRed = Color(0xFFB3261E)
-private val UrcTypes = listOf("Kecelakaan", "Kendaraan mogok", "Ban bocor", "Gangguan keamanan", "Kesehatan", "Kehilangan barang", "Darurat lainnya")
+private val UrcTypes = listOf("Kecelakaan / insiden di jalan", "Kendaraan mogok", "Ban bocor", "Kerusakan kendaraan", "Kesehatan / pertolongan", "Gangguan keamanan", "Kehilangan barang", "Tersesat / petunjuk lokasi", "Bantuan anggota PSJ", "Lainnya")
+private val UrcUrgencies = listOf("Darurat — perlu pertolongan segera", "Mendesak — perlu bantuan secepatnya", "Bantuan biasa — tidak mendesak")
 private val UrcStatuses = listOf("Menunggu Respons", "Sedang Ditangani", "Bantuan Selesai", "Dibatalkan")
 
 @Composable
@@ -51,7 +52,11 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     val memberRepository = remember { MemberRepository() }
     var selectedType by remember { mutableStateOf(UrcTypes.first()) }
     var locationText by remember { mutableStateOf("") }
+    var locationNote by remember { mutableStateOf("") }
     var description by remember { mutableStateOf("") }
+    var peopleCount by remember { mutableStateOf("1") }
+    var selectedUrgency by remember { mutableStateOf(UrcUrgencies[1]) }
+    var showUrgencyMenu by remember { mutableStateOf(false) }
     var emergencyContact by remember { mutableStateOf("") }
     var urcContacts by remember { mutableStateOf<List<PSJMemberProfile>>(emptyList()) }
     var contactsLoading by remember { mutableStateOf(true) }
@@ -221,9 +226,20 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                                     UrcTypes.forEach { type -> DropdownMenuItem(text = { Text(type) }, onClick = { selectedType = type; showTypeMenu = false }) }
                                 }
                             }
-                            OutlinedTextField(value = locationText, onValueChange = { locationText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi kejadian / koordinat") }, placeholder = { Text("Contoh: Jl. Raya Bogor atau -6.123456, 106.123456") }, maxLines = 3)
-                            OutlinedButton(onClick = { requestLocation() }, modifier = Modifier.fillMaxWidth()) { Text("⌖  AMBIL LOKASI SAYA", color = UrcBlue, fontWeight = FontWeight.Bold) }
-                            OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian") }, placeholder = { Text("Jelaskan kondisi dan bantuan yang dibutuhkan") }, maxLines = 4)
+                            OutlinedTextField(value = locationText, onValueChange = { locationText = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Lokasi kejadian (wajib)") }, placeholder = { Text("Contoh: Jl. Raya Bogor, Bekasi atau koordinat GPS") }, maxLines = 3)
+                            OutlinedButton(onClick = { requestLocation() }, modifier = Modifier.fillMaxWidth()) { Text("⌖  GUNAKAN LOKASI GPS", color = UrcBlue, fontWeight = FontWeight.Bold) }
+                            OutlinedTextField(value = locationNote, onValueChange = { locationNote = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Patokan / alamat tambahan (opsional)") }, placeholder = { Text("Dekat SPBU, nama gedung, arah jalan, dll.") }, maxLines = 2)
+                            Box {
+                                OutlinedButton(onClick = { showUrgencyMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                                    Text("Tingkat urgensi: $selectedUrgency", modifier = Modifier.weight(1f), textAlign = TextAlign.Start, color = UrcDark)
+                                    Text("⌄", color = UrcBlue)
+                                }
+                                DropdownMenu(expanded = showUrgencyMenu, onDismissRequest = { showUrgencyMenu = false }) {
+                                    UrcUrgencies.forEach { urgency -> DropdownMenuItem(text = { Text(urgency) }, onClick = { selectedUrgency = urgency; showUrgencyMenu = false }) }
+                                }
+                            }
+                            OutlinedTextField(value = peopleCount, onValueChange = { value -> peopleCount = value.filter(Char::isDigit).take(3) }, modifier = Modifier.fillMaxWidth(), label = { Text("Jumlah orang yang membutuhkan bantuan") }, placeholder = { Text("1") }, singleLine = true)
+                            OutlinedTextField(value = description, onValueChange = { description = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Keterangan kejadian & bantuan yang dibutuhkan") }, placeholder = { Text("Jelaskan kondisi secara singkat") }, maxLines = 4)
                             OutlinedTextField(value = emergencyContact, onValueChange = { emergencyContact = it }, modifier = Modifier.fillMaxWidth(), label = { Text("Kontak alternatif (opsional)") }, singleLine = true)
                             if (message.isNotBlank()) Text(message, color = UrcBlue, fontSize = 13.sp, modifier = Modifier.padding(top = 7.dp))
                             Spacer(Modifier.height(10.dp))
@@ -281,17 +297,37 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
     if (showConfirm) {
         AlertDialog(onDismissRequest = { if (!sending) showConfirm = false },
             title = { Text("Konfirmasi bantuan darurat") },
-            text = { Text("Kirim laporan " + selectedType + " dengan lokasi:\n" + locationText + "\n\nLokasi akan dibagikan kepada petugas URC untuk penanganan.") },
+            text = { Text("Jenis: $selectedType\nLokasi: $locationText\nUrgensi: $selectedUrgency\nJumlah orang: ${peopleCount.ifBlank { "1" }}\n\nPastikan informasi sudah benar sebelum dikirim ke petugas URC.") },
             confirmButton = {
                 TextButton(enabled = !sending, onClick = {
                     showConfirm = false
                     scope.launch {
                         sending = true
-                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = "", emergencyType = selectedType, location = locationText.trim(), description = description.trim(), emergencyContact = emergencyContact.trim())
+                        val memberPhone = memberRepository.getActiveMember(account.memberId).getOrNull()?.whatsapp.orEmpty()
+                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = memberPhone, emergencyType = selectedType, location = locationText.trim(), locationNote = locationNote.trim(), urgency = selectedUrgency, peopleCount = peopleCount.toIntOrNull()?.coerceAtLeast(1) ?: 1, description = description.trim(), emergencyContact = emergencyContact.trim())
                         repository.submitReport(report).fold(
-                            onSuccess = {
-                                message = "Permintaan bantuan berhasil dikirim ke URC."
-                                locationText = ""; description = ""; emergencyContact = ""
+                            onSuccess = { reportId ->
+                                message = "Laporan berhasil disimpan. Bagikan ke grup WhatsApp URC PSJ untuk mempercepat respons."
+                                val shareText = """\uD83D\uDEA8 LAPORAN URC DARURAT PSJ
+ID: ${reportId.takeLast(8).uppercase(Locale.ROOT)}
+Pelapor: ${account.displayName} (${account.memberId})
+Jenis bantuan: $selectedType
+Lokasi: ${locationText.trim()}
+Patokan: ${locationNote.ifBlank { "-" }}
+Urgensi: $selectedUrgency
+Jumlah orang: ${peopleCount.ifBlank { "1" }}
+Keterangan: ${description.ifBlank { "-" }}
+Kontak alternatif: ${emergencyContact.ifBlank { "-" }}
+Status: MENUNGGU RESPONS
+
+Mohon bantuan anggota URC terdekat.\nPSJ COMMUNITY"""
+                                try {
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply { type = "text/plain"; putExtra(Intent.EXTRA_TEXT, shareText) }
+                                    context.startActivity(Intent.createChooser(shareIntent, "Bagikan laporan ke grup WhatsApp URC PSJ"))
+                                } catch (_: Exception) {
+                                    message = "Laporan tersimpan. WhatsApp tidak dapat dibuka; bagikan dari riwayat laporan."
+                                }
+                                locationText = ""; locationNote = ""; description = ""; emergencyContact = ""; peopleCount = "1"; selectedUrgency = UrcUrgencies[1]
                                 reloadKey++
                             },
                             onFailure = { message = it.localizedMessage ?: "Gagal mengirim permintaan." }
