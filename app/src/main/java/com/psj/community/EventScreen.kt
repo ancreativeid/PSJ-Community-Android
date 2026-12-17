@@ -1,6 +1,16 @@
 
 package com.psj.community
 
+import android.content.Context
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.foundation.background
@@ -36,6 +46,7 @@ fun EventScreen(
     val eventRepo = remember { PSJEventRepository() }
     val attendanceRepo = remember { PSJAttendanceRepository() }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
 
     val isAdmin = account.role == "admin" ||
             account.role == "super_admin"
@@ -59,6 +70,10 @@ fun EventScreen(
     var endTime by remember { mutableStateOf("") }
     var location by remember { mutableStateOf("") }
     var flyerUrl by remember { mutableStateOf("") }
+    var selectedFlyerUri by remember { mutableStateOf<Uri?>(null) }
+    val flyerPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.GetContent()
+    ) { uri -> selectedFlyerUri = uri }
     var attendanceEnabled by remember { mutableStateOf(true) }
 
     // Form absensi
@@ -100,6 +115,7 @@ fun EventScreen(
         endTime = event?.endTime ?: ""
         location = event?.location ?: ""
         flyerUrl = event?.flyerUrl ?: ""
+        selectedFlyerUri = null
         attendanceEnabled = event?.attendanceEnabled ?: true
         showForm = true
     }
@@ -720,12 +736,40 @@ fun EventScreen(
                         label = { Text("Lokasi") },
                         modifier = Modifier.fillMaxWidth()
                     )
-                    OutlinedTextField(
-                        value = flyerUrl,
-                        onValueChange = { flyerUrl = it },
-                        label = { Text("Link Flyer (opsional)") },
-                        modifier = Modifier.fillMaxWidth()
+                    Text("BANNER / POSTER ACARA", fontWeight = FontWeight.Bold)
+                    Text(
+                        "Pilih gambar langsung dari galeri HP. URL gambar tidak perlu diisi.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                    val flyerPreview: Any? = selectedFlyerUri ?: flyerUrl.takeIf { it.isNotBlank() }
+                    if (flyerPreview != null) {
+                        AsyncImage(
+                            model = flyerPreview,
+                            contentDescription = "Preview banner acara",
+                            modifier = Modifier.fillMaxWidth().height(160.dp),
+                            contentScale = ContentScale.Fit
+                        )
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = { flyerPicker.launch("image/*") },
+                            modifier = Modifier.weight(1f),
+                            enabled = !saving,
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF01868))
+                        ) {
+                            Text(if (selectedFlyerUri != null || flyerUrl.isNotBlank()) "GANTI GAMBAR" else "PILIH DARI GALERI")
+                        }
+                        if (selectedFlyerUri != null || flyerUrl.isNotBlank()) {
+                            OutlinedButton(
+                                onClick = { selectedFlyerUri = null; flyerUrl = "" },
+                                enabled = !saving
+                            ) { Text("HAPUS") }
+                        }
+                    }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
@@ -756,37 +800,42 @@ fun EventScreen(
 
                         saving = true
                         val old = editingEvent
-
-                        val event = PSJEvent(
-                            id = old?.id ?: "",
-                            title = title.trim(),
-                            description = description.trim(),
-                            date = date.trim(),
-                            startTime = startTime.trim(),
-                            endTime = endTime.trim(),
-                            location = location.trim(),
-                            flyerUrl = flyerUrl.trim(),
-                            attendanceEnabled = attendanceEnabled,
-                            createdBy = old?.createdBy
-                                ?: account.memberId.ifBlank { account.email }
-                        )
-
                         scope.launch {
-                            val result = if (old == null) {
-                                eventRepo.addEvent(event)
-                            } else {
-                                eventRepo.updateEvent(event)
-                            }
+                            try {
+                                val finalFlyerUrl = selectedFlyerUri?.let { uri ->
+                                    uploadEventFlyerToCloudinary(context, uri)
+                                } ?: flyerUrl.trim()
 
-                            result.onSuccess {
-                                showForm = false
-                                error = ""
-                                loadEvents()
-                            }.onFailure {
-                                error = it.message ?: "Gagal menyimpan acara."
-                            }
+                                val event = PSJEvent(
+                                    id = old?.id ?: "",
+                                    title = title.trim(),
+                                    description = description.trim(),
+                                    date = date.trim(),
+                                    startTime = startTime.trim(),
+                                    endTime = endTime.trim(),
+                                    location = location.trim(),
+                                    flyerUrl = finalFlyerUrl,
+                                    attendanceEnabled = attendanceEnabled,
+                                    createdBy = old?.createdBy
+                                        ?: account.memberId.ifBlank { account.email }
+                                )
+                                val result = if (old == null) eventRepo.addEvent(event)
+                                    else eventRepo.updateEvent(event)
 
-                            saving = false
+                                result.onSuccess {
+                                    flyerUrl = finalFlyerUrl
+                                    selectedFlyerUri = null
+                                    showForm = false
+                                    error = ""
+                                    loadEvents()
+                                }.onFailure {
+                                    error = it.message ?: "Gagal menyimpan acara."
+                                }
+                            } catch (e: Exception) {
+                                error = e.localizedMessage ?: "Gagal mengunggah banner acara."
+                            } finally {
+                                saving = false
+                            }
                         }
                     }
                 ) {
@@ -836,5 +885,53 @@ fun EventScreen(
                 }
             }
         )
+    }
+}
+
+
+private suspend fun uploadEventFlyerToCloudinary(
+    context: Context,
+    imageUri: Uri
+): String = withContext(Dispatchers.IO) {
+    val cloudName = "c87qsnqe"
+    val uploadPreset = "psj_flyer_unsigned"
+    val boundary = "PSJUploadBoundary" + System.currentTimeMillis()
+    val connection = (URL("https://api.cloudinary.com/v1_1/" + cloudName + "/image/upload")
+        .openConnection() as HttpURLConnection).apply {
+        requestMethod = "POST"
+        doOutput = true
+        connectTimeout = 30000
+        readTimeout = 60000
+        setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary)
+    }
+    try {
+        connection.outputStream.buffered().use { output ->
+            fun writeText(name: String, value: String) {
+                output.write(("--" + boundary + "\r\n").toByteArray())
+                output.write(("Content-Disposition: form-data; name=\"" + name + "\"\r\n\r\n").toByteArray())
+                output.write(value.toByteArray())
+                output.write("\r\n".toByteArray())
+            }
+            writeText("upload_preset", uploadPreset)
+            val mimeType = context.contentResolver.getType(imageUri) ?: "image/jpeg"
+            output.write(("--" + boundary + "\r\n").toByteArray())
+            output.write("Content-Disposition: form-data; name=\"file\"; filename=\"psj_event_banner\"\r\n".toByteArray())
+            output.write(("Content-Type: " + mimeType + "\r\n\r\n").toByteArray())
+            context.contentResolver.openInputStream(imageUri)?.use { input ->
+                input.copyTo(output)
+            } ?: throw Exception("Gambar dari galeri tidak dapat dibaca.")
+            output.write(("\r\n--" + boundary + "--\r\n").toByteArray())
+        }
+        val status = connection.responseCode
+        val response = (if (status in 200..299) connection.inputStream else connection.errorStream)
+            ?.bufferedReader()?.use { it.readText() }.orEmpty()
+        if (status !in 200..299) {
+            val detail = runCatching { JSONObject(response).optJSONObject("error")?.optString("message") }.getOrNull()
+            throw Exception(detail?.takeIf { it.isNotBlank() } ?: "Upload banner gagal (HTTP " + status + ").")
+        }
+        JSONObject(response).optString("secure_url").takeIf { it.isNotBlank() }
+            ?: throw Exception("Cloudinary tidak mengembalikan alamat gambar.")
+    } finally {
+        connection.disconnect()
     }
 }
