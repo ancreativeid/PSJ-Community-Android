@@ -134,6 +134,11 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val isTreasurer = account.memberId.equals("PSJ-006", ignoreCase = true) &&
         uid == KAS_ADMIN_UID
     val canManage = isSuperAdmin || isTreasurer
+    var showInternal by remember { mutableStateOf(false) }
+    if (showInternal) {
+        KasInternalScreen(account = account, onBack = { showInternal = false })
+        return
+    }
     val categories = listOf("bulanan" to "Bulanan", "anniversary" to "Anniversary", "solidaritas" to "Solidaritas")
     var category by remember { mutableStateOf("anniversary") }
     var rows by remember { mutableStateOf<List<KasTransaction>>(emptyList()) }
@@ -188,6 +193,13 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             categories.forEach { (key, title) ->
                 FilterChip(selected = category == key, onClick = { category = key }, label = { Text(title, fontSize = 11.sp) })
+            }
+            if (isTreasurer) {
+                FilterChip(
+                    selected = false,
+                    onClick = { showInternal = true },
+                    label = { Text("Dana Internal", fontSize = 11.sp) }
+                )
             }
         }
         Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
