@@ -90,7 +90,7 @@
     },
     "kas": {
       ".read": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('status').val() === 'active')",
-      ".write": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (auth != null && auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('memberId').val() === 'PSJ-006' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))"
+      ".write": "auth != null && auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('memberId').val() === 'PSJ-006' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'"
     },
     "proposals": {
       ".read": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active' && root.child('members').child('active').child(root.child('accounts').child(auth.uid).child('memberId').val()).child('role').val() === 'admin')",
