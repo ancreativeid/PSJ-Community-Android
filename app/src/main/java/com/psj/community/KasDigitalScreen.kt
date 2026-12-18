@@ -107,7 +107,7 @@ private class KasRepository {
         PSJNotificationApi.dispatch(
             title = "Pembaruan KAS ${row.category.uppercase()}",
             message = "${row.type}: transaksi kas baru telah dicatat.",
-            type = "kas", targetMenu = "KAS DIGITAL", audience = "all",
+            type = "kas", targetMenu = "Kas Digital", audience = "all",
             eventKey = "kas-${row.category}-$id"
         )
         return id
