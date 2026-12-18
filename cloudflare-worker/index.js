@@ -1,3 +1,4 @@
+// Notification integration deployment validation.
 // ============================================================
 // PSJ COMMUNITY V2
 // CLOUDFLARE WORKER — COMPLETE REPLACEMENT
