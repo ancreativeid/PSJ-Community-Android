@@ -1932,6 +1932,22 @@ async function processRegistrationApproval(
 
     databaseCommitted = true;
 
+    // Notify the newly approved member after account and member records are committed.
+    try {
+      await notifySpecificUid(
+        env,
+        uid,
+        "Pendaftaran PSJ Disetujui",
+        "Selamat bergabung, " + displayName + ". ID anggota Anda: " + memberId + ".",
+        "membership",
+        "PROFIL PSJ",
+        "member-approved-" + registrationId,
+        SUPER_ADMIN_UID
+      );
+    } catch (notificationError) {
+      console.error("Member approval notification failed:", notificationError.message);
+    }
+
     let emailSent = false;
 
     try {
@@ -2654,6 +2670,38 @@ async function dispatchPSJNotification(env, request, body) {
     devicesFailed: failed,
     stored: true
   });
+}
+
+
+async function notifySpecificUid(env, uid, title, message, type, targetMenu, eventKey, createdBy) {
+  const eventId = await notificationTokenKey(eventKey);
+  if (await dbGet(env, "notificationEvents/" + eventId)) return;
+  const notificationId = randomId();
+  const timestamp = now();
+  await dbPatch(env, "", {
+    ["notifications/" + uid + "/" + notificationId]: {
+      id: notificationId, title, message, type, targetMenu,
+      createdAt: timestamp, isRead: false, createdBy
+    },
+    ["notificationEvents/" + eventId]: {
+      notificationId, createdAt: timestamp, createdBy
+    }
+  });
+  const tokenRecords = await dbGet(env, "deviceTokens/" + uid) || {};
+  const entries = Object.entries(tokenRecords);
+  for (let i = 0; i < entries.length; i += 40) {
+    await Promise.all(entries.slice(i, i + 40).map(async ([key, record]) => {
+      if (!record || typeof record.token !== "string") return;
+      try {
+        const result = await sendFcmMessage(env, record.token, { title, message }, {
+          notificationId, title, message, type, targetMenu, createdAt: String(timestamp)
+        });
+        if (result.invalid) await dbDelete(env, "deviceTokens/" + uid + "/" + key);
+      } catch (error) {
+        console.error("FCM notification send failed:", error.message);
+      }
+    }));
+  }
 }
 
 // ============================================================
