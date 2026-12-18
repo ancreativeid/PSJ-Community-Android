@@ -3,6 +3,7 @@ package com.psj.community.data.repository
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.tasks.await
 
 class PSJEventRepository {
@@ -42,7 +43,10 @@ class PSJEventRepository {
             )
 
             ref.setValue(data).await()
-
+            PSJNotificationApi.dispatch(
+                title = "Acara PSJ Baru", message = "${data.title} • ${data.date} ${data.startTime}",
+                type = "event", targetMenu = "EVENT", audience = "all", eventKey = "event-created-$id"
+            )
             Result.success(id)
 
         } catch (e: Exception) {
@@ -70,7 +74,10 @@ class PSJEventRepository {
             )
 
             database.child(event.id).updateChildren(updates).await()
-
+            PSJNotificationApi.dispatch(
+                title = "Perubahan Acara PSJ", message = "${event.title} • ${event.date} ${event.startTime}",
+                type = "event", targetMenu = "EVENT", audience = "all", eventKey = "event-updated-${event.id}-${event.updatedAt}"
+            )
             Result.success(true)
 
         } catch (e: Exception) {
