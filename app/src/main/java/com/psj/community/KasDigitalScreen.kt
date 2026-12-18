@@ -62,6 +62,9 @@ private class KasRepository {
         val snap = root.child(category).child("transactions").get().await()
         return snap.children.mapNotNull { child ->
             val key = child.key ?: return@mapNotNull null
+            val deletedAt = child.child("deletedAt").getValue(Long::class.java)
+                ?: child.child("deletedAt").getValue(Double::class.java)?.toLong() ?: 0L
+            if (deletedAt > 0L) return@mapNotNull null
 
             // Baca setiap field langsung dari snapshot agar transaksi lama tetap tampil
             // meskipun ada field tambahan atau format nominal yang berbeda di Firebase.
@@ -120,7 +123,30 @@ private class KasRepository {
     }
 
     suspend fun delete(row: KasTransaction) {
-        root.child(row.category).child("transactions").child(row.id).removeValue().await()
+        require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
+        val transactionRef = root.child(row.category).child("transactions").child(row.id)
+        val current = transactionRef.get().await()
+        require(current.exists()) { "Transaksi tidak ditemukan atau sudah diarsipkan." }
+        val alreadyDeleted = current.child("deletedAt").getValue(Long::class.java)
+            ?: current.child("deletedAt").getValue(Double::class.java)?.toLong() ?: 0L
+        require(alreadyDeleted == 0L) { "Transaksi ini sudah diarsipkan." }
+        val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        require(uid == KAS_ADMIN_UID) { "Hanya Bendahara PSJ-006 yang dapat mengarsipkan transaksi." }
+        val now = System.currentTimeMillis()
+        val auditId = root.child("audit_log").push().key ?: error("ID audit gagal dibuat.")
+        val updates = mapOf<String, Any>(
+            "${row.category}/transactions/${row.id}/deletedAt" to now,
+            "${row.category}/transactions/${row.id}/deletedBy" to uid,
+            "${row.category}/transactions/${row.id}/deletionAction" to "ARCHIVED",
+            "audit_log/$auditId" to mapOf(
+                "id" to auditId, "action" to "KAS_TRANSACTION_ARCHIVED",
+                "category" to row.category, "transactionId" to row.id,
+                "type" to row.type, "amount" to row.amount, "date" to row.date,
+                "note" to row.note, "originalCreatedAt" to row.createdAt,
+                "originalCreatedBy" to row.createdBy, "deletedAt" to now, "deletedBy" to uid
+            )
+        )
+        root.updateChildren(updates).await()
     }
 
     // Clear legacy entries once so all three funds start at zero, as approved.
@@ -319,14 +345,14 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         AlertDialog(
             onDismissRequest = { pendingDelete = null },
             title = { Text("Konfirmasi Hapus Transaksi") },
-            text = { Text("Transaksi ${row.type.lowercase(Locale.ROOT)} sebesar ${kasRupiah(row.amount)} pada ${row.date} akan dihapus permanen. Lanjutkan hanya jika data ini memang salah dan sudah dicatat untuk arsip.") },
+            text = { Text("Transaksi ${row.type.lowercase(Locale.ROOT)} sebesar ${kasRupiah(row.amount)} pada ${row.date} akan diarsipkan dan tidak lagi dihitung pada saldo. Riwayat aslinya tetap disimpan untuk audit.") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {
                         try { repo.delete(row); pendingDelete = null; refresh() }
                         catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi."; pendingDelete = null }
                     }
-                }) { Text("Ya, Hapus", color = Color(0xFFB3261E)) }
+                }) { Text("Ya, Arsipkan", color = Color(0xFFB3261E)) }
             },
             dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
         )
