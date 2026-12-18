@@ -30,3 +30,5 @@ jobs:
 # Re-deploy latest notification-enabled Worker source.
 
 # Trigger validation for PSJ notification integration.
+
+# Include latest profile and resignation notification handlers.
