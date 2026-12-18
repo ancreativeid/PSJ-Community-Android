@@ -14,6 +14,8 @@ data class PSJEmergencyReport(
 
     val emergencyType: String = "",
     val location: String = "",
+    val latitude: Double = 0.0,
+    val longitude: Double = 0.0,
     val locationNote: String = "",
     val urgency: String = "Mendesak — perlu bantuan secepatnya",
     val peopleCount: Int = 1,
