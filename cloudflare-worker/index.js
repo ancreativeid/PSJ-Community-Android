@@ -263,7 +263,8 @@ async function getGoogleAccessToken(env) {
     iss: serviceAccount.client_email,
     scope:
       "https://www.googleapis.com/auth/userinfo.email " +
-      "https://www.googleapis.com/auth/firebase.database",
+      "https://www.googleapis.com/auth/firebase.database " +
+      "https://www.googleapis.com/auth/firebase.messaging",
     aud: GOOGLE_TOKEN_URL,
     iat: issuedAt,
     exp: issuedAt + 3600
