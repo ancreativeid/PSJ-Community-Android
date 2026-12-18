@@ -901,6 +901,7 @@ fun DashboardScreen(
                     val type = row.child("type").getValue(String::class.java).orEmpty()
                     val amount = row.child("amount").getValue(Long::class.java)
                         ?: row.child("amount").getValue(Double::class.java)?.toLong()
+                        ?: row.child("amount").getValue(String::class.java)?.trim()?.toLongOrNull()
                         ?: 0L
                     when (type.uppercase(Locale.ROOT)) {
                         "PEMASUKAN" -> income += amount
