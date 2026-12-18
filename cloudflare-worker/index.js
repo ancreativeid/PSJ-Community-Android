@@ -1940,7 +1940,7 @@ async function processRegistrationApproval(
         "Pendaftaran PSJ Disetujui",
         "Selamat bergabung, " + displayName + ". ID anggota Anda: " + memberId + ".",
         "membership",
-        "PROFIL PSJ",
+        "Profil PSJ",
         "member-approved-" + registrationId,
         SUPER_ADMIN_UID
       );
