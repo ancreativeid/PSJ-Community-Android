@@ -111,10 +111,13 @@ private class KasRepository {
             KasMember(id, name)
         }.sortedBy { it.id.substringAfter("-").toIntOrNull() ?: Int.MAX_VALUE }
     }
-    suspend fun add(row: KasTransaction): String {
-        val ref = root.child(row.category).child("transactions").push()
-        val id = ref.key ?: error("ID transaksi gagal dibuat.")
-        ref.setValue(row.copy(id = id)).await()
+    suspend fun add(row: KasTransaction, transactionId: String): String {
+        require(transactionId.isNotBlank()) { "ID transaksi tidak valid." }
+        require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
+        val ref = root.child(row.category).child("transactions").child(transactionId)
+        // Gunakan ID yang sama saat retry agar transaksi tidak tercatat dua kali.
+        ref.setValue(row.copy(id = transactionId)).await()
+        val id = transactionId
         // Transaksi sudah tersimpan. Kegagalan notifikasi tidak boleh dilaporkan
         // sebagai kegagalan simpan karena pengguna bisa mengulangi dan menggandakan transaksi.
         runCatching {
@@ -156,7 +159,9 @@ private class KasRepository {
                             "category" to row.category, "transactionId" to row.id,
                             "type" to row.type, "amount" to row.amount, "date" to row.date,
                             "note" to row.note, "originalCreatedAt" to row.createdAt,
-                            "originalCreatedBy" to row.createdBy, "deletedAt" to now, "deletedBy" to uid
+                            "originalCreatedBy" to row.createdBy,
+                            "originalData" to transaction.value,
+                            "deletedAt" to now, "deletedBy" to uid
                         )
                         Transaction.success(currentData)
                     } catch (e: Exception) {
@@ -186,22 +191,7 @@ private class KasRepository {
             .updateChildren(mapOf("proofUrl" to url, "proofPath" to "")).await()
     }
 
-    suspend fun seedInitialData() {
-        val anniversary = root.child("anniversary").child("transactions")
-        val solidarity = root.child("solidaritas").child("transactions")
-        if (!anniversary.get().await().exists()) {
-            val i = anniversary.push()
-            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "anniversary", type = "PEMASUKAN", amount = 339050L, createdAt = System.currentTimeMillis())).await()
-            val o = anniversary.push()
-            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "anniversary", type = "PENGELUARAN", amount = 50000L, date = "2026-11-19", note = "BERPATISIPASI PARA OJOL", createdAt = System.currentTimeMillis())).await()
-        }
-        if (!solidarity.get().await().exists()) {
-            val i = solidarity.push()
-            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "solidaritas", type = "PEMASUKAN", amount = 800000L, createdAt = System.currentTimeMillis())).await()
-            val o = solidarity.push()
-            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "solidaritas", type = "PENGELUARAN", amount = 500000L, note = "bantuan dari solidaritas", createdAt = System.currentTimeMillis())).await()
-        }
-    }
+
 }
 
 private fun isValidKasDate(value: String): Boolean {
@@ -244,6 +234,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var uploadingId by remember { mutableStateOf("") }
     var newProofUri by remember { mutableStateOf<Uri?>(null) }
     var savingNewTransaction by remember { mutableStateOf(false) }
+    var pendingKasTransactionId by remember { mutableStateOf("") }
     var pendingDelete by remember { mutableStateOf<KasTransaction?>(null) }
 
     fun refresh() {
@@ -384,7 +375,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         var friendName by remember { mutableStateOf("") }
         var dialogError by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } },
+            onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null; pendingKasTransactionId = "" } },
             title = { Text("Tambah Transaksi") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -436,7 +427,22 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             val proofUrl = if (type == "PENGELUARAN") {
                                 repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
                             } else ""
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, memberId = selectedMember?.id.orEmpty(), memberName = selectedMember?.name ?: if (allFriendMode) friendName.trim() else "", createdAt = System.currentTimeMillis(), createdBy = uid))
+                            if (pendingKasTransactionId.isBlank()) {
+                                pendingKasTransactionId = FirebaseDatabase.getInstance(KAS_DB_URL).reference
+                                    .child("kas").child(category).child("transactions").push().key
+                                    ?: error("ID transaksi gagal dibuat.")
+                            }
+                            repo.add(
+                                KasTransaction(
+                                    category = category, type = type, amount = value, date = date,
+                                    note = note.trim(), proofUrl = proofUrl,
+                                    memberId = selectedMember?.id.orEmpty(),
+                                    memberName = selectedMember?.name ?: if (allFriendMode) friendName.trim() else "",
+                                    createdAt = System.currentTimeMillis(), createdBy = uid
+                                ),
+                                pendingKasTransactionId
+                            )
+                            pendingKasTransactionId = ""
                             showAdd = false
                             newProofUri = null
                             refresh()
@@ -445,7 +451,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     }
                 }, enabled = !savingNewTransaction) { Text(if (savingNewTransaction) "Mengunggah..." else "Simpan") }
             },
-            dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null; pendingKasTransactionId = "" } }, enabled = !savingNewTransaction) { Text("Batal") } }
         )
     }
     if (showMemberPicker) {
