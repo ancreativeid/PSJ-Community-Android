@@ -143,6 +143,7 @@ private class InternalFundRepository {
         return income - expense
     }
 
+    // Run at the shared /kas parent so balance checks and paired ledger writes commit atomically.
     private suspend fun atomicKasUpdate(change: (MutableData) -> Unit) {
         suspendCancellableCoroutine<Unit> { continuation ->
             var validationError: String? = null
