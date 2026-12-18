@@ -1717,6 +1717,20 @@ async function processRegistrationAdminVerification(env, body) {
 
     try {
       await dbConditionalPut(env, path, updated, current.etag);
+      if (approved) {
+        try {
+          await notifySpecificUid(
+            env, SUPER_ADMIN_UID,
+            "Pendaftaran Anggota Menunggu Persetujuan",
+            cleanString(registration.name, 120) + " telah lolos verifikasi Admin.",
+            "membership", "Verifikasi Pendaftaran",
+            "registration-admin-verified-" + registrationId,
+            SUPER_ADMIN_UID
+          );
+        } catch (notificationError) {
+          console.error("Registration review notification failed:", notificationError.message);
+        }
+      }
       return success({
         message: approved
           ? "Verifikasi Admin berhasil. Menunggu keputusan Super Admin."
