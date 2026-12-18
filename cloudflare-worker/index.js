@@ -2532,8 +2532,7 @@ async function sendFcmMessage(env, token, notification, data) {
             priority: "high",
             notification: {
               channel_id: "psj_updates",
-              sound: "default",
-              click_action: "FLUTTER_NOTIFICATION_CLICK"
+              sound: "default"
             }
           }
         }
@@ -2642,6 +2641,7 @@ async function dispatchPSJNotification(env, request, body) {
     message,
     type,
     targetMenu,
+    psj_target_menu: targetMenu,
     createdAt: String(timestamp)
   };
 
@@ -2695,7 +2695,7 @@ async function notifySpecificUid(env, uid, title, message, type, targetMenu, eve
       if (!record || typeof record.token !== "string") return;
       try {
         const result = await sendFcmMessage(env, record.token, { title, message }, {
-          notificationId, title, message, type, targetMenu, createdAt: String(timestamp)
+          notificationId, title, message, type, targetMenu, psj_target_menu: targetMenu, createdAt: String(timestamp)
         });
         if (result.invalid) await dbDelete(env, "deviceTokens/" + uid + "/" + key);
       } catch (error) {
