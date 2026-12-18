@@ -92,6 +92,44 @@
     "publishedProposals": {
       ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active') || root.child('accounts').child(auth.uid).child('status').val() === 'active')",
       ".write": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))"
+    },
+    "emergencyReports": {
+      ".read": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active' && root.child('members').child('active').child(root.child('accounts').child(auth.uid).child('memberId').val()).child('role').val() === 'admin') || (auth != null && root.child('accounts').child(auth.uid).child('status').val() === 'active' && query.orderByChild === 'memberId' && query.equalTo === root.child('accounts').child(auth.uid).child('memberId').val())",
+      ".indexOn": [
+        "memberId"
+      ],
+      "$reportId": {
+        ".write": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active' && root.child('members').child('active').child(root.child('accounts').child(auth.uid).child('memberId').val()).child('role').val() === 'admin') || (!data.exists() && (auth != null && root.child('accounts').child(auth.uid).child('status').val() === 'active') && newData.child('id').val() === $reportId && newData.child('memberId').val() === root.child('accounts').child(auth.uid).child('memberId').val() && newData.child('status').val() === 'Menunggu Respons' && newData.child('emergencyType').isString() && newData.child('location').isString() && newData.child('createdAt').isNumber() && newData.child('updatedAt').isNumber())"
+      }
+    },
+    "guest_attendance": {
+      "$eventId": {
+        ".read": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active' && root.child('members').child('active').child(root.child('accounts').child(auth.uid).child('memberId').val()).child('role').val() === 'admin')",
+        ".write": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active' && root.child('members').child('active').child(root.child('accounts').child(auth.uid).child('memberId').val()).child('role').val() === 'admin')",
+        "$guestId": {
+          ".validate": "newData.child('id').val() === $guestId && newData.child('eventId').val() === $eventId && newData.child('guestName').isString() && newData.child('guestName').val().length > 0 && newData.child('community').isString() && newData.child('community').val().length > 0 && (newData.child('status').val() === 'HADIR' || newData.child('status').val() === 'TIDAK HADIR') && newData.child('submittedAt').isNumber()"
+        }
+      }
+    },
+    "notifications": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && root.child('accounts').child(auth.uid).child('status').val() === 'active'",
+        "$notificationId": {
+          "isRead": {
+            ".write": "auth != null && auth.uid === $uid && root.child('accounts').child(auth.uid).child('status').val() === 'active' && data.exists() && newData.isBoolean()"
+          }
+        }
+      }
+    },
+    "app_config": {
+      "qris": {
+        ".read": "(auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || auth != null && root.child('accounts').child(auth.uid).child('status').val() === 'active')",
+        ".write": "auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3'"
+      }
+    },
+    "kasbon_pribadi": {
+      ".read": "auth != null && auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('memberId').val() === 'PSJ-006' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'",
+      ".write": "auth != null && auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('memberId').val() === 'PSJ-006' && root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'"
     }
   }
 }
