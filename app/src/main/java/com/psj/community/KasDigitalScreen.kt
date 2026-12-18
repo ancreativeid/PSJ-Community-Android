@@ -34,6 +34,8 @@ import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
 import java.util.Locale
 
 private const val KAS_DB_URL = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -104,12 +106,16 @@ private class KasRepository {
         val ref = root.child(row.category).child("transactions").push()
         val id = ref.key ?: error("ID transaksi gagal dibuat.")
         ref.setValue(row.copy(id = id)).await()
-        PSJNotificationApi.dispatch(
-            title = "Pembaruan KAS ${row.category.uppercase()}",
-            message = "${row.type}: transaksi kas baru telah dicatat.",
-            type = "kas", targetMenu = "Kas Digital", audience = "all",
-            eventKey = "kas-${row.category}-$id"
-        )
+        // Transaksi sudah tersimpan. Kegagalan notifikasi tidak boleh dilaporkan
+        // sebagai kegagalan simpan karena pengguna bisa mengulangi dan menggandakan transaksi.
+        runCatching {
+            PSJNotificationApi.dispatch(
+                title = "Pembaruan KAS ${row.category.uppercase()}",
+                message = "${row.type}: transaksi kas baru telah dicatat.",
+                type = "kas", targetMenu = "Kas Digital", audience = "all",
+                eventKey = "kas-${row.category}-$id"
+            )
+        }
         return id
     }
 
@@ -155,6 +161,13 @@ private class KasRepository {
     }
 }
 
+private fun isValidKasDate(value: String): Boolean {
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val position = ParsePosition(0)
+    val parsed = format.parse(value, position)
+    return parsed != null && position.index == value.length && format.format(parsed) == value
+}
+
 private fun kasRupiah(value: Long): String =
     NumberFormat.getCurrencyInstance(Locale("id", "ID")).format(value).replace(",00", "")
 
@@ -188,6 +201,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var uploadingId by remember { mutableStateOf("") }
     var newProofUri by remember { mutableStateOf<Uri?>(null) }
     var savingNewTransaction by remember { mutableStateOf(false) }
+    var pendingDelete by remember { mutableStateOf<KasTransaction?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -292,18 +306,30 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        try { repo.delete(row); refresh() }
-                                        catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi." }
-                                    }
-                                }) { Text("Hapus", color = Color(0xFFB3261E)) }
+                                TextButton(onClick = { pendingDelete = row }) { Text("Hapus", color = Color(0xFFB3261E)) }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { row ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Konfirmasi Hapus Transaksi") },
+            text = { Text("Transaksi ${row.type.lowercase(Locale.ROOT)} sebesar ${kasRupiah(row.amount)} pada ${row.date} akan dihapus permanen. Lanjutkan hanya jika data ini memang salah dan sudah dicatat untuk arsip.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try { repo.delete(row); pendingDelete = null; refresh() }
+                        catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi."; pendingDelete = null }
+                    }
+                }) { Text("Ya, Hapus", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
+        )
     }
 
     if (showAdd) {
@@ -356,7 +382,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 TextButton(onClick = {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
-                    else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (!isValidKasDate(date)) dialogError = "Tanggal tidak valid. Gunakan tanggal kalender yang benar dengan format YYYY-MM-DD."
                     else if (type == "PEMASUKAN" && !allFriendMode && selectedMember == null) dialogError = "Pilih nama anggota terlebih dahulu."
                     else if (type == "PEMASUKAN" && allFriendMode && friendName.isBlank()) dialogError = "Nama penyumbang All Friends PSJ wajib diisi."
                     else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
