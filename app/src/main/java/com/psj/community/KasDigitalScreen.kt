@@ -27,11 +27,17 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.repository.PSJNotificationApi
 import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -124,29 +130,51 @@ private class KasRepository {
 
     suspend fun delete(row: KasTransaction) {
         require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
-        val transactionRef = root.child(row.category).child("transactions").child(row.id)
-        val current = transactionRef.get().await()
-        require(current.exists()) { "Transaksi tidak ditemukan atau sudah diarsipkan." }
-        val alreadyDeleted = current.child("deletedAt").getValue(Long::class.java)
-            ?: current.child("deletedAt").getValue(Double::class.java)?.toLong() ?: 0L
-        require(alreadyDeleted == 0L) { "Transaksi ini sudah diarsipkan." }
         val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
         require(uid == KAS_ADMIN_UID) { "Hanya Bendahara PSJ-006 yang dapat mengarsipkan transaksi." }
         val now = System.currentTimeMillis()
         val auditId = root.child("audit_log").push().key ?: error("ID audit gagal dibuat.")
-        val updates = mapOf<String, Any>(
-            "${row.category}/transactions/${row.id}/deletedAt" to now,
-            "${row.category}/transactions/${row.id}/deletedBy" to uid,
-            "${row.category}/transactions/${row.id}/deletionAction" to "ARCHIVED",
-            "audit_log/$auditId" to mapOf(
-                "id" to auditId, "action" to "KAS_TRANSACTION_ARCHIVED",
-                "category" to row.category, "transactionId" to row.id,
-                "type" to row.type, "amount" to row.amount, "date" to row.date,
-                "note" to row.note, "originalCreatedAt" to row.createdAt,
-                "originalCreatedBy" to row.createdBy, "deletedAt" to now, "deletedBy" to uid
-            )
-        )
-        root.updateChildren(updates).await()
+        suspendCancellableCoroutine<Unit> { continuation ->
+            var validationError: String? = null
+            root.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    validationError = null
+                    return try {
+                        val transaction = currentData.child(row.category).child("transactions").child(row.id)
+                        require(transaction.value != null) { "Transaksi tidak ditemukan." }
+                        val deletedAt = when (val value = transaction.child("deletedAt").value) {
+                            is Number -> value.toLong()
+                            is String -> value.toLongOrNull() ?: 0L
+                            else -> 0L
+                        }
+                        require(deletedAt == 0L) { "Transaksi ini sudah diarsipkan." }
+                        transaction.child("deletedAt").value = now
+                        transaction.child("deletedBy").value = uid
+                        transaction.child("deletionAction").value = "ARCHIVED"
+                        currentData.child("audit_log").child(auditId).value = mapOf(
+                            "id" to auditId, "action" to "KAS_TRANSACTION_ARCHIVED",
+                            "category" to row.category, "transactionId" to row.id,
+                            "type" to row.type, "amount" to row.amount, "date" to row.date,
+                            "note" to row.note, "originalCreatedAt" to row.createdAt,
+                            "originalCreatedBy" to row.createdBy, "deletedAt" to now, "deletedBy" to uid
+                        )
+                        Transaction.success(currentData)
+                    } catch (e: Exception) {
+                        validationError = e.message
+                        Transaction.abort()
+                    }
+                }
+
+                override fun onComplete(error: DatabaseError?, committed: Boolean, currentData: com.google.firebase.database.DataSnapshot?) {
+                    if (!continuation.isActive) return
+                    when {
+                        error != null -> continuation.resumeWithException(error.toException())
+                        committed -> continuation.resume(Unit)
+                        else -> continuation.resumeWithException(IllegalStateException(validationError ?: "Arsip transaksi dibatalkan."))
+                    }
+                }
+            }, false)
+        }
     }
 
     // Clear legacy entries once so all three funds start at zero, as approved.
