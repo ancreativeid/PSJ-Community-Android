@@ -201,12 +201,33 @@ private fun PSJLogo(modifier: Modifier = Modifier) {
 // Ilustrasi resmi lima anggota PSJ dari aset yang diunggah ke repository.
 @Composable
 private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
-    Image(
-        painter = painterResource(id = R.drawable.psj_team_splash),
-        contentDescription = "Ilustrasi lima anggota PSJ",
-        modifier = modifier,
-        contentScale = ContentScale.Crop
-    )
+    BoxWithConstraints(modifier = modifier) {
+        Image(
+            painter = painterResource(id = R.drawable.psj_team_splash),
+            contentDescription = "Gambar anggota PSJ dari kiriman pengguna",
+            modifier = Modifier.fillMaxSize(),
+            contentScale = ContentScale.Crop
+        )
+
+        // Logo resmi PSJ ditempatkan kecil pada bagian dada masing-masing seragam.
+        val logoPositions = listOf(
+            0.39f to 0.30f,
+            0.68f to 0.35f,
+            0.29f to 0.59f,
+            0.56f to 0.59f,
+            0.81f to 0.67f
+        )
+        logoPositions.forEach { (x, y) ->
+            Image(
+                painter = painterResource(id = R.drawable.psj_logo),
+                contentDescription = "Logo PSJ pada seragam",
+                modifier = Modifier
+                    .offset(x = maxWidth * x, y = maxHeight * y)
+                    .size(width = 25.dp, height = 17.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
+    }
 }
 
 // ======================================================
