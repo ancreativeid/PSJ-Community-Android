@@ -18,10 +18,16 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.auth.FirebaseAuth
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
 import java.text.ParsePosition
@@ -101,58 +107,132 @@ private class InternalFundRepository {
         }.sortedByDescending { it.date }
     }
 
+    private fun MutableData.longValue(key: String): Long {
+        return when (val value = child(key).value) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+    }
+
+    private fun MutableData.activeBalance(source: String): Long {
+        val transactions = child(source).child("transactions")
+        var income = 0L
+        var expense = 0L
+        transactions.children.forEach { row ->
+            val deletedAt = when (val value = row.child("deletedAt").value) {
+                is Number -> value.toLong()
+                is String -> value.toLongOrNull() ?: 0L
+                else -> 0L
+            }
+            if (deletedAt > 0L) return@forEach
+            val amount = when (val value = row.child("amount").value) {
+                is Number -> value.toLong()
+                is String -> value.toLongOrNull() ?: 0L
+                else -> 0L
+            }
+            when (row.child("type").value?.toString()?.uppercase(Locale.ROOT)) {
+                "PEMASUKAN" -> income += amount
+                "PENGELUARAN" -> expense += amount
+            }
+        }
+        return income - expense
+    }
+
+    private suspend fun atomicKasUpdate(change: (MutableData) -> Unit) {
+        suspendCancellableCoroutine<Unit> { continuation ->
+            var validationError: String? = null
+            root.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    validationError = null
+                    return try {
+                        change(currentData)
+                        Transaction.success(currentData)
+                    } catch (e: Exception) {
+                        validationError = e.message
+                        Transaction.abort()
+                    }
+                }
+
+                override fun onComplete(error: DatabaseError?, committed: Boolean, currentData: DataSnapshot?) {
+                    if (!continuation.isActive) return
+                    when {
+                        error != null -> continuation.resumeWithException(error.toException())
+                        committed -> continuation.resume(Unit)
+                        else -> continuation.resumeWithException(
+                            IllegalStateException(validationError ?: "Data berubah atau transaksi dibatalkan. Muat ulang lalu coba kembali.")
+                        )
+                    }
+                }
+            }, false)
+        }
+    }
+
     suspend fun createLoan(member: InternalMember, source: String, amount: Long, date: String, note: String, uid: String) {
-        val available = balance(source)
+        require(source in listOf("bulanan", "anniversary", "solidaritas")) { "Sumber dana tidak valid." }
         require(amount > 0L) { "Nominal pinjaman harus lebih dari Rp0." }
-        require(amount <= available) { "Saldo " + sourceLabel(source) + " tidak mencukupi. Tersedia " + internalMoney(available) }
-        val loanRef = root.child("kas").child("dana_internal").child("loans").push()
-        val txRef = root.child("kas").child(source).child("transactions").push()
-        val loanId = loanRef.key ?: error("ID pinjaman gagal dibuat.")
-        val txId = txRef.key ?: error("ID transaksi gagal dibuat.")
+        val loanId = root.child("dana_internal").child("loans").push().key ?: error("ID pinjaman gagal dibuat.")
+        val txId = root.child(source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
         val now = System.currentTimeMillis()
-        val updates = mapOf<String, Any>(
-            "kas/dana_internal/loans/" + loanId to mapOf(
+
+        atomicKasUpdate { kas ->
+            val available = kas.activeBalance(source)
+            require(amount <= available) {
+                "Saldo " + sourceLabel(source) + " tidak mencukupi. Tersedia " + internalMoney(available)
+            }
+            val loans = kas.child("dana_internal").child("loans")
+            require(!loans.child(loanId).exists()) { "ID pinjaman sudah digunakan. Silakan coba kembali." }
+            val transactions = kas.child(source).child("transactions")
+            require(!transactions.child(txId).exists()) { "ID transaksi sudah digunakan. Silakan coba kembali." }
+
+            loans.child(loanId).value = mapOf(
                 "id" to loanId, "memberId" to member.id, "memberName" to member.name,
                 "source" to source, "amount" to amount, "remainingAmount" to amount,
                 "date" to date, "note" to note, "status" to "BELUM LUNAS",
                 "createdAt" to now, "createdBy" to uid
-            ),
-            "kas/" + source + "/transactions/" + txId to mapOf(
+            )
+            transactions.child(txId).value = mapOf(
                 "id" to txId, "category" to source, "type" to "PENGELUARAN", "amount" to amount,
                 "date" to date, "note" to ("PEMINJAMAN DANA INTERNAL - " + member.id + " / " + member.name + if (note.isBlank()) "" else " - " + note),
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loanId
             )
-        )
-        root.updateChildren(updates).await()
+        }
     }
 
     suspend fun repay(loan: InternalLoan, amount: Long, date: String, uid: String) {
-        require(amount > 0L && amount <= loan.remaining) { "Nominal pengembalian melebihi sisa pinjaman." }
-        val loanRef = root.child("kas").child("dana_internal").child("loans").child(loan.id)
-        val latest = loanRef.get().await()
-        val latestRemaining = latest.child("remainingAmount").getValue(Long::class.java)
-            ?: latest.child("remainingAmount").getValue(Double::class.java)?.toLong() ?: 0L
-        require(amount <= latestRemaining) { "Sisa pinjaman berubah. Muat ulang data." }
-        val repaymentRef = loanRef.child("repayments").push()
-        val txRef = root.child("kas").child(loan.source).child("transactions").push()
-        val repaymentId = repaymentRef.key ?: error("ID pengembalian gagal dibuat.")
-        val txId = txRef.key ?: error("ID transaksi gagal dibuat.")
-        val remaining = latestRemaining - amount
+        require(amount > 0L) { "Nominal pengembalian harus lebih dari Rp0." }
+        val loanRef = root.child("dana_internal").child("loans").child(loan.id)
+        val repaymentId = loanRef.child("repayments").push().key ?: error("ID pengembalian gagal dibuat.")
+        val txId = root.child(loan.source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
         val now = System.currentTimeMillis()
-        val updates = mapOf<String, Any>(
-            "kas/dana_internal/loans/" + loan.id + "/remainingAmount" to remaining,
-            "kas/dana_internal/loans/" + loan.id + "/status" to if (remaining == 0L) "LUNAS" else "BELUM LUNAS",
-            "kas/dana_internal/loans/" + loan.id + "/updatedAt" to now,
-            "kas/dana_internal/loans/" + loan.id + "/repayments/" + repaymentId to mapOf(
+
+        atomicKasUpdate { kas ->
+            val currentLoan = kas.child("dana_internal").child("loans").child(loan.id)
+            require(currentLoan.exists()) { "Data pinjaman tidak ditemukan." }
+            val source = currentLoan.child("source").value?.toString().orEmpty()
+            require(source in listOf("bulanan", "anniversary", "solidaritas")) { "Sumber dana pinjaman tidak valid." }
+            val latestRemaining = currentLoan.longValue("remainingAmount")
+            require(latestRemaining > 0L) { "Pinjaman ini sudah lunas." }
+            require(amount <= latestRemaining) {
+                "Sisa pinjaman berubah. Sisa terbaru: " + internalMoney(latestRemaining) + ". Muat ulang data."
+            }
+            val remaining = latestRemaining - amount
+            val transactions = kas.child(source).child("transactions")
+            require(!transactions.child(txId).exists()) { "ID transaksi sudah digunakan. Silakan coba kembali." }
+            require(!currentLoan.child("repayments").child(repaymentId).exists()) { "ID pengembalian sudah digunakan. Silakan coba kembali." }
+
+            currentLoan.child("remainingAmount").value = remaining
+            currentLoan.child("status").value = if (remaining == 0L) "LUNAS" else "BELUM LUNAS"
+            currentLoan.child("updatedAt").value = now
+            currentLoan.child("repayments").child(repaymentId).value = mapOf(
                 "id" to repaymentId, "amount" to amount, "date" to date, "createdAt" to now, "createdBy" to uid
-            ),
-            "kas/" + loan.source + "/transactions/" + txId to mapOf(
-                "id" to txId, "category" to loan.source, "type" to "PEMASUKAN", "amount" to amount,
+            )
+            transactions.child(txId).value = mapOf(
+                "id" to txId, "category" to source, "type" to "PEMASUKAN", "amount" to amount,
                 "date" to date, "note" to ("PENGEMBALIAN DANA INTERNAL - " + loan.memberId + " / " + loan.memberName),
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loan.id, "internalRepaymentId" to repaymentId
             )
-        )
-        root.updateChildren(updates).await()
+        }
     }
 }
 
