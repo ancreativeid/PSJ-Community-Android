@@ -26,6 +26,7 @@ fun NotificationScreen(
     uid: String,
     repository: PSJNotificationRepository,
     onUnreadCountChanged: (Int) -> Unit,
+    onOpenTarget: (String) -> Unit,
     onBack: () -> Unit
 ) {
     var notifications by remember { mutableStateOf<List<PSJNotification>>(emptyList()) }
@@ -92,11 +93,9 @@ fun NotificationScreen(
                 items(notifications, key = { it.id }) { item ->
                     Card(
                         modifier = Modifier.fillMaxWidth().clickable {
-                            if (!item.isRead) {
-                                scope.launch {
-                                    repository.markAsRead(uid, item.id)
-                                    refresh()
-                                }
+                            scope.launch {
+                                if (!item.isRead) repository.markAsRead(uid, item.id)
+                                onOpenTarget(item.targetMenu.ifBlank { "Beranda" })
                             }
                         },
                         colors = CardDefaults.cardColors(
