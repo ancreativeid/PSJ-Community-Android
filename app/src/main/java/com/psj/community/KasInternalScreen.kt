@@ -66,6 +66,7 @@ private fun memberField(s: DataSnapshot, vararg keys: String): String {
 
 private class InternalFundRepository {
     private val root = FirebaseDatabase.getInstance(INTERNAL_DB_URL).reference
+    private val kasRoot = root.child("kas")
 
     suspend fun members(): List<InternalMember> {
         val s = root.child("members").child("active").get().await()
@@ -145,7 +146,7 @@ private class InternalFundRepository {
     private suspend fun atomicKasUpdate(change: (MutableData) -> Unit) {
         suspendCancellableCoroutine<Unit> { continuation ->
             var validationError: String? = null
-            root.runTransaction(object : Transaction.Handler {
+            kasRoot.runTransaction(object : Transaction.Handler {
                 override fun doTransaction(currentData: MutableData): Transaction.Result {
                     validationError = null
                     return try {
@@ -174,8 +175,8 @@ private class InternalFundRepository {
     suspend fun createLoan(member: InternalMember, source: String, amount: Long, date: String, note: String, uid: String) {
         require(source in listOf("bulanan", "anniversary", "solidaritas")) { "Sumber dana tidak valid." }
         require(amount > 0L) { "Nominal pinjaman harus lebih dari Rp0." }
-        val loanId = root.child("dana_internal").child("loans").push().key ?: error("ID pinjaman gagal dibuat.")
-        val txId = root.child(source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
+        val loanId = kasRoot.child("dana_internal").child("loans").push().key ?: error("ID pinjaman gagal dibuat.")
+        val txId = kasRoot.child(source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
         val now = System.currentTimeMillis()
 
         atomicKasUpdate { kas ->
@@ -204,9 +205,9 @@ private class InternalFundRepository {
 
     suspend fun repay(loan: InternalLoan, amount: Long, date: String, uid: String) {
         require(amount > 0L) { "Nominal pengembalian harus lebih dari Rp0." }
-        val loanRef = root.child("dana_internal").child("loans").child(loan.id)
+        val loanRef = kasRoot.child("dana_internal").child("loans").child(loan.id)
         val repaymentId = loanRef.child("repayments").push().key ?: error("ID pengembalian gagal dibuat.")
-        val txId = root.child(loan.source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
+        val txId = kasRoot.child(loan.source).child("transactions").push().key ?: error("ID transaksi gagal dibuat.")
         val now = System.currentTimeMillis()
 
         atomicKasUpdate { kas ->
