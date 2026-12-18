@@ -67,7 +67,7 @@ class PSJEmergencyRepository {
             PSJNotificationApi.dispatch(
                 title = "Laporan URC Darurat Baru",
                 message = "${data.memberName}: ${data.emergencyType}",
-                type = "urc", targetMenu = "URC DARURAT", audience = "admins",
+                type = "urc", targetMenu = "URC Darurat", audience = "admins",
                 eventKey = "urc-report-$id"
             )
             Result.success(id)
@@ -110,7 +110,7 @@ class PSJEmergencyRepository {
             database.child(reportId).updateChildren(updates).await()
             PSJNotificationApi.dispatch(
                 title = "Pembaruan Status URC", message = "Status laporan Anda: $status",
-                type = "urc", targetMenu = "URC DARURAT", audience = "member",
+                type = "urc", targetMenu = "URC Darurat", audience = "member",
                 eventKey = "urc-status-$reportId-${status.hashCode()}", targetMemberId = targetMemberId
             )
             Result.success(true)
