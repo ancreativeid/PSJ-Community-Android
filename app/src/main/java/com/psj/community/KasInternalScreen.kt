@@ -81,6 +81,9 @@ private class InternalFundRepository {
         var income = 0L
         var expense = 0L
         s.children.forEach { c ->
+            val deletedAt = c.child("deletedAt").getValue(Long::class.java)
+                ?: c.child("deletedAt").getValue(Double::class.java)?.toLong() ?: 0L
+            if (deletedAt > 0L) return@forEach
             val n = c.child("amount").getValue(Long::class.java)
                 ?: c.child("amount").getValue(Double::class.java)?.toLong()
                 ?: c.child("amount").getValue(String::class.java)?.toLongOrNull() ?: 0L
@@ -181,9 +184,9 @@ private class InternalFundRepository {
                 "Saldo " + sourceLabel(source) + " tidak mencukupi. Tersedia " + internalMoney(available)
             }
             val loans = kas.child("dana_internal").child("loans")
-            require(!loans.child(loanId).exists()) { "ID pinjaman sudah digunakan. Silakan coba kembali." }
+            require(loans.child(loanId).value == null) { "ID pinjaman sudah digunakan. Silakan coba kembali." }
             val transactions = kas.child(source).child("transactions")
-            require(!transactions.child(txId).exists()) { "ID transaksi sudah digunakan. Silakan coba kembali." }
+            require(transactions.child(txId).value == null) { "ID transaksi sudah digunakan. Silakan coba kembali." }
 
             loans.child(loanId).value = mapOf(
                 "id" to loanId, "memberId" to member.id, "memberName" to member.name,
@@ -219,7 +222,7 @@ private class InternalFundRepository {
             val remaining = latestRemaining - amount
             val transactions = kas.child(source).child("transactions")
             require(!transactions.child(txId).exists()) { "ID transaksi sudah digunakan. Silakan coba kembali." }
-            require(!currentLoan.child("repayments").child(repaymentId).exists()) { "ID pengembalian sudah digunakan. Silakan coba kembali." }
+            require(currentLoan.child("repayments").child(repaymentId).value == null) { "ID pengembalian sudah digunakan. Silakan coba kembali." }
 
             currentLoan.child("remainingAmount").value = remaining
             currentLoan.child("status").value = if (remaining == 0L) "LUNAS" else "BELUM LUNAS"
