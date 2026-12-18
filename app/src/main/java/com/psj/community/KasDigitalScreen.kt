@@ -151,6 +151,7 @@ private class KasRepository {
                             else -> 0L
                         }
                         require(deletedAt == 0L) { "Transaksi ini sudah diarsipkan." }
+                        val originalData = transaction.value
                         transaction.child("deletedAt").value = now
                         transaction.child("deletedBy").value = uid
                         transaction.child("deletionAction").value = "ARCHIVED"
@@ -160,7 +161,7 @@ private class KasRepository {
                             "type" to row.type, "amount" to row.amount, "date" to row.date,
                             "note" to row.note, "originalCreatedAt" to row.createdAt,
                             "originalCreatedBy" to row.createdBy,
-                            "originalData" to transaction.value,
+                            "originalData" to originalData,
                             "deletedAt" to now, "deletedBy" to uid
                         )
                         Transaction.success(currentData)
