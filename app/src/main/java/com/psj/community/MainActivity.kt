@@ -202,14 +202,19 @@ private fun PSJLogo(modifier: Modifier = Modifier) {
 @Composable
 private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
     BoxWithConstraints(modifier = modifier) {
+        val artworkWidth = maxHeight * 0.5625f
         Image(
             painter = painterResource(id = R.drawable.psj_team_splash),
-            contentDescription = "Gambar anggota PSJ dari kiriman pengguna",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
+            contentDescription = "Gambar asli lima anggota PSJ dari kiriman pengguna",
+            modifier = Modifier
+                .width(artworkWidth)
+                .fillMaxHeight()
+                .align(Alignment.Center),
+            contentScale = ContentScale.Fit
         )
 
-        // Logo resmi PSJ ditempatkan kecil pada bagian dada masing-masing seragam.
+        // Logo resmi PSJ ditempatkan pada dada masing-masing karakter.
+        val artworkLeft = (maxWidth - artworkWidth) / 2
         val logoPositions = listOf(
             0.39f to 0.30f,
             0.68f to 0.35f,
@@ -222,7 +227,7 @@ private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
                 painter = painterResource(id = R.drawable.psj_logo),
                 contentDescription = "Logo PSJ pada seragam",
                 modifier = Modifier
-                    .offset(x = maxWidth * x, y = maxHeight * y)
+                    .offset(x = artworkLeft + artworkWidth * x, y = maxHeight * y)
                     .size(width = 25.dp, height = 17.dp),
                 contentScale = ContentScale.Fit
             )
