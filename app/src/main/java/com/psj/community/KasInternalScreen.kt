@@ -211,7 +211,7 @@ private class InternalFundRepository {
 
         atomicKasUpdate { kas ->
             val currentLoan = kas.child("dana_internal").child("loans").child(loan.id)
-            require(currentLoan.exists()) { "Data pinjaman tidak ditemukan." }
+            require(currentLoan.value != null) { "Data pinjaman tidak ditemukan." }
             val source = currentLoan.child("source").value?.toString().orEmpty()
             require(source in listOf("bulanan", "anniversary", "solidaritas")) { "Sumber dana pinjaman tidak valid." }
             val latestRemaining = currentLoan.longValue("remainingAmount")
@@ -221,7 +221,7 @@ private class InternalFundRepository {
             }
             val remaining = latestRemaining - amount
             val transactions = kas.child(source).child("transactions")
-            require(!transactions.child(txId).exists()) { "ID transaksi sudah digunakan. Silakan coba kembali." }
+            require(transactions.child(txId).value == null) { "ID transaksi sudah digunakan. Silakan coba kembali." }
             require(currentLoan.child("repayments").child(repaymentId).value == null) { "ID pengembalian sudah digunakan. Silakan coba kembali." }
 
             currentLoan.child("remainingAmount").value = remaining
