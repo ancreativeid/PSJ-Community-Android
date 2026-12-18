@@ -45,7 +45,7 @@ class PSJDocumentationRepository {
             ref.setValue(data).await()
             PSJNotificationApi.dispatch(
                 title = "Dokumentasi PSJ Baru", message = data.title,
-                type = "documentation", targetMenu = "DOKUMENTASI", audience = "all", eventKey = "documentation-$id"
+                type = "documentation", targetMenu = "Dokumentasi", audience = "all", eventKey = "documentation-$id"
             )
             Result.success(id)
         } catch (e: Exception) {
