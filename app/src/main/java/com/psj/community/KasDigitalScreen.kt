@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.database.FirebaseDatabase
+import com.psj.community.data.repository.PSJNotificationApi
 import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
@@ -103,6 +104,12 @@ private class KasRepository {
         val ref = root.child(row.category).child("transactions").push()
         val id = ref.key ?: error("ID transaksi gagal dibuat.")
         ref.setValue(row.copy(id = id)).await()
+        PSJNotificationApi.dispatch(
+            title = "Pembaruan KAS ${row.category.uppercase()}",
+            message = "${row.type}: transaksi kas baru telah dicatat.",
+            type = "kas", targetMenu = "KAS DIGITAL", audience = "all",
+            eventKey = "kas-${row.category}-$id"
+        )
         return id
     }
 
