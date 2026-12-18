@@ -24,6 +24,7 @@ import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
+import java.text.ParsePosition
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -39,6 +40,13 @@ private data class InternalLoan(
     val id: String, val memberId: String, val memberName: String, val source: String,
     val amount: Long, val remaining: Long, val date: String, val note: String, val status: String
 )
+private fun isValidInternalDate(value: String): Boolean {
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val position = ParsePosition(0)
+    val parsed = format.parse(value, position)
+    return parsed != null && position.index == value.length && format.format(parsed) == value
+}
+
 private fun internalMoney(v: Long) = NumberFormat.getCurrencyInstance(Locale("id", "ID")).format(v).replace(",00", "")
 private fun sourceLabel(s: String) = when (s) {
     "bulanan" -> "Kas Bulanan"
@@ -264,7 +272,7 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
                     when {
                         selectedMember == null -> formError = "Pilih anggota terlebih dahulu."
                         value == null || value <= 0L -> formError = "Nominal harus lebih dari Rp0."
-                        !date.matches(Regex("\\d{4}-\\d{2}-\\d{2}")) -> formError = "Tanggal harus YYYY-MM-DD."
+                        !isValidInternalDate(date) -> formError = "Tanggal tidak valid. Gunakan tanggal kalender yang benar dengan format YYYY-MM-DD."
                         else -> scope.launch {
                             busy = true
                             try { repo.createLoan(selectedMember!!, source, value, date, note.trim(), uid); addOpen = false; refresh() }
@@ -314,7 +322,7 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
                 TextButton(enabled = !busy, onClick = {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L || value > loan.remaining) formError = "Masukkan nominal maksimal " + internalMoney(loan.remaining)
-                    else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) formError = "Tanggal harus YYYY-MM-DD."
+                    else if (!isValidInternalDate(date)) formError = "Tanggal tidak valid. Gunakan tanggal kalender yang benar dengan format YYYY-MM-DD."
                     else scope.launch {
                         busy = true
                         try { repo.repay(loan, value, date, uid); repayLoan = null; refresh() }
