@@ -278,7 +278,7 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                 items(reports, key = { it.id }) { report ->
                     UrcReportCard(report, canManage,
                         onOpenMap = {
-                            val coords = parseUrcCoordinates(report.location)
+                            val coords = reportCoordinates(report)
                             val url = if (coords != null) "https://www.google.com/maps/search/?api=1&query=${coords.first},${coords.second}" else "https://www.google.com/maps/search/?api=1&query=${Uri.encode(report.location)}"
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         },
