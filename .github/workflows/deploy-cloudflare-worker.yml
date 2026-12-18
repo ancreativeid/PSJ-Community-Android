@@ -26,3 +26,5 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy cloudflare-worker/index.js --name psj-community-api-v2 --compatibility-date 2026-12-16 --keep-vars
+
+# Re-deploy latest notification-enabled Worker source.
