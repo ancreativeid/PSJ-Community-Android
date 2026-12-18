@@ -3,6 +3,7 @@ package com.psj.community.data.repository
 
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.model.PSJEmergencyReport
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.tasks.await
 
 class PSJEmergencyRepository {
@@ -63,6 +64,12 @@ class PSJEmergencyRepository {
             )
 
             ref.setValue(data).await()
+            PSJNotificationApi.dispatch(
+                title = "Laporan URC Darurat Baru",
+                message = "${data.memberName}: ${data.emergencyType}",
+                type = "urc", targetMenu = "URC DARURAT", audience = "admins",
+                eventKey = "urc-report-$id"
+            )
             Result.success(id)
         } catch (e: Exception) {
             Result.failure(e)
@@ -89,6 +96,9 @@ class PSJEmergencyRepository {
                 throw Exception("Data laporan atau status tidak valid")
             }
 
+            val reportSnapshot = database.child(reportId).get().await()
+            if (!reportSnapshot.exists()) throw Exception("Laporan URC tidak ditemukan.")
+            val targetMemberId = reportSnapshot.child("memberId").getValue(String::class.java).orEmpty()
             val updates = mapOf<String, Any>(
                 "status" to status,
                 "handlerId" to handlerId,
@@ -98,6 +108,11 @@ class PSJEmergencyRepository {
             )
 
             database.child(reportId).updateChildren(updates).await()
+            PSJNotificationApi.dispatch(
+                title = "Pembaruan Status URC", message = "Status laporan Anda: $status",
+                type = "urc", targetMenu = "URC DARURAT", audience = "member",
+                eventKey = "urc-status-$reportId-${status.hashCode()}", targetMemberId = targetMemberId
+            )
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
