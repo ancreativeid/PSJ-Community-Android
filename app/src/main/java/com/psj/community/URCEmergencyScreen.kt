@@ -276,8 +276,9 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                 items(reports, key = { it.id }) { report ->
                     UrcReportCard(report, canManage,
                         onOpenMap = {
-                            val query = Uri.encode(report.location)
-                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + query)))
+                            val coords = parseUrcCoordinates(report.location)
+                            val url = if (coords != null) "https://www.google.com/maps/search/?api=1&query=${coords.first},${coords.second}" else "https://www.google.com/maps/search/?api=1&query=${Uri.encode(report.location)}"
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                         },
                         onChangeStatus = { status ->
                             scope.launch {
@@ -303,7 +304,10 @@ fun URCEmergencyScreen(account: UserAccount, canManage: Boolean, onBack: () -> U
                     scope.launch {
                         sending = true
                         val memberPhone = memberRepository.getActiveMember(account.memberId).getOrNull()?.whatsapp.orEmpty()
-                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = memberPhone, emergencyType = selectedType, location = locationText.trim(), locationNote = locationNote.trim(), urgency = selectedUrgency, peopleCount = peopleCount.toIntOrNull()?.coerceAtLeast(1) ?: 1, description = description.trim(), emergencyContact = emergencyContact.trim())
+                        val parsedCoords = parseUrcCoordinates(locationText)
+                        val reportLat = parsedCoords?.first ?: 0.0
+                        val reportLng = parsedCoords?.second ?: 0.0
+                        val report = PSJEmergencyReport(memberId = account.memberId, memberName = account.displayName, whatsapp = memberPhone, emergencyType = selectedType, location = locationText.trim(), latitude = reportLat, longitude = reportLng, locationNote = locationNote.trim(), urgency = selectedUrgency, peopleCount = peopleCount.toIntOrNull()?.coerceAtLeast(1) ?: 1, description = description.trim(), emergencyContact = emergencyContact.trim())
                         repository.submitReport(report).fold(
                             onSuccess = { reportId ->
                                 message = "Laporan berhasil disimpan. Bagikan ke grup WhatsApp URC PSJ untuk mempercepat respons."
@@ -312,6 +316,7 @@ ID: ${reportId.takeLast(8).uppercase(Locale.ROOT)}
 Pelapor: ${account.displayName} (${account.memberId})
 Jenis bantuan: $selectedType
 Lokasi: ${locationText.trim()}
+${if (reportLat != 0.0 && reportLng != 0.0) "Buka peta: https://www.google.com/maps/search/?api=1&query=${reportLat},${reportLng}" else "Cari lokasi: https://www.google.com/maps/search/?api=1&query=${Uri.encode(locationText.trim())}"}
 Patokan: ${locationNote.ifBlank { "-" }}
 Urgensi: $selectedUrgency
 Jumlah orang: ${peopleCount.ifBlank { "1" }}
@@ -382,6 +387,13 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
     }
 }
 
+
+private fun parseUrcCoordinates(value: String): Pair<Double, Double>? {
+    val match = Regex("(-?\\d{1,2}\\.\\d+)\\s*[,; ]\\s*(-?\\d{1,3}\\.\\d+)").find(value) ?: return null
+    val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+    val lon = match.groupValues[2].toDoubleOrNull() ?: return null
+    return if (lat in -90.0..90.0 && lon in -180.0..180.0) lat to lon else null
+}
 
 private fun isUrcDirectoryPosition(position: String): Boolean {
     val normalized = position.trim().lowercase(Locale.ROOT)
