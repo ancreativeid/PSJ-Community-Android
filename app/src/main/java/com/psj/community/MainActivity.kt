@@ -80,6 +80,8 @@ private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 
 class MainActivity : ComponentActivity() {
+    private var pendingNotificationMenu by mutableStateOf<String?>(null)
+
     private val notificationAuthListener = FirebaseAuth.AuthStateListener { auth ->
         if (auth.currentUser != null) {
             FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
@@ -88,6 +90,12 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingNotificationMenu = intent.getStringExtra("psj_target_menu")
     }
 
     override fun onStart() {
@@ -102,6 +110,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingNotificationMenu = intent.getStringExtra("psj_target_menu")
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7301)
         }
@@ -109,7 +118,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MyComposeApplicationTheme {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins)) {
-                    PSJApp()
+                    PSJApp(initialTargetMenu = pendingNotificationMenu)
                 }
             }
         }
@@ -117,7 +126,7 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun PSJApp() {
+fun PSJApp(initialTargetMenu: String? = null) {
     var currentPage by remember { mutableStateOf(0) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
@@ -159,6 +168,7 @@ fun PSJApp() {
             3 -> loggedInAccount?.let { account ->
                 DashboardScreen(
                     account = account,
+                    initialTargetMenu = initialTargetMenu,
                     onLogout = {
                         authRepository.logout()
                         loggedInAccount = null
@@ -875,6 +885,7 @@ fun LoginScreen(
 @Composable
 fun DashboardScreen(
     account: UserAccount,
+    initialTargetMenu: String? = null,
     onLogout: () -> Unit,
     onRegistration: () -> Unit
 ) {
@@ -884,7 +895,7 @@ fun DashboardScreen(
     )
     val scope = rememberCoroutineScope()
 
-    var selectedMenu by remember { mutableStateOf("Beranda") }
+    var selectedMenu by remember(initialTargetMenu) { mutableStateOf(initialTargetMenu ?: "Beranda") }
     var unreadNotificationCount by remember { mutableIntStateOf(0) }
     val notificationRepository = remember { PSJNotificationRepository() }
     var currentSlide by remember { mutableStateOf(0) }
@@ -1433,6 +1444,7 @@ fun DashboardScreen(
                 uid = currentUid,
                 repository = notificationRepository,
                 onUnreadCountChanged = { unreadNotificationCount = it },
+                onOpenTarget = { target -> selectedMenu = target },
                 onBack = { selectedMenu = "Beranda" }
             )
 
