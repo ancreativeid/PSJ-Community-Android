@@ -2455,6 +2455,201 @@ async function processProfileChangeDecision(env, body) {
   return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
 }
 
+
+/* ============================================================
+ * PSJ NOTIFICATIONS — Firebase Spark + Cloudflare Worker
+ * No Firebase Cloud Functions required.
+ * ============================================================ */
+async function requireActiveAccount(env, user) {
+  const account = await dbGet(env, "accounts/" + user.uid);
+  const status = cleanString(account?.status, 30).toLowerCase();
+  const role = cleanString(account?.role, 30).toLowerCase();
+  if (!account || !["active", "aktif"].includes(status) ||
+      !["member", "admin", "super_admin"].includes(role)) {
+    const error = new Error("Akun tidak aktif atau tidak memiliki akses.");
+    error.status = 403;
+    throw error;
+  }
+  return { ...account, role };
+}
+
+async function notificationTokenKey(token) {
+  const digest = await crypto.subtle.digest("SHA-256", encoder.encode(token));
+  return base64url(new Uint8Array(digest));
+}
+
+async function registerNotificationDevice(env, request, body) {
+  const user = await verifyUserToken(env, request);
+  await requireActiveAccount(env, user);
+  const token = cleanString(body.token, 4096);
+  if (token.length < 30) return failure("Token perangkat tidak valid.", 400);
+  const key = await notificationTokenKey(token);
+  await dbPut(env, "deviceTokens/" + user.uid + "/" + key, {
+    token,
+    platform: "android",
+    updatedAt: now()
+  });
+  return success({ message: "Perangkat berhasil didaftarkan." });
+}
+
+async function sendFcmMessage(env, token, notification, data) {
+  const accessToken = await getGoogleAccessToken(env);
+  const response = await fetch(
+    "https://fcm.googleapis.com/v1/projects/" + PROJECT_ID + "/messages:send",
+    {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + accessToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({
+        message: {
+          token,
+          notification: {
+            title: notification.title,
+            body: notification.message
+          },
+          data,
+          android: {
+            priority: "high",
+            notification: {
+              channel_id: "psj_updates",
+              sound: "default",
+              click_action: "FLUTTER_NOTIFICATION_CLICK"
+            }
+          }
+        }
+      })
+    }
+  );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const code = cleanString(result?.error?.details?.[0]?.errorCode, 80);
+    if (["UNREGISTERED", "INVALID_ARGUMENT"].includes(code)) {
+      return { ok: false, invalid: true };
+    }
+    return { ok: false, invalid: false };
+  }
+  return { ok: true, invalid: false };
+}
+
+async function dispatchPSJNotification(env, request, body) {
+  const user = await verifyUserToken(env, request);
+  const account = await requireActiveAccount(env, user);
+  const role = account.role;
+  const title = cleanString(body.title, 100);
+  const message = cleanString(body.message, 500);
+  const type = cleanString(body.type, 40) || "general";
+  const targetMenu = cleanString(body.targetMenu, 60) || "Beranda";
+  const audience = cleanString(body.audience, 20) || "all";
+  const eventKey = cleanString(body.eventKey, 180);
+  const targetUid = cleanString(body.targetUid, 128);
+
+  if (!title || !message) return failure("Judul dan isi notifikasi wajib diisi.", 400);
+  if (!["all", "admins", "user"].includes(audience)) {
+    return failure("Tujuan notifikasi tidak valid.", 400);
+  }
+
+  const isAdmin = role === "admin" || role === "super_admin";
+  if (!isAdmin && !(type === "urc" && audience === "admins")) {
+    return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC kepada Admin.", 403);
+  }
+  if (audience === "user" && (!isAdmin || !targetUid)) {
+    return failure("Pemberitahuan pribadi hanya dapat dikirim Admin kepada anggota tertentu.", 403);
+  }
+
+  // Idempotency: a repeated eventKey does not create duplicate notifications.
+  let eventId = "";
+  if (eventKey) {
+    eventId = await notificationTokenKey(eventKey);
+    const existing = await dbGet(env, "notificationEvents/" + eventId);
+    if (existing) return success({ duplicate: true, message: "Notifikasi ini sudah pernah diproses." });
+  }
+
+  const accounts = await dbGet(env, "accounts") || {};
+  const recipients = Object.entries(accounts).filter(([uid, item]) => {
+    if (!item || !["active", "aktif"].includes(cleanString(item.status, 30).toLowerCase())) return false;
+    const recipientRole = cleanString(item.role, 30).toLowerCase();
+    if (audience === "admins") return ["admin", "super_admin"].includes(recipientRole);
+    if (audience === "user") return uid === targetUid;
+    return ["member", "admin", "super_admin"].includes(recipientRole);
+  });
+
+  if (audience === "user" && recipients.length !== 1) {
+    return failure("Akun penerima tidak ditemukan atau tidak aktif.", 404);
+  }
+
+  const timestamp = now();
+  const notificationId = randomId();
+  const updates = {};
+  const tokensToSend = [];
+
+  for (const [uid] of recipients) {
+    updates["notifications/" + uid + "/" + notificationId] = {
+      id: notificationId,
+      title,
+      message,
+      type,
+      targetMenu,
+      createdAt: timestamp,
+      isRead: false,
+      createdBy: user.uid
+    };
+    const tokenRecords = await dbGet(env, "deviceTokens/" + uid) || {};
+    for (const [key, record] of Object.entries(tokenRecords)) {
+      if (record && typeof record.token === "string" && record.token.length > 30) {
+        tokensToSend.push({ uid, key, token: record.token });
+      }
+    }
+  }
+
+  if (eventId) {
+    updates["notificationEvents/" + eventId] = {
+      notificationId,
+      createdAt: timestamp,
+      createdBy: user.uid
+    };
+  }
+
+  if (Object.keys(updates).length) await dbPatch(env, "", updates);
+
+  const data = {
+    notificationId,
+    title,
+    message,
+    type,
+    targetMenu,
+    createdAt: String(timestamp)
+  };
+
+  let delivered = 0;
+  let failed = 0;
+  for (let i = 0; i < tokensToSend.length; i += 40) {
+    const batch = tokensToSend.slice(i, i + 40);
+    const results = await Promise.all(batch.map(async item => {
+      try {
+        const result = await sendFcmMessage(env, item.token, { title, message }, data);
+        if (result.invalid) {
+          await dbDelete(env, "deviceTokens/" + item.uid + "/" + item.key);
+        }
+        return result.ok;
+      } catch {
+        return false;
+      }
+    }));
+    delivered += results.filter(Boolean).length;
+    failed += results.filter(value => !value).length;
+  }
+
+  return success({
+    notificationId,
+    recipients: recipients.length,
+    devicesDelivered: delivered,
+    devicesFailed: failed,
+    stored: true
+  });
+}
+
 // ============================================================
 // ROUTER
 // ============================================================
@@ -2491,6 +2686,16 @@ async function handleRequest(request, env) {
   const action = cleanString(body.action, 80);
 
   try {
+    // Pendaftaran token HP anggota untuk notifikasi.
+    if (action === "registerNotificationDevice") {
+      return await registerNotificationDevice(env, request, body);
+    }
+
+    // Pengiriman notifikasi komunitas dan pribadi.
+    if (action === "dispatchNotification") {
+      return await dispatchPSJNotification(env, request, body);
+    }
+
     // Endpoint login anggota.
     if (action === "memberLogin") {
       return await processMemberLogin(env, body, request);
