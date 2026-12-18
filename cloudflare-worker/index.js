@@ -2435,6 +2435,30 @@ async function processResignationDecision(env, body, stage) {
     try {
       await dbConditionalPut(env, path, updated, current.etag);
       await dbPatch(env, "", updates);
+      try {
+        if (stage === "admin" && body.approved) {
+          await notifySpecificUid(
+            env, SUPER_ADMIN_UID,
+            "Pengajuan Pengunduran Diri Menunggu Keputusan",
+            "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
+            "membership", "Pengunduran Diri",
+            "resignation-admin-" + requestId, SUPER_ADMIN_UID
+          );
+        } else {
+          const recipient = await findAccountByMemberId(env, memberId);
+          if (recipient) {
+            await notifySpecificUid(
+              env, recipient.uid,
+              body.approved ? "Pengunduran Diri Disetujui" : "Pengajuan Pengunduran Diri Ditolak",
+              body.approved ? "Pengajuan pengunduran diri Anda telah disetujui." : "Pengajuan pengunduran diri Anda belum disetujui.",
+              "membership", "Pengunduran Diri",
+              "resignation-" + stage + "-" + requestId, SUPER_ADMIN_UID
+            );
+          }
+        }
+      } catch (notificationError) {
+        console.error("Resignation notification failed:", notificationError.message);
+      }
       return success({ message: "Pengajuan pengunduran diri berhasil diproses.", status });
     } catch (error) {
       if (error.status === 412) continue;
@@ -2478,6 +2502,20 @@ async function processProfileChangeDecision(env, body) {
     try {
       await dbConditionalPut(env, path, updated, current.etag);
       await dbPatch(env, "", updates);
+      try {
+        const recipient = await findAccountByMemberId(env, memberId);
+        if (recipient) {
+          await notifySpecificUid(
+            env, recipient.uid,
+            body.approved ? "Perubahan Profil Disetujui" : "Perubahan Profil Ditolak",
+            body.approved ? "Perubahan profil Anda telah disetujui Admin PSJ." : "Pengajuan perubahan profil Anda belum disetujui.",
+            "profile", "Profil PSJ",
+            "profile-change-" + requestId, SUPER_ADMIN_UID
+          );
+        }
+      } catch (notificationError) {
+        console.error("Profile notification failed:", notificationError.message);
+      }
       return success({ message: body.approved ? "Perubahan profil disetujui." : "Pengajuan perubahan profil ditolak." });
     } catch (error) {
       if (error.status === 412) continue;
