@@ -21,6 +21,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import android.webkit.WebView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -355,6 +357,7 @@ private fun UrcReportCard(report: PSJEmergencyReport, canManage: Boolean, onOpen
                     Text(report.emergencyType.uppercase(), color = UrcRed, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold)
                     Text(report.memberName + " • " + report.memberId, color = UrcDark, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                     Text(report.location, color = UrcMuted, fontSize = 13.sp)
+            reportCoordinates(report)?.let { point -> UrcMapPreview(point.first, point.second) }
             if (report.locationNote.isNotBlank()) Text("Patokan: " + report.locationNote, color = UrcMuted, fontSize = 12.sp)
             Text("Urgensi: " + report.urgency, color = UrcRed, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             Text("Jumlah orang: " + report.peopleCount, color = UrcMuted, fontSize = 12.sp)
@@ -393,6 +396,27 @@ private fun parseUrcCoordinates(value: String): Pair<Double, Double>? {
     val lat = match.groupValues[1].toDoubleOrNull() ?: return null
     val lon = match.groupValues[2].toDoubleOrNull() ?: return null
     return if (lat in -90.0..90.0 && lon in -180.0..180.0) lat to lon else null
+}
+
+private fun reportCoordinates(report: PSJEmergencyReport): Pair<Double, Double>? {
+    if (report.latitude in -90.0..90.0 && report.longitude in -180.0..180.0 && (report.latitude != 0.0 || report.longitude != 0.0)) return report.latitude to report.longitude
+    return parseUrcCoordinates(report.location)
+}
+
+@Composable
+private fun UrcMapPreview(latitude: Double, longitude: Double) {
+    val mapUrl = remember(latitude, longitude) {
+        val west = longitude - 0.005
+        val east = longitude + 0.005
+        val south = latitude - 0.005
+        val north = latitude + 0.005
+        "https://www.openstreetmap.org/export/embed.html?bbox=$west,$south,$east,$north&layer=mapnik&marker=$latitude,$longitude"
+    }
+    AndroidView(
+        modifier = Modifier.fillMaxWidth().height(185.dp),
+        factory = { ctx -> WebView(ctx).apply { settings.javaScriptEnabled = false; loadUrl(mapUrl) } },
+        update = { view -> if (view.url != mapUrl) view.loadUrl(mapUrl) }
+    )
 }
 
 private fun isUrcDirectoryPosition(position: String): Boolean {
