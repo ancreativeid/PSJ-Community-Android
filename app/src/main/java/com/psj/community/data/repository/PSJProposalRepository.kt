@@ -2,6 +2,7 @@ package com.psj.community.data.repository
 
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.model.PSJProposal
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.tasks.await
 
 class PSJProposalRepository {
@@ -149,6 +150,14 @@ class PSJProposalRepository {
                 publishedRef.removeValue().await()
             }
 
+            if (status == "published") {
+                PSJNotificationApi.dispatch(
+                    title = "Proposal Kegiatan PSJ",
+                    message = "Proposal ${snapshot.child("title").getValue(String::class.java).orEmpty()} telah dipublikasikan.",
+                    type = "proposal", targetMenu = "Proposal Otomatis", audience = "all",
+                    eventKey = "proposal-published-$proposalId"
+                )
+            }
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
