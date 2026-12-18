@@ -45,7 +45,7 @@ class PSJEventRepository {
             ref.setValue(data).await()
             PSJNotificationApi.dispatch(
                 title = "Acara PSJ Baru", message = "${data.title} • ${data.date} ${data.startTime}",
-                type = "event", targetMenu = "EVENT", audience = "all", eventKey = "event-created-$id"
+                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-created-$id"
             )
             Result.success(id)
 
@@ -76,7 +76,7 @@ class PSJEventRepository {
             database.child(event.id).updateChildren(updates).await()
             PSJNotificationApi.dispatch(
                 title = "Perubahan Acara PSJ", message = "${event.title} • ${event.date} ${event.startTime}",
-                type = "event", targetMenu = "EVENT", audience = "all", eventKey = "event-updated-${event.id}-${event.updatedAt}"
+                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${event.updatedAt}"
             )
             Result.success(true)
 
