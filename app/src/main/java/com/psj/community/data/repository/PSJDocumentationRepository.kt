@@ -3,6 +3,7 @@ package com.psj.community.data.repository
 
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.model.PSJDocumentation
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.tasks.await
 
 class PSJDocumentationRepository {
@@ -42,6 +43,10 @@ class PSJDocumentationRepository {
             )
 
             ref.setValue(data).await()
+            PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Baru", message = data.title,
+                type = "documentation", targetMenu = "DOKUMENTASI", audience = "all", eventKey = "documentation-$id"
+            )
             Result.success(id)
         } catch (e: Exception) {
             Result.failure(e)
