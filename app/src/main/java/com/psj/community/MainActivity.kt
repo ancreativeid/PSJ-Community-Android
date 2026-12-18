@@ -17,6 +17,8 @@ import com.psj.community.ui.screens.OrganizationScreen
 import com.psj.community.ui.screens.RegistrationApprovalScreen
 import com.psj.community.ui.screens.AdminManagementScreen
 import android.os.Bundle
+import android.os.Build
+import android.content.pm.PackageManager
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -54,6 +56,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.messaging.FirebaseMessaging
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import com.psj.community.data.repository.PSJNotificationApi
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.auth.FirebaseAuthRepository
 import com.psj.community.data.model.UserAccount
@@ -73,8 +80,31 @@ private const val SUPER_ADMIN_UID =
     "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 
 class MainActivity : ComponentActivity() {
+    private val notificationAuthListener = FirebaseAuth.AuthStateListener { auth ->
+        if (auth.currentUser != null) {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                lifecycleScope.launch(Dispatchers.IO) {
+                    PSJNotificationApi.registerDeviceToken(token)
+                }
+            }
+        }
+    }
+
+    override fun onStart() {
+        super.onStart()
+        FirebaseAuth.getInstance().addAuthStateListener(notificationAuthListener)
+    }
+
+    override fun onStop() {
+        FirebaseAuth.getInstance().removeAuthStateListener(notificationAuthListener)
+        super.onStop()
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7301)
+        }
 
         setContent {
             MyComposeApplicationTheme {
