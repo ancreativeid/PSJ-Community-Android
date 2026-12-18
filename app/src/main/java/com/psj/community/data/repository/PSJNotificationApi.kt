@@ -22,7 +22,8 @@ object PSJNotificationApi {
         targetMenu: String,
         audience: String,
         eventKey: String,
-        targetUid: String = ""
+        targetUid: String = "",
+        targetMemberId: String = ""
     ): Result<Boolean> {
         val body = JSONObject()
             .put("action", "dispatchNotification")
@@ -33,6 +34,7 @@ object PSJNotificationApi {
             .put("audience", audience)
             .put("eventKey", eventKey)
         if (targetUid.isNotBlank()) body.put("targetUid", targetUid)
+        if (targetMemberId.isNotBlank()) body.put("targetMemberId", targetMemberId)
         return request(body)
     }
 
