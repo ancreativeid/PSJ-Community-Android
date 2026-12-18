@@ -205,7 +205,7 @@ private fun PSJTeamIllustration(modifier: Modifier = Modifier) {
         painter = painterResource(id = R.drawable.psj_team_splash),
         contentDescription = "Ilustrasi lima anggota PSJ",
         modifier = modifier,
-        contentScale = ContentScale.Fit
+        contentScale = ContentScale.Crop
     )
 }
 
@@ -233,7 +233,7 @@ fun SplashScreen() {
         Spacer(Modifier.height(8.dp))
 
         PSJTeamIllustration(
-            Modifier.fillMaxWidth().height(150.dp)
+            Modifier.fillMaxWidth().height(330.dp)
         )
 
         Spacer(Modifier.height(8.dp))
