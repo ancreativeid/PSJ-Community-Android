@@ -177,17 +177,6 @@ private class KasRepository {
         }
     }
 
-    // Clear legacy entries once so all three funds start at zero, as approved.
-    // Member records and unrelated Firebase paths are not changed.
-    suspend fun resetOldTransactionsOnce() {
-        val resetRef = root.child("system").child("transactionsResetV1")
-        if (resetRef.get().await().getValue(Boolean::class.java) == true) return
-        listOf("bulanan", "anniversary", "solidaritas").forEach { fund ->
-            root.child(fund).child("transactions").removeValue().await()
-        }
-        resetRef.setValue(true).await()
-    }
-
     suspend fun uploadProof(contentResolver: ContentResolver, uri: Uri): String {
         return CloudinaryUploader.uploadImage(contentResolver, uri)
     }
