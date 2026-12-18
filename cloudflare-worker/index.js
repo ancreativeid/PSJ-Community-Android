@@ -2544,15 +2544,19 @@ async function dispatchPSJNotification(env, request, body) {
   const audience = cleanString(body.audience, 20) || "all";
   const eventKey = cleanString(body.eventKey, 180);
   const targetUid = cleanString(body.targetUid, 128);
+  const targetMemberId = normalizeMemberId(body.targetMemberId);
 
   if (!title || !message) return failure("Judul dan isi notifikasi wajib diisi.", 400);
-  if (!["all", "admins", "user"].includes(audience)) {
+  if (!["all", "admins", "user", "member"].includes(audience)) {
     return failure("Tujuan notifikasi tidak valid.", 400);
   }
 
   const isAdmin = role === "admin" || role === "super_admin";
   if (!isAdmin && !(type === "urc" && audience === "admins")) {
     return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC kepada Admin.", 403);
+  }
+  if (audience === "member" && (!isAdmin || !validMemberId(targetMemberId))) {
+    return failure("ID anggota tujuan notifikasi tidak valid.", 403);
   }
   if (audience === "user" && (!isAdmin || !targetUid)) {
     return failure("Pemberitahuan pribadi hanya dapat dikirim Admin kepada anggota tertentu.", 403);
@@ -2572,10 +2576,11 @@ async function dispatchPSJNotification(env, request, body) {
     const recipientRole = cleanString(item.role, 30).toLowerCase();
     if (audience === "admins") return ["admin", "super_admin"].includes(recipientRole);
     if (audience === "user") return uid === targetUid;
+    if (audience === "member") return normalizeMemberId(item.memberId) === targetMemberId;
     return ["member", "admin", "super_admin"].includes(recipientRole);
   });
 
-  if (audience === "user" && recipients.length !== 1) {
+  if ((audience === "user" || audience === "member") && recipients.length !== 1) {
     return failure("Akun penerima tidak ditemukan atau tidak aktif.", 404);
   }
 
