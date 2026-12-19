@@ -6,7 +6,7 @@ import {
   assertFails,
   assertSucceeds,
 } from "@firebase/rules-unit-testing";
-import { get, ref, set, update } from "firebase/database";
+import { get, ref, set, update, query, orderByChild, equalTo } from "firebase/database";
 
 const projectId = "demo-psj-community-rules";
 const superAdminUid = "3PAhthNZ12V4c3kIIh2fN4DacYF3";
@@ -71,12 +71,7 @@ test("URC: regular member can only read own reports using memberId query", async
   const db = dbFor(memberUid);
   await assertFails(get(ref(db, "emergencyReports")));
   await assertSucceeds(
-    get(ref(db, "emergencyReports")).then(() => {
-      throw new Error("Unfiltered read should not be allowed");
-    }).catch(async () => {
-      const { query, orderByChild, equalTo } = await import("firebase/database");
-      return get(query(ref(db, "emergencyReports"), orderByChild("memberId"), equalTo("PSJ-031")));
-    })
+    get(query(ref(db, "emergencyReports"), orderByChild("memberId"), equalTo("PSJ-031")))
   );
 });
 
