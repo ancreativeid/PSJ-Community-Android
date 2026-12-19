@@ -45,6 +45,13 @@ beforeEach(async () => {
     await set(ref(db, "kas/bulanan/transactions/tx1"), {
       id: "tx1", type: "PEMASUKAN", amount: 5000, date: "2026-12-01",
     });
+    await set(ref(db, "kas/dana_internal/loans/loan1"), {
+      id: "loan1", memberId: "PSJ-031", memberName: "Anggota Uji",
+      amount: 250000, remainingAmount: 100000, status: "BELUM LUNAS",
+    });
+    await set(ref(db, "kas/dana_internal/public_summary"), {
+      remainingBalance: 1250000, updatedAt: 1,
+    });
     await set(ref(db, "notifications"), {
       [memberUid]: { note1: { isRead: false } },
       [activeAdminUid]: { note2: { isRead: false } },
@@ -127,4 +134,33 @@ test("Personal loan node is restricted to PSJ-006", async () => {
   await assertSucceeds(get(ref(dbFor(psj006Uid), "kasbon_pribadi")));
   await assertFails(get(ref(dbFor(activeAdminUid), "kasbon_pribadi")));
   await assertFails(get(ref(dbFor(memberUid), "kasbon_pribadi")));
+});
+
+
+test("Dana Internal: only PSJ-006 and Super Admin can read private ledger", async () => {
+  await assertSucceeds(get(ref(dbFor(psj006Uid), "kas")));
+  await assertSucceeds(get(ref(dbFor(superAdminUid), "kas/dana_internal/loans")));
+  await assertSucceeds(get(ref(dbFor(psj006Uid), "kas/dana_internal/loans")));
+  await assertFails(get(ref(dbFor(activeAdminUid), "kas")));
+  await assertFails(get(ref(dbFor(memberUid), "kas")));
+  await assertFails(get(ref(dbFor(activeAdminUid), "kas/dana_internal")));
+  await assertFails(get(ref(dbFor(activeAdminUid), "kas/dana_internal/loans")));
+  await assertFails(get(ref(dbFor(memberUid), "kas/dana_internal/loans")));
+});
+
+test("Dana Internal: active members and other admins can read only final public balance", async () => {
+  await assertSucceeds(get(ref(dbFor(memberUid), "kas/dana_internal/public_summary/remainingBalance")));
+  await assertSucceeds(get(ref(dbFor(activeAdminUid), "kas/dana_internal/public_summary/remainingBalance")));
+  await assertFails(get(ref(dbFor(memberUid), "kas/dana_internal/public_summary")));
+  await assertFails(get(ref(dbFor(memberUid), "kas/dana_internal/public_summary/updatedAt")));
+  await assertFails(get(ref(dbFor(memberUid), "kas/dana_internal")));
+  await assertSucceeds(get(ref(dbFor(memberUid), "kas/bulanan/transactions")));
+  await assertSucceeds(get(ref(dbFor(activeAdminUid), "kas/anniversary/transactions")));
+});
+
+test("Dana Internal: only PSJ-006 and Super Admin can update public balance", async () => {
+  await assertSucceeds(set(ref(dbFor(psj006Uid), "kas/dana_internal/public_summary/remainingBalance"), 1000000));
+  await assertSucceeds(set(ref(dbFor(superAdminUid), "kas/dana_internal/public_summary/remainingBalance"), 900000));
+  await assertFails(set(ref(dbFor(activeAdminUid), "kas/dana_internal/public_summary/remainingBalance"), 1));
+  await assertFails(set(ref(dbFor(memberUid), "kas/dana_internal/public_summary/remainingBalance"), 1));
 });
