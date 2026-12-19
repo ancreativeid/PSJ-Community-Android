@@ -1850,6 +1850,14 @@ async function processLegacyActivationApproval(env, body) {
 
   const memberId = normalizeMemberId(request.memberId);
   const email = normalizeEmail(request.email);
+  if (!validMemberId(memberId)) {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("ID PSJ pada permintaan tidak valid.", 400);
+  }
+
+  // Serialize approvals for the same existing member ID so two different
+  // requests cannot create two Firebase accounts for one legacy member.
+  const memberLock = await acquireLock(env, "legacyActivation_" + memberId);
   let authResult = null;
   let committed = false;
   try {
@@ -1916,6 +1924,8 @@ async function processLegacyActivationApproval(env, body) {
     }
     if (!committed) await restoreRegistrationPending(env, registrationId, request);
     throw error;
+  } finally {
+    await releaseLock(env, memberLock);
   }
 }
 
