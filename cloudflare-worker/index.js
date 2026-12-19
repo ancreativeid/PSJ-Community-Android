@@ -1837,6 +1837,28 @@ async function submitLegacyActivationRequest(env, body, request) {
   return success({ message: "Permintaan aktivasi berhasil dikirim untuk pemeriksaan pengurus." });
 }
 
+async function resendLegacyActivationPasswordEmail(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
+  const request = await dbGet(env, "registrationRequests/" + registrationId);
+  if (!request || request.requestType !== "legacy_activation" || request.status !== "approved") {
+    return failure("Aktivasi anggota lama belum disetujui atau tidak ditemukan.", 409);
+  }
+  const memberId = normalizeMemberId(request.memberId);
+  const email = normalizeEmail(request.email);
+  if (!validMemberId(memberId) || !validEmail(email)) return failure("Data aktivasi tidak valid.", 409);
+  const linked = await findAccountByMemberId(env, memberId);
+  if (!linked || linked.account.status !== "active" || normalizeEmail(linked.account.email) !== email) {
+    return failure("Pemetaan akun anggota tidak cocok. Email tidak dikirim.", 409);
+  }
+  await sendPasswordReset(env, email);
+  await dbPatch(env, "", {
+    ["registrationRequests/" + registrationId + "/passwordEmailSentAt"]: now(),
+    ["registrationRequests/" + registrationId + "/passwordEmailStatus"]: "sent"
+  });
+  return success({ message: "Email pengaturan password berhasil dikirim ulang.", memberId, emailSent: true });
+}
+
 async function processLegacyActivationApproval(env, body) {
   const registrationId = cleanString(body.registrationId, 200);
   if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
@@ -2972,7 +2994,8 @@ async function handleRequest(request, env) {
       "approveMemberEmailChange",
       "decideRegistrationBySuperAdmin",
       "decideResignationBySuperAdmin",
-      "decideProfileChange"
+      "decideProfileChange",
+      "resendLegacyActivationPasswordEmail"
     ].includes(action) || isLegacyRegistrationApproval;
 
     if (!adminAction && !superAdminActions) {
@@ -2997,6 +3020,10 @@ async function handleRequest(request, env) {
 
     if (action === "approveMemberEmailChange") {
       return await processMemberEmailChange(env, body);
+    }
+
+    if (action === "resendLegacyActivationPasswordEmail") {
+      return await resendLegacyActivationPasswordEmail(env, body);
     }
 
     if (action === "decideRegistrationBySuperAdmin") {
