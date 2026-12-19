@@ -456,7 +456,7 @@ fun RegistrationApprovalScreen(
                                         approved = true,
                                         note = note
                                     ).map {
-                                        "Pendaftaran diteruskan kepada Super Admin."
+                                        if (registration.requestType == "legacy_activation") "Aktivasi diteruskan kepada Super Admin." else "Pendaftaran diteruskan kepada Super Admin."
                                     }
                                 }
 
@@ -466,7 +466,7 @@ fun RegistrationApprovalScreen(
                                         approved = true,
                                         note = note
                                     ).map {
-                                        "Pendaftaran berhasil disetujui."
+                                        if (registration.requestType == "legacy_activation") "Aktivasi akun anggota lama berhasil." else "Pendaftaran berhasil disetujui."
                                     }
                                 }
 
@@ -476,7 +476,7 @@ fun RegistrationApprovalScreen(
                                         approved = false,
                                         note = note
                                     ).map {
-                                        "Pendaftaran berhasil ditolak."
+                                        if (registration.requestType == "legacy_activation") "Permintaan aktivasi ditolak." else "Pendaftaran berhasil ditolak."
                                     }
                                 }
                             }
@@ -605,6 +605,12 @@ private fun RegistrationCard(
             Divider(color = Color(0xFFE6ECF2))
             Spacer(Modifier.height(10.dp))
 
+            if (registration.requestType == "legacy_activation") {
+                RegistrationInfo("Jenis Permintaan", "Aktivasi Akun Anggota Lama")
+                RegistrationInfo("ID PSJ Lama", registration.memberId)
+            } else {
+                RegistrationInfo("Jenis Permintaan", "Pendaftaran Anggota Baru")
+            }
             RegistrationInfo("WhatsApp", registration.whatsapp)
             RegistrationInfo("Email", registration.email)
             RegistrationInfo("Alamat", registration.address)
