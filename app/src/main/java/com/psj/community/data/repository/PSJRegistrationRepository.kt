@@ -206,4 +206,18 @@ class PSJRegistrationRepository {
         }
     }
 
+    // Hanya Super Admin yang dapat mengirim ulang email untuk aktivasi yang sudah disetujui.
+    suspend fun resendLegacyActivationPasswordEmail(registrationId: String): Result<Boolean> {
+        return try {
+            if (registrationId.isBlank()) throw Exception("ID permintaan tidak valid.")
+            callWorker(JSONObject().apply {
+                put("action", "resendLegacyActivationPasswordEmail")
+                put("registrationId", registrationId)
+            })
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
 }
