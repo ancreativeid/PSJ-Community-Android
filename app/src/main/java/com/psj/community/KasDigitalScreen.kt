@@ -56,8 +56,16 @@ private data class KasTransaction(
     val amount: Long = 0L, val date: String = "", val note: String = "",
     val proofUrl: String = "", val proofPath: String = "",
     val memberId: String = "", val memberName: String = "",
-    val createdAt: Long = 0L, val createdBy: String = ""
+    val createdAt: Long = 0L, val createdBy: String = "",
+    val internalLoanId: String = "", val internalRepaymentId: String = ""
 )
+
+private fun KasTransaction.isInternalFundTransaction(): Boolean {
+    val normalizedNote = note.trim().uppercase(Locale.ROOT)
+    return internalLoanId.isNotBlank() || internalRepaymentId.isNotBlank() ||
+        normalizedNote.startsWith("PEMINJAMAN DANA INTERNAL") ||
+        normalizedNote.startsWith("PENGEMBALIAN DANA INTERNAL")
+}
 
 private data class KasMember(val id: String, val name: String)
 
@@ -94,7 +102,9 @@ private class KasRepository {
                 memberId = child.child("memberId").getValue(String::class.java).orEmpty(),
                 memberName = child.child("memberName").getValue(String::class.java).orEmpty(),
                 createdAt = createdAt,
-                createdBy = child.child("createdBy").getValue(String::class.java).orEmpty()
+                createdBy = child.child("createdBy").getValue(String::class.java).orEmpty(),
+                internalLoanId = child.child("internalLoanId").getValue(String::class.java).orEmpty(),
+                internalRepaymentId = child.child("internalRepaymentId").getValue(String::class.java).orEmpty()
             )
         }.sortedWith(compareBy<KasTransaction> { it.date.isBlank() }.thenBy { it.date }.thenBy { it.createdAt })
     }
@@ -216,6 +226,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val isTreasurer = account.memberId.equals("PSJ-006", ignoreCase = true) &&
         uid == KAS_ADMIN_UID
     val canManage = isTreasurer
+    // Super Admin and PSJ-006 may see Dana Internal-linked Kas transactions.
+    // Other accounts retain normal Kas totals but do not receive private ledger rows.
+    val canViewInternalTransactions = isTreasurer || uid == KAS_SUPER_ADMIN_UID
     var showInternal by remember { mutableStateOf(false) }
     if (showInternal) {
         KasInternalScreen(account = account, onBack = { showInternal = false })
@@ -277,6 +290,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     val income = rows.filter { it.type == "PEMASUKAN" }.sumOf { it.amount }
     val expense = rows.filter { it.type == "PENGELUARAN" }.sumOf { it.amount }
     val balance = income - expense
+    val visibleRows = if (canViewInternalTransactions) rows else rows.filterNot { it.isInternalFundTransaction() }
 
     Column(Modifier.fillMaxSize().background(KasBg)) {
         Row(Modifier.fillMaxWidth().background(KasBlue).padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -318,9 +332,9 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
             }
             if (loading) Box(Modifier.fillMaxWidth().padding(25.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
             if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
-            if (!loading && rows.isEmpty()) Text("Belum ada data pemasukan atau pengeluaran.", color = KasDark, modifier = Modifier.padding(vertical = 18.dp))
+            if (!loading && visibleRows.isEmpty()) Text("Belum ada riwayat transaksi yang dapat ditampilkan.", color = KasDark, modifier = Modifier.padding(vertical = 18.dp))
             LazyColumn(verticalArrangement = Arrangement.spacedBy(9.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(rows, key = { it.id }) { row ->
+                items(visibleRows, key = { it.id }) { row ->
                     Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
                         Column(Modifier.fillMaxWidth().padding(13.dp)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
