@@ -61,6 +61,30 @@ class PSJRegistrationRepository {
         }
     }
 
+        private suspend fun callPublicWorker(requestBody: JSONObject): JSONObject {
+        return withContext(Dispatchers.IO) {
+            val connection = URL(workerUrl).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val response = try { JSONObject(responseText) } catch (_: Exception) {
+                    throw Exception("Respons Cloudflare Worker tidak valid.")
+                }
+                if (statusCode !in 200..299 || !response.optBoolean("success", false)) {
+                    throw Exception(response.optString("message", "Permintaan gagal diproses."))
+                }
+                response
+            } finally { connection.disconnect() }
+        }
+    }
+
     // Mengambil seluruh pendaftaran.
     suspend fun getRegistrations(): Result<List<PSJRegistration>> {
         return try {
@@ -96,18 +120,21 @@ class PSJRegistrationRepository {
                 throw Exception("Email wajib diisi")
             }
 
-            val ref = database.push()
-            val id = ref.key
-                ?: throw Exception("ID pendaftaran gagal dibuat")
-
-            val data = registration.copy(
-                id = id,
-                status = "pending_admin",
-                submittedAt = System.currentTimeMillis()
-            )
-
-            ref.setValue(data).await()
-
+            val response = callPublicWorker(JSONObject().apply {
+                put("action", "submitMemberRegistration")
+                put("name", registration.name)
+                put("nickname", registration.nickname)
+                put("whatsapp", registration.whatsapp)
+                put("email", registration.email)
+                put("address", registration.address)
+                put("birthDate", registration.birthDate)
+                put("gender", registration.gender)
+                put("region", registration.region)
+                put("emergencyContact", registration.emergencyContact)
+                put("reason", registration.reason)
+            })
+            val id = response.optString("registrationId")
+            if (id.isBlank()) throw Exception("Nomor pendaftaran tidak diterima dari server.")
             Result.success(id)
 
         } catch (e: Exception) {
