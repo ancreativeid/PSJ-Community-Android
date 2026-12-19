@@ -240,13 +240,16 @@ fun ResignationScreen(
     }
 }
 
-private fun isValidResignationDate(value: String): Boolean = try {
-    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
-    val parsed = format.parse(value) ?: return false
-    format.format(parsed) == value &&
-        value >= SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-} catch (_: Exception) {
-    false
+private fun isValidResignationDate(value: String): Boolean {
+    return try {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val parsed = format.parse(value)
+        parsed != null &&
+            format.format(parsed) == value &&
+            value >= SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    } catch (_: Exception) {
+        false
+    }
 }
 
 private fun statusLabel(status: String): String = when (status) {
