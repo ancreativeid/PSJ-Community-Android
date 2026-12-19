@@ -2946,6 +2946,10 @@ async function handleRequest(request, env) {
       return await processMemberPasswordReset(env, body, request);
     }
 
+    if (action === "submitLegacyActivationRequest") {
+      return await submitLegacyActivationRequest(env, body, request);
+    }
+
     const isLegacyRegistrationApproval =
       !action && validRegistrationId(cleanString(body.registrationId, 200));
 
