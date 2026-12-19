@@ -136,7 +136,9 @@ function validBirthDate(value) {
   const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
   const date = new Date(Date.UTC(year, month - 1, day));
   const currentYear = new Date().getUTCFullYear();
-  return year >= 1900 && year <= currentYear &&
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  return year >= 1900 && year <= currentYear && date.getTime() <= todayUtc &&
     date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
     date.getUTCDate() === day;
 }
@@ -3161,14 +3163,18 @@ async function handleRequest(request, env) {
         ? "Sesi login tidak valid."
         : error.status === 403
           ? "Akses ditolak."
-          : error.message.includes("sedang")
+          : [400, 409, 429].includes(error.status)
             ? error.message
-            : "Permintaan gagal diproses. Silakan coba kembali.";
+            : error.message.includes("sedang")
+              ? error.message
+              : "Permintaan gagal diproses. Silakan coba kembali.";
 
     const status =
+      error.status === 400 ? 400 :
       error.status === 401 ? 401 :
       error.status === 403 ? 403 :
       error.status === 409 || error.status === 412 ? 409 :
+      error.status === 429 ? 429 :
       500;
 
     return failure(
