@@ -57,6 +57,24 @@ beforeEach(async () => {
       [activeAdminUid]: { note2: { isRead: false } },
     });
     await set(ref(db, "app_config/qris"), { imageUrl: "https://example.invalid/qris.png" });
+    await set(ref(db, "resignationRequests/res1"), {
+      id: "res1", memberId: "PSJ-031", memberName: "Anggota Uji",
+      email: "uji@example.com", resignationDate: "2026-12-20",
+      reason: "Alasan pengunduran diri yang cukup", description: "",
+      status: "pending_admin", adminNote: "", superAdminNote: "",
+      submittedAt: 10, verifiedAt: 0, decidedAt: 0,
+    });
+    await set(ref(db, "resignationRequestsByMember/PSJ-031/res1"), {
+      id: "res1", memberId: "PSJ-031", memberName: "Anggota Uji",
+      email: "uji@example.com", resignationDate: "2026-12-20",
+      reason: "Alasan pengunduran diri yang cukup", description: "",
+      status: "pending_admin", adminNote: "", superAdminNote: "",
+      submittedAt: 10, verifiedAt: 0, decidedAt: 0,
+    });
+    await set(ref(db, "resignationRequestsByMember/PSJ-032/res2"), {
+      id: "res2", memberId: "PSJ-032", memberName: "Anggota Nonaktif",
+      status: "approved", submittedAt: 5,
+    });
     await set(ref(db, "kasbon_pribadi/entries/loan1"), { amount: 1000 });
   });
 });
@@ -181,4 +199,31 @@ test("Registration requests: unauthenticated and regular members cannot write di
   await assertFails(set(ref(dbFor(memberUid), "registrationRequests/registration-test-2"), {
     ...request, id: "registration-test-2",
   }));
+});
+
+
+test("Resignation: all active admins can read the global queue", async () => {
+  await assertSucceeds(get(ref(dbFor(activeAdminUid), "resignationRequests")));
+  await assertSucceeds(get(ref(dbFor(superAdminUid), "resignationRequests")));
+  await assertFails(get(ref(dbFor(memberUid), "resignationRequests")));
+});
+
+test("Resignation: member can read only own history, including after deactivation", async () => {
+  await assertSucceeds(get(ref(dbFor(memberUid), "resignationRequestsByMember/PSJ-031")));
+  await assertFails(get(ref(dbFor(memberUid), "resignationRequestsByMember/PSJ-032")));
+  await assertSucceeds(get(ref(dbFor(inactiveUid), "resignationRequestsByMember/PSJ-032")));
+});
+
+test("Resignation: direct client writes are denied; Worker owns all writes", async () => {
+  const db = dbFor(memberUid);
+  const item = {
+    id: "res2", memberId: "PSJ-031", memberName: "Anggota Uji",
+    email: "uji@example.com", resignationDate: "2026-12-20",
+    reason: "Alasan pengunduran diri", description: "",
+    status: "pending_admin", adminNote: "", superAdminNote: "",
+    submittedAt: 20, verifiedAt: 0, decidedAt: 0,
+  };
+  await assertFails(set(ref(db, "resignationRequests/res2"), item));
+  await assertFails(set(ref(db, "resignationRequestsByMember/PSJ-031/res2"), item));
+  await assertFails(set(ref(dbFor(activeAdminUid), "resignationRequests/res1/status"), "approved"));
 });
