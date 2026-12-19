@@ -2811,6 +2811,23 @@ async function processResignationDecision(env, body, stage) {
       return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
     }
 
+    let finalMatch = null;
+    let finalMember = null;
+    if (stage === "superadmin" && body.approved) {
+      finalMatch = await findAccountByMemberId(env, memberId);
+      if (!finalMatch) return failure("Akun anggota tidak ditemukan.", 404);
+      if (finalMatch.uid === SUPER_ADMIN_UID || memberId === PSJ006_MEMBER_ID) {
+        return failure("Akun pengurus khusus tidak dapat dinonaktifkan melalui pengajuan ini.", 403);
+      }
+      if (!["active", "aktif"].includes(cleanString(finalMatch.account.status, 30).toLowerCase())) {
+        return failure("Akun anggota sudah tidak aktif. Periksa arsip sebelum melanjutkan.", 409);
+      }
+      finalMember = await getActiveMember(env, memberId);
+      if (!finalMember || !memberIsActive(finalMember.data)) {
+        return failure("Profil anggota aktif tidak ditemukan. Pengarsipan dibatalkan agar data tidak hilang.", 409);
+      }
+    }
+
     const status = stage === "admin"
       ? (body.approved ? "pending_superadmin" : "rejected")
       : (body.approved ? "processing_approved" : "rejected");
@@ -2845,19 +2862,8 @@ async function processResignationDecision(env, body, stage) {
         [indexPath + "/decidedAt"]: updated.decidedAt
       });
     } else {
-      const match = await findAccountByMemberId(env, memberId);
-      if (!match) return failure("Akun anggota tidak ditemukan.", 404);
-      if (match.uid === SUPER_ADMIN_UID || memberId === PSJ006_MEMBER_ID) {
-        return failure("Akun pengurus khusus tidak dapat dinonaktifkan melalui pengajuan ini.", 403);
-      }
-      if (!["active", "aktif"].includes(cleanString(match.account.status, 30).toLowerCase())) {
-        return failure("Akun anggota sudah tidak aktif. Periksa arsip sebelum melanjutkan.", 409);
-      }
-      const member = await getActiveMember(env, memberId);
-      if (!member || !memberIsActive(member.data)) {
-        return failure("Profil anggota aktif tidak ditemukan. Pengarsipan dibatalkan agar data tidak hilang.", 409);
-      }
-
+      const match = finalMatch;
+      const member = finalMember;
       const archive = {
         ...member.data,
         status: "inactive",
