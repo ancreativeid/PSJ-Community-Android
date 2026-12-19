@@ -27,13 +27,21 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.MutableData
+import com.google.firebase.database.Transaction
 import com.google.firebase.database.FirebaseDatabase
 import com.psj.community.data.repository.PSJNotificationApi
 import com.psj.community.data.remote.CloudinaryUploader
 import com.psj.community.data.model.UserAccount
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
+import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.tasks.await
 import java.text.NumberFormat
+import java.text.ParsePosition
+import java.text.SimpleDateFormat
 import java.util.Locale
 
 private const val KAS_DB_URL = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -60,6 +68,9 @@ private class KasRepository {
         val snap = root.child(category).child("transactions").get().await()
         return snap.children.mapNotNull { child ->
             val key = child.key ?: return@mapNotNull null
+            val deletedAt = child.child("deletedAt").getValue(Long::class.java)
+                ?: child.child("deletedAt").getValue(Double::class.java)?.toLong() ?: 0L
+            if (deletedAt > 0L) return@mapNotNull null
 
             // Baca setiap field langsung dari snapshot agar transaksi lama tetap tampil
             // meskipun ada field tambahan atau format nominal yang berbeda di Firebase.
@@ -100,32 +111,76 @@ private class KasRepository {
             KasMember(id, name)
         }.sortedBy { it.id.substringAfter("-").toIntOrNull() ?: Int.MAX_VALUE }
     }
-    suspend fun add(row: KasTransaction): String {
-        val ref = root.child(row.category).child("transactions").push()
-        val id = ref.key ?: error("ID transaksi gagal dibuat.")
-        ref.setValue(row.copy(id = id)).await()
-        PSJNotificationApi.dispatch(
-            title = "Pembaruan KAS ${row.category.uppercase()}",
-            message = "${row.type}: transaksi kas baru telah dicatat.",
-            type = "kas", targetMenu = "Kas Digital", audience = "all",
-            eventKey = "kas-${row.category}-$id"
-        )
+    suspend fun add(row: KasTransaction, transactionId: String): String {
+        require(transactionId.isNotBlank()) { "ID transaksi tidak valid." }
+        require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
+        val ref = root.child(row.category).child("transactions").child(transactionId)
+        // Gunakan ID yang sama saat retry agar transaksi tidak tercatat dua kali.
+        ref.setValue(row.copy(id = transactionId)).await()
+        val id = transactionId
+        // Transaksi sudah tersimpan. Kegagalan notifikasi tidak boleh dilaporkan
+        // sebagai kegagalan simpan karena pengguna bisa mengulangi dan menggandakan transaksi.
+        runCatching {
+            PSJNotificationApi.dispatch(
+                title = "Pembaruan KAS ${row.category.uppercase()}",
+                message = "${row.type}: transaksi kas baru telah dicatat.",
+                type = "kas", targetMenu = "Kas Digital", audience = "all",
+                eventKey = "kas-${row.category}-$id"
+            )
+        }
         return id
     }
 
     suspend fun delete(row: KasTransaction) {
-        root.child(row.category).child("transactions").child(row.id).removeValue().await()
-    }
+        require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
+        val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
+        require(uid == KAS_ADMIN_UID) { "Hanya Bendahara PSJ-006 yang dapat mengarsipkan transaksi." }
+        val now = System.currentTimeMillis()
+        val auditId = root.child("audit_log").push().key ?: error("ID audit gagal dibuat.")
+        suspendCancellableCoroutine<Unit> { continuation ->
+            var validationError: String? = null
+            root.runTransaction(object : Transaction.Handler {
+                override fun doTransaction(currentData: MutableData): Transaction.Result {
+                    validationError = null
+                    return try {
+                        val transaction = currentData.child(row.category).child("transactions").child(row.id)
+                        require(transaction.value != null) { "Transaksi tidak ditemukan." }
+                        val deletedAt = when (val value = transaction.child("deletedAt").value) {
+                            is Number -> value.toLong()
+                            is String -> value.toLongOrNull() ?: 0L
+                            else -> 0L
+                        }
+                        require(deletedAt == 0L) { "Transaksi ini sudah diarsipkan." }
+                        val originalData = transaction.value
+                        transaction.child("deletedAt").value = now
+                        transaction.child("deletedBy").value = uid
+                        transaction.child("deletionAction").value = "ARCHIVED"
+                        currentData.child("audit_log").child(auditId).value = mapOf(
+                            "id" to auditId, "action" to "KAS_TRANSACTION_ARCHIVED",
+                            "category" to row.category, "transactionId" to row.id,
+                            "type" to row.type, "amount" to row.amount, "date" to row.date,
+                            "note" to row.note, "originalCreatedAt" to row.createdAt,
+                            "originalCreatedBy" to row.createdBy,
+                            "originalData" to originalData,
+                            "deletedAt" to now, "deletedBy" to uid
+                        )
+                        Transaction.success(currentData)
+                    } catch (e: Exception) {
+                        validationError = e.message
+                        Transaction.abort()
+                    }
+                }
 
-    // Clear legacy entries once so all three funds start at zero, as approved.
-    // Member records and unrelated Firebase paths are not changed.
-    suspend fun resetOldTransactionsOnce() {
-        val resetRef = root.child("system").child("transactionsResetV1")
-        if (resetRef.get().await().getValue(Boolean::class.java) == true) return
-        listOf("bulanan", "anniversary", "solidaritas").forEach { fund ->
-            root.child(fund).child("transactions").removeValue().await()
+                override fun onComplete(error: DatabaseError?, committed: Boolean, currentData: com.google.firebase.database.DataSnapshot?) {
+                    if (!continuation.isActive) return
+                    when {
+                        error != null -> continuation.resumeWithException(error.toException())
+                        committed -> continuation.resume(Unit)
+                        else -> continuation.resumeWithException(IllegalStateException(validationError ?: "Arsip transaksi dibatalkan."))
+                    }
+                }
+            }, false)
         }
-        resetRef.setValue(true).await()
     }
 
     suspend fun uploadProof(contentResolver: ContentResolver, uri: Uri): String {
@@ -137,22 +192,14 @@ private class KasRepository {
             .updateChildren(mapOf("proofUrl" to url, "proofPath" to "")).await()
     }
 
-    suspend fun seedInitialData() {
-        val anniversary = root.child("anniversary").child("transactions")
-        val solidarity = root.child("solidaritas").child("transactions")
-        if (!anniversary.get().await().exists()) {
-            val i = anniversary.push()
-            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "anniversary", type = "PEMASUKAN", amount = 339050L, createdAt = System.currentTimeMillis())).await()
-            val o = anniversary.push()
-            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "anniversary", type = "PENGELUARAN", amount = 50000L, date = "2026-11-19", note = "BERPATISIPASI PARA OJOL", createdAt = System.currentTimeMillis())).await()
-        }
-        if (!solidarity.get().await().exists()) {
-            val i = solidarity.push()
-            i.setValue(KasTransaction(id = i.key.orEmpty(), category = "solidaritas", type = "PEMASUKAN", amount = 800000L, createdAt = System.currentTimeMillis())).await()
-            val o = solidarity.push()
-            o.setValue(KasTransaction(id = o.key.orEmpty(), category = "solidaritas", type = "PENGELUARAN", amount = 500000L, note = "bantuan dari solidaritas", createdAt = System.currentTimeMillis())).await()
-        }
-    }
+
+}
+
+private fun isValidKasDate(value: String): Boolean {
+    val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+    val position = ParsePosition(0)
+    val parsed = format.parse(value, position)
+    return parsed != null && position.index == value.length && format.format(parsed) == value
 }
 
 private fun kasRupiah(value: Long): String =
@@ -188,6 +235,8 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     var uploadingId by remember { mutableStateOf("") }
     var newProofUri by remember { mutableStateOf<Uri?>(null) }
     var savingNewTransaction by remember { mutableStateOf(false) }
+    var pendingKasTransactionId by remember { mutableStateOf("") }
+    var pendingDelete by remember { mutableStateOf<KasTransaction?>(null) }
 
     fun refresh() {
         scope.launch {
@@ -292,18 +341,30 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             }
                             if (canManage) Row(verticalAlignment = Alignment.CenterVertically) {
                                 TextButton(onClick = { pendingProof = row; picker.launch("image/*") }) { Text(if (uploadingId == row.id) "Mengunggah..." else "Pilih bukti galeri") }
-                                TextButton(onClick = {
-                                    scope.launch {
-                                        try { repo.delete(row); refresh() }
-                                        catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi." }
-                                    }
-                                }) { Text("Hapus", color = Color(0xFFB3261E)) }
+                                TextButton(onClick = { pendingDelete = row }) { Text("Hapus", color = Color(0xFFB3261E)) }
                             }
                         }
                     }
                 }
             }
         }
+    }
+
+    pendingDelete?.let { row ->
+        AlertDialog(
+            onDismissRequest = { pendingDelete = null },
+            title = { Text("Konfirmasi Hapus Transaksi") },
+            text = { Text("Transaksi ${row.type.lowercase(Locale.ROOT)} sebesar ${kasRupiah(row.amount)} pada ${row.date} akan diarsipkan dan tidak lagi dihitung pada saldo. Riwayat aslinya tetap disimpan untuk audit.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    scope.launch {
+                        try { repo.delete(row); pendingDelete = null; refresh() }
+                        catch (e: Exception) { error = e.localizedMessage ?: "Gagal menghapus transaksi."; pendingDelete = null }
+                    }
+                }) { Text("Ya, Arsipkan", color = Color(0xFFB3261E)) }
+            },
+            dismissButton = { TextButton(onClick = { pendingDelete = null }) { Text("Batal") } }
+        )
     }
 
     if (showAdd) {
@@ -315,7 +376,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         var friendName by remember { mutableStateOf("") }
         var dialogError by remember { mutableStateOf("") }
         AlertDialog(
-            onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } },
+            onDismissRequest = { if (!savingNewTransaction) { showAdd = false; newProofUri = null; pendingKasTransactionId = "" } },
             title = { Text("Tambah Transaksi") },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -356,7 +417,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                 TextButton(onClick = {
                     val value = amount.toLongOrNull()
                     if (value == null || value <= 0L) dialogError = "Nominal harus lebih dari Rp0."
-                    else if (!date.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) dialogError = "Tanggal wajib diisi dengan format YYYY-MM-DD."
+                    else if (!isValidKasDate(date)) dialogError = "Tanggal tidak valid. Gunakan tanggal kalender yang benar dengan format YYYY-MM-DD."
                     else if (type == "PEMASUKAN" && !allFriendMode && selectedMember == null) dialogError = "Pilih nama anggota terlebih dahulu."
                     else if (type == "PEMASUKAN" && allFriendMode && friendName.isBlank()) dialogError = "Nama penyumbang All Friends PSJ wajib diisi."
                     else if (type == "PENGELUARAN" && newProofUri == null) dialogError = "Bukti transaksi wajib diunggah untuk setiap pengeluaran."
@@ -367,7 +428,22 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                             val proofUrl = if (type == "PENGELUARAN") {
                                 repo.uploadProof(context.contentResolver, newProofUri ?: error("Pilih foto bukti transaksi."))
                             } else ""
-                            repo.add(KasTransaction(category = category, type = type, amount = value, date = date, note = note.trim(), proofUrl = proofUrl, memberId = selectedMember?.id.orEmpty(), memberName = selectedMember?.name ?: if (allFriendMode) friendName.trim() else "", createdAt = System.currentTimeMillis(), createdBy = uid))
+                            if (pendingKasTransactionId.isBlank()) {
+                                pendingKasTransactionId = FirebaseDatabase.getInstance(KAS_DB_URL).reference
+                                    .child("kas").child(category).child("transactions").push().key
+                                    ?: error("ID transaksi gagal dibuat.")
+                            }
+                            repo.add(
+                                KasTransaction(
+                                    category = category, type = type, amount = value, date = date,
+                                    note = note.trim(), proofUrl = proofUrl,
+                                    memberId = selectedMember?.id.orEmpty(),
+                                    memberName = selectedMember?.name ?: if (allFriendMode) friendName.trim() else "",
+                                    createdAt = System.currentTimeMillis(), createdBy = uid
+                                ),
+                                pendingKasTransactionId
+                            )
+                            pendingKasTransactionId = ""
                             showAdd = false
                             newProofUri = null
                             refresh()
@@ -376,7 +452,7 @@ fun KasDigitalScreen(account: UserAccount, onBack: () -> Unit) {
                     }
                 }, enabled = !savingNewTransaction) { Text(if (savingNewTransaction) "Mengunggah..." else "Simpan") }
             },
-            dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null } }, enabled = !savingNewTransaction) { Text("Batal") } }
+            dismissButton = { TextButton(onClick = { if (!savingNewTransaction) { showAdd = false; newProofUri = null; pendingKasTransactionId = "" } }, enabled = !savingNewTransaction) { Text("Batal") } }
         )
     }
     if (showMemberPicker) {
