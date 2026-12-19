@@ -37,6 +37,7 @@ import java.util.Locale
 
 private const val INTERNAL_DB_URL = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
 private const val INTERNAL_TREASURER_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
+private const val INTERNAL_SUPER_ADMIN_UID = "3PAhthNZ12V4c3kIIh2fN4DacYF3"
 private val InternalPink = Color(0xFFF01868)
 private val InternalBg = Color(0xFFFFF5F8)
 private val InternalDark = Color(0xFF171317)
@@ -111,6 +112,22 @@ private class InternalFundRepository {
         }.sortedByDescending { it.date }
     }
 
+    suspend fun publicBalance(): Long? {
+        val value = root.child("kas").child("dana_internal").child("public_summary")
+            .child("remainingBalance").get().await().value
+        return when (value) {
+            is Number -> value.toLong()
+            is String -> value.toLongOrNull()
+            else -> null
+        }
+    }
+
+    suspend fun syncPublicBalance() {
+        // Only PSJ-006 and Super Admin call this. It publishes one aggregate balance,
+        // never loan names, amounts, repayments, or the private loan list.
+        atomicKasUpdate { /* atomicKasUpdate recalculates public_summary from current ledgers */ }
+    }
+
     private fun MutableData.longValue(key: String): Long {
         return when (val value = child(key).value) {
             is Number -> value.toLong()
@@ -152,6 +169,12 @@ private class InternalFundRepository {
                     validationError = null
                     return try {
                         change(currentData)
+                        val finalBalance = listOf("bulanan", "anniversary", "solidaritas")
+                            .sumOf { currentData.activeBalance(it) }
+                        currentData.child("dana_internal").child("public_summary").value = mapOf(
+                            "remainingBalance" to finalBalance,
+                            "updatedAt" to System.currentTimeMillis()
+                        )
                         Transaction.success(currentData)
                     } catch (e: Exception) {
                         validationError = e.message
@@ -198,7 +221,7 @@ private class InternalFundRepository {
             )
             transactions.child(txId).value = mapOf(
                 "id" to txId, "category" to source, "type" to "PENGELUARAN", "amount" to amount,
-                "date" to date, "note" to ("PEMINJAMAN DANA INTERNAL - " + member.id + " / " + member.name + if (note.isBlank()) "" else " - " + note),
+                "date" to date, "note" to "PENGELUARAN DANA INTERNAL",
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loanId
             )
         }
@@ -234,7 +257,7 @@ private class InternalFundRepository {
             )
             transactions.child(txId).value = mapOf(
                 "id" to txId, "category" to source, "type" to "PEMASUKAN", "amount" to amount,
-                "date" to date, "note" to ("PENGEMBALIAN DANA INTERNAL - " + loan.memberId + " / " + loan.memberName),
+                "date" to date, "note" to "PENGEMBALIAN DANA INTERNAL",
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loan.id, "internalRepaymentId" to repaymentId
             )
         }
@@ -244,12 +267,14 @@ private class InternalFundRepository {
 @Composable
 fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
     val uid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
-    val isTreasurer = uid == INTERNAL_TREASURER_UID && account.memberId.equals("PSJ-006", true)
+    val isAuthorized = (uid == INTERNAL_TREASURER_UID && account.memberId.equals("PSJ-006", true)) ||
+        uid == INTERNAL_SUPER_ADMIN_UID
     val repo = remember { InternalFundRepository() }
     val scope = rememberCoroutineScope()
     var members by remember { mutableStateOf<List<InternalMember>>(emptyList()) }
     var loans by remember { mutableStateOf<List<InternalLoan>>(emptyList()) }
     var balances by remember { mutableStateOf(mapOf("bulanan" to 0L, "anniversary" to 0L, "solidaritas" to 0L)) }
+    var publicBalance by remember { mutableStateOf<Long?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf("") }
     var addOpen by remember { mutableStateOf(false) }
@@ -263,9 +288,16 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
             loading = true
             error = ""
             try {
-                members = repo.members()
-                loans = repo.loans()
-                balances = listOf("bulanan", "anniversary", "solidaritas").associateWith { repo.balance(it) }
+                if (isAuthorized) {
+                    repo.syncPublicBalance()
+                    members = repo.members()
+                    loans = repo.loans()
+                    balances = listOf("bulanan", "anniversary", "solidaritas").associateWith { repo.balance(it) }
+                    publicBalance = balances.values.sum()
+                } else {
+                    // Public accounts read only one aggregate value, never the private ledger.
+                    publicBalance = repo.publicBalance()
+                }
             } catch (e: Exception) { error = e.localizedMessage ?: "Gagal memuat data Dana Internal." }
             finally { loading = false }
         }
@@ -278,42 +310,68 @@ fun KasInternalScreen(account: UserAccount, onBack: () -> Unit) {
             Spacer(Modifier.width(12.dp))
             Column {
                 Text("DANA INTERNAL PSJ", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
-                Text("Peminjaman dan pengembalian dana kas", color = Color.White, fontSize = 11.sp)
+                Text(if (isAuthorized) "Pengelolaan khusus Bendahara dan Super Admin" else "Informasi saldo akhir Dana Internal", color = Color.White, fontSize = 11.sp)
             }
         }
-        Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
-            Spacer(Modifier.height(12.dp))
-            Text("SALDO TERSEDIA PER SUMBER", color = InternalDark, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
-            listOf("bulanan", "anniversary", "solidaritas").forEach { source ->
-                Card(Modifier.fillMaxWidth().padding(top = 7.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
-                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-                        Text(sourceLabel(source), color = InternalDark, fontWeight = FontWeight.SemiBold)
-                        Text(internalMoney(balances[source] ?: 0L), color = InternalPink, fontWeight = FontWeight.ExtraBold)
+        if (!isAuthorized) {
+            Column(Modifier.weight(1f).fillMaxWidth().padding(18.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Top) {
+                Spacer(Modifier.height(28.dp))
+                Text("SISA SALDO AKHIR DANA INTERNAL", color = InternalDark, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold)
+                Spacer(Modifier.height(12.dp))
+                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(18.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text("TOTAL SALDO TERSEDIA", color = Color(0xFF665D64), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        when {
+                            loading -> CircularProgressIndicator(color = InternalPink)
+                            error.isNotBlank() -> Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
+                            publicBalance == null -> Text("Saldo akhir sedang disiapkan Bendahara.", color = InternalDark, fontSize = 12.sp)
+                            else -> Text(internalMoney(publicBalance ?: 0L), color = InternalPink, fontSize = 25.sp, fontWeight = FontWeight.ExtraBold)
+                        }
                     }
                 }
+                Spacer(Modifier.height(12.dp))
+                Text("Rincian transaksi dan peminjaman hanya dapat diakses Bendahara PSJ-006 dan Super Admin.", color = Color(0xFF665D64), fontSize = 11.sp)
             }
-            Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Text("RIWAYAT PEMINJAMAN", color = InternalDark, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
-                if (isTreasurer) {
+        } else {
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Spacer(Modifier.height(12.dp))
+                Text("SALDO TERSEDIA PER SUMBER", color = InternalDark, fontSize = 12.sp, fontWeight = FontWeight.ExtraBold)
+                listOf("bulanan", "anniversary", "solidaritas").forEach { source ->
+                    Card(Modifier.fillMaxWidth().padding(top = 7.dp), colors = CardDefaults.cardColors(containerColor = Color.White)) {
+                        Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text(sourceLabel(source), color = InternalDark, fontWeight = FontWeight.SemiBold)
+                            Text(internalMoney(balances[source] ?: 0L), color = InternalPink, fontWeight = FontWeight.ExtraBold)
+                        }
+                    }
+                }
+                Card(Modifier.fillMaxWidth().padding(top = 8.dp), colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE6EE))) {
+                    Row(Modifier.fillMaxWidth().padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                        Text("SISA SALDO AKHIR", color = InternalDark, fontWeight = FontWeight.ExtraBold)
+                        Text(internalMoney(publicBalance ?: 0L), color = InternalPink, fontWeight = FontWeight.ExtraBold)
+                    }
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 15.dp, bottom = 8.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("RIWAYAT PEMINJAMAN", color = InternalDark, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
                     Button(onClick = { selectedMember = null; addOpen = true }, colors = ButtonDefaults.buttonColors(containerColor = InternalPink)) { Text("+ Pinjam") }
                 }
-            }
-            if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = InternalPink) }
-            if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
-            if (!loading && loans.isEmpty()) Text("Belum ada catatan peminjaman Dana Internal.", color = InternalDark, modifier = Modifier.padding(vertical = 15.dp))
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
-                items(loans, key = { it.id }) { loan ->
-                    Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
-                        Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(loan.memberName, color = InternalDark, fontWeight = FontWeight.Bold)
-                                Text(loan.status, color = if (loan.remaining == 0L) Color(0xFF167044) else Color(0xFFB7791F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                if (loading) Box(Modifier.fillMaxWidth().padding(20.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = InternalPink) }
+                if (error.isNotBlank()) Text(error, color = Color(0xFFB3261E), fontSize = 12.sp)
+                if (!loading && loans.isEmpty()) Text("Belum ada catatan peminjaman Dana Internal.", color = InternalDark, modifier = Modifier.padding(vertical = 15.dp))
+                LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 18.dp)) {
+                    items(loans, key = { it.id }) { loan ->
+                        Card(colors = CardDefaults.cardColors(containerColor = Color.White), shape = RoundedCornerShape(13.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                    Text(loan.memberName, color = InternalDark, fontWeight = FontWeight.Bold)
+                                    Text(loan.status, color = if (loan.remaining == 0L) Color(0xFF167044) else Color(0xFFB7791F), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                }
+                                Text(loan.memberId + " • " + sourceLabel(loan.source) + " • " + loan.date, color = Color(0xFF665D64), fontSize = 11.sp)
+                                Text("Pinjaman: " + internalMoney(loan.amount), color = InternalDark, fontSize = 12.sp)
+                                Text("Sisa: " + internalMoney(loan.remaining), color = InternalPink, fontWeight = FontWeight.ExtraBold)
+                                if (loan.note.isNotBlank()) Text(loan.note, color = InternalDark, fontSize = 12.sp)
+                                if (loan.remaining > 0L) TextButton(onClick = { repayLoan = loan }) { Text("Catat Pengembalian", color = InternalPink) }
                             }
-                            Text(loan.memberId + " • " + sourceLabel(loan.source) + " • " + loan.date, color = Color(0xFF665D64), fontSize = 11.sp)
-                            Text("Pinjaman: " + internalMoney(loan.amount), color = InternalDark, fontSize = 12.sp)
-                            Text("Sisa: " + internalMoney(loan.remaining), color = InternalPink, fontWeight = FontWeight.ExtraBold)
-                            if (loan.note.isNotBlank()) Text(loan.note, color = InternalDark, fontSize = 12.sp)
-                            if (isTreasurer && loan.remaining > 0L) TextButton(onClick = { repayLoan = loan }) { Text("Catat Pengembalian", color = InternalPink) }
                         }
                     }
                 }
