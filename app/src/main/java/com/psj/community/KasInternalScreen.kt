@@ -221,7 +221,7 @@ private class InternalFundRepository {
             )
             transactions.child(txId).value = mapOf(
                 "id" to txId, "category" to source, "type" to "PENGELUARAN", "amount" to amount,
-                "date" to date, "note" to "PENGELUARAN DANA INTERNAL",
+                "date" to date, "note" to ("PEMINJAMAN DANA INTERNAL - " + member.id + " / " + member.name + if (note.isBlank()) "" else " - " + note),
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loanId
             )
         }
@@ -257,7 +257,7 @@ private class InternalFundRepository {
             )
             transactions.child(txId).value = mapOf(
                 "id" to txId, "category" to source, "type" to "PEMASUKAN", "amount" to amount,
-                "date" to date, "note" to "PENGEMBALIAN DANA INTERNAL",
+                "date" to date, "note" to ("PENGEMBALIAN DANA INTERNAL - " + loan.memberId + " / " + loan.memberName),
                 "createdAt" to now, "createdBy" to uid, "internalLoanId" to loan.id, "internalRepaymentId" to repaymentId
             )
         }
