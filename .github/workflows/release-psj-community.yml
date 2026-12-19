@@ -38,10 +38,10 @@ jobs:
 
       - name: Validate signing secrets
         env:
-          KEYSTORE_BASE64: \${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: \${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
         run: |
           test -n "$KEYSTORE_BASE64" || (echo "Missing PSJ_RELEASE_KEYSTORE_BASE64" && exit 1)
           test -n "$STORE_PASSWORD" || (echo "Missing PSJ_RELEASE_STORE_PASSWORD" && exit 1)
@@ -50,10 +50,10 @@ jobs:
 
       - name: Prepare permanent release signing
         env:
-          KEYSTORE_BASE64: \${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
-          STORE_PASSWORD: \${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
-          KEY_ALIAS: \${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
-          KEY_PASSWORD: \${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
+          KEYSTORE_BASE64: ${{ secrets.PSJ_RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.PSJ_RELEASE_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           # Normalize line breaks/spaces, then reject malformed Base64.
@@ -80,7 +80,7 @@ jobs:
 
       - name: Set automatic Android version
         env:
-          RUN_NUMBER: \${{ github.run_number }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: |
           python3 - <<'PY'
           import os, re
