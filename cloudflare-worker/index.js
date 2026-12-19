@@ -122,6 +122,22 @@ function validRegistrationId(value) {
     /^[A-Za-z0-9_-]+$/.test(value);
 }
 
+function validResignationDate(value) {
+  const match = /^(\\d{4})-(\\d{2})-(\\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return year >= 2000 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getTime() >= Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      new Date().getUTCDate()
+    );
+}
+
 function normalizeEmail(value) {
   return cleanString(value, 254).toLowerCase();
 }
@@ -848,6 +864,13 @@ async function verifyUserToken(env, request) {
   if (!user || user.disabled) {
     const error = new Error("Sesi login tidak valid.");
     error.status = 401;
+    throw error;
+  }
+
+  const account = await dbGet(env, "accounts/" + user.localId);
+  if (!account || !["active", "aktif"].includes(cleanString(account.status, 30).toLowerCase())) {
+    const error = new Error("Akun tidak aktif. Sesi tidak lagi memiliki akses.");
+    error.status = 403;
     throw error;
   }
 
@@ -2655,76 +2678,245 @@ async function readJsonBody(request) {
 
 
 
+async function submitResignation(env, body, request) {
+  const memberId = normalizeMemberId(body.memberId);
+  const resignationDate = cleanString(body.resignationDate, 10);
+  const reason = cleanString(body.reason, 1000);
+  const description = cleanString(body.description, 3000);
+
+  if (!validMemberId(memberId)) return failure("ID anggota tidak valid.", 400);
+  if (!validResignationDate(resignationDate)) {
+    return failure("Tanggal efektif harus valid dengan format YYYY-MM-DD dan tidak boleh sebelum hari ini.", 400);
+  }
+  if (reason.length < 5) return failure("Alasan pengunduran diri minimal 5 karakter.", 400);
+
+  const user = await verifyUserToken(env, request);
+  const account = await dbGet(env, "accounts/" + user.uid);
+  if (normalizeMemberId(account?.memberId) !== memberId) {
+    return failure("ID anggota tidak sesuai dengan akun yang sedang login.", 403);
+  }
+  if (!["member", "admin"].includes(cleanString(account?.role, 30).toLowerCase())) {
+    return failure("Akun ini tidak dapat mengajukan pengunduran diri.", 403);
+  }
+
+  const member = await getActiveMember(env, memberId);
+  if (!member || !memberIsActive(member.data)) {
+    return failure("Data anggota aktif tidak ditemukan.", 409);
+  }
+
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await consumeRateLimit(
+    env, "resignation:" + memberId + ":" + clientIp, 3, 60 * 60 * 1000
+  );
+  if (!limit.allowed) {
+    return failure("Terlalu banyak pengajuan. Coba kembali setelah beberapa saat.", 429, "RATE_LIMITED");
+  }
+
+  const indexPath = "resignationRequestsByMember/" + memberId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, indexPath);
+    const history = current.data && typeof current.data === "object" ? current.data : {};
+    const pending = Object.values(history).some(item =>
+      item && ["pending_admin", "pending_superadmin", "processing_approved"].includes(
+        cleanString(item.status, 40)
+      )
+    );
+    if (pending) return failure("Pengajuan pengunduran diri Anda masih diproses.", 409);
+
+    const requestId = "res_" + crypto.randomUUID().replace(/-/g, "");
+    const timestamp = now();
+    const item = {
+      id: requestId,
+      memberId,
+      memberName: cleanString(account.displayName || member.data.name || member.data.nama, 150),
+      email: normalizeEmail(account.email || user.email),
+      resignationDate,
+      reason,
+      description,
+      status: "pending_admin",
+      adminNote: "",
+      superAdminNote: "",
+      submittedAt: timestamp,
+      verifiedAt: 0,
+      decidedAt: 0
+    };
+    const nextHistory = { ...history, [requestId]: item };
+
+    try {
+      await dbConditionalPut(env, indexPath, nextHistory, current.etag || "null_etag");
+      try {
+        await dbPut(env, "resignationRequests/" + requestId, item);
+      } catch (writeError) {
+        try { await dbDelete(env, indexPath + "/" + requestId); }
+        catch (rollbackError) {
+          console.error("Resignation submission rollback failed:", rollbackError.message);
+        }
+        throw writeError;
+      }
+      return success({
+        message: "Pengajuan pengunduran diri berhasil dikirim dan menunggu verifikasi Admin.",
+        requestId,
+        status: "pending_admin"
+      });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+  return failure("Pengajuan berubah karena permintaan bersamaan. Silakan coba kembali.", 409);
+}
+
 async function processResignationDecision(env, body, stage) {
   const requestId = cleanString(body.requestId, 200);
-  if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") return failure("Data pengajuan pengunduran diri tidak valid.", 400);
+  if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") {
+    return failure("Data pengajuan pengunduran diri tidak valid.", 400);
+  }
+
   const path = "resignationRequests/" + requestId;
   for (let attempt = 0; attempt < 8; attempt++) {
     const current = await dbGetWithEtag(env, path);
     const item = current.data;
     if (!item) return failure("Pengajuan pengunduran diri tidak ditemukan.", 404);
-    const expected = stage === "admin" ? "pending_admin" : "pending_superadmin";
-    if (item.status !== expected) return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
+
     const memberId = normalizeMemberId(item.memberId);
     if (!validMemberId(memberId)) return failure("ID anggota pada pengajuan tidak valid.", 400);
-    const timestamp = now();
-    const status = stage === "admin" ? (body.approved ? "pending_superadmin" : "rejected") : (body.approved ? "approved" : "rejected");
-    const mainPath = "resignationRequests/" + requestId;
     const indexPath = "resignationRequestsByMember/" + memberId + "/" + requestId;
-    const updated = { ...item, status };
-    const updates = {};
-    if (stage === "admin") {
-      updated.adminNote = cleanString(body.note, 1000);
-      updated.verifiedAt = timestamp;
-      updates[indexPath + "/status"] = status;
-      updates[indexPath + "/adminNote"] = updated.adminNote;
-      updates[indexPath + "/verifiedAt"] = timestamp;
-    } else {
-      updated.superAdminNote = cleanString(body.note, 1000);
-      updated.decidedAt = timestamp;
-      updates[indexPath + "/status"] = status;
-      updates[indexPath + "/superAdminNote"] = updated.superAdminNote;
-      updates[indexPath + "/decidedAt"] = timestamp;
-      if (body.approved) {
-        const match = await findAccountByMemberId(env, memberId);
-        if (!match) return failure("Akun anggota tidak ditemukan.", 404);
-        updates["accounts/" + match.uid + "/status"] = "inactive";
-        updates["accounts/" + match.uid + "/updatedAt"] = timestamp;
-        updates["members/active/" + memberId] = null;
-      }
+    const timestamp = now();
+
+    // Recover a previous Admin approval if the main record committed but index sync failed.
+    if (stage === "admin" && item.status === (body.approved ? "pending_superadmin" : "rejected")) {
+      const expectedNote = cleanString(body.note, 1000);
+      const indexUpdates = {
+        [indexPath + "/status"]: item.status,
+        [indexPath + "/adminNote"]: item.adminNote || "",
+        [indexPath + "/verifiedAt"]: Number(item.verifiedAt || 0),
+        [indexPath + "/decidedAt"]: Number(item.decidedAt || 0)
+      };
+      await dbPatch(env, "", indexUpdates);
+      return success({ message: "Status pengajuan dan riwayat berhasil disinkronkan.", status: item.status });
     }
-    try {
-      await dbConditionalPut(env, path, updated, current.etag);
-      await dbPatch(env, "", updates);
+
+    // Recover a previous Super Admin decision if the index update failed.
+    if (stage === "superadmin" && ["approved", "rejected"].includes(item.status)) {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: item.status,
+        [indexPath + "/superAdminNote"]: item.superAdminNote || "",
+        [indexPath + "/decidedAt"]: Number(item.decidedAt || 0)
+      });
+      return success({ message: "Keputusan dan riwayat berhasil disinkronkan.", status: item.status });
+    }
+
+    const expected = stage === "admin" ? "pending_admin" : "pending_superadmin";
+    if (item.status !== expected && !(stage === "superadmin" && item.status === "processing_approved")) {
+      return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
+    }
+
+    const status = stage === "admin"
+      ? (body.approved ? "pending_superadmin" : "rejected")
+      : (body.approved ? "processing_approved" : "rejected");
+
+    const updated = {
+      ...item,
+      status,
+      ...(stage === "admin"
+        ? { adminNote: cleanString(body.note, 1000), verifiedAt: timestamp }
+        : { superAdminNote: cleanString(body.note, 1000), decidedAt: timestamp })
+    };
+
+    if (item.status !== "processing_approved") {
       try {
-        if (stage === "admin" && body.approved) {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pengajuan Pengunduran Diri Menunggu Keputusan",
-            "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
-            "membership", "Pengunduran Diri",
-            "resignation-admin-" + requestId, SUPER_ADMIN_UID
-          );
-        } else {
-          const recipient = await findAccountByMemberId(env, memberId);
-          if (recipient) {
-            await notifySpecificUid(
-              env, recipient.uid,
-              body.approved ? "Pengunduran Diri Disetujui" : "Pengajuan Pengunduran Diri Ditolak",
-              body.approved ? "Pengajuan pengunduran diri Anda telah disetujui." : "Pengajuan pengunduran diri Anda belum disetujui.",
-              "membership", "Pengunduran Diri",
-              "resignation-" + stage + "-" + requestId, SUPER_ADMIN_UID
-            );
-          }
-        }
-      } catch (notificationError) {
-        console.error("Resignation notification failed:", notificationError.message);
+        await dbConditionalPut(env, path, updated, current.etag || "null_etag");
+      } catch (error) {
+        if (error.status === 412) continue;
+        throw error;
       }
-      return success({ message: "Pengajuan pengunduran diri berhasil diproses.", status });
-    } catch (error) {
-      if (error.status === 412) continue;
-      throw error;
     }
+
+    if (stage === "admin") {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: updated.status,
+        [indexPath + "/adminNote"]: updated.adminNote,
+        [indexPath + "/verifiedAt"]: updated.verifiedAt
+      });
+    } else if (!body.approved) {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: "rejected",
+        [indexPath + "/superAdminNote"]: updated.superAdminNote,
+        [indexPath + "/decidedAt"]: updated.decidedAt
+      });
+    } else {
+      const match = await findAccountByMemberId(env, memberId);
+      if (!match) return failure("Akun anggota tidak ditemukan.", 404);
+      if (match.uid === SUPER_ADMIN_UID || memberId === PSJ006_MEMBER_ID) {
+        return failure("Akun pengurus khusus tidak dapat dinonaktifkan melalui pengajuan ini.", 403);
+      }
+      if (!["active", "aktif"].includes(cleanString(match.account.status, 30).toLowerCase())) {
+        return failure("Akun anggota sudah tidak aktif. Periksa arsip sebelum melanjutkan.", 409);
+      }
+      const member = await getActiveMember(env, memberId);
+      if (!member || !memberIsActive(member.data)) {
+        return failure("Profil anggota aktif tidak ditemukan. Pengarsipan dibatalkan agar data tidak hilang.", 409);
+      }
+
+      const archive = {
+        ...member.data,
+        status: "inactive",
+        aktif: false,
+        resignationDate: cleanString(item.resignationDate, 10),
+        resignationReason: cleanString(item.reason, 1000),
+        resignationRequestId: requestId,
+        resignedAt: Number(updated.decidedAt || timestamp),
+        archivedAt: timestamp
+      };
+
+      // A single multi-location PATCH commits the final request, history, account,
+      // active-profile removal and non-active archive together.
+      const finalUpdates = {
+        ["resignationRequests/" + requestId + "/status"]: "approved",
+        ["resignationRequests/" + requestId + "/superAdminNote"]: updated.superAdminNote,
+        ["resignationRequests/" + requestId + "/decidedAt"]: updated.decidedAt || timestamp,
+        [indexPath + "/status"]: "approved",
+        [indexPath + "/superAdminNote"]: updated.superAdminNote,
+        [indexPath + "/decidedAt"]: updated.decidedAt || timestamp,
+        ["accounts/" + match.uid + "/status"]: "inactive",
+        ["accounts/" + match.uid + "/updatedAt"]: timestamp,
+        ["members/nonActive/" + memberId]: archive,
+        [member.path]: null
+      };
+      await dbPatch(env, "", finalUpdates);
+    }
+
+    try {
+      if (stage === "admin" && body.approved) {
+        await notifySpecificUid(
+          env, SUPER_ADMIN_UID,
+          "Pengajuan Pengunduran Diri Menunggu Keputusan",
+          "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
+          "membership", "Pengunduran Diri",
+          "resignation-admin-" + requestId, SUPER_ADMIN_UID
+        );
+      } else {
+        const recipient = await findAccountByMemberId(env, memberId);
+        if (recipient) {
+          await notifySpecificUid(
+            env, recipient.uid,
+            body.approved ? "Pengunduran Diri Disetujui" : "Pengajuan Pengunduran Diri Ditolak",
+            body.approved ? "Pengajuan pengunduran diri Anda telah disetujui." : "Pengajuan pengunduran diri Anda belum disetujui.",
+            "membership", "Pengunduran Diri",
+            "resignation-" + stage + "-" + requestId, SUPER_ADMIN_UID
+          );
+        }
+      }
+    } catch (notificationError) {
+      console.error("Resignation notification failed:", notificationError.message);
+    }
+
+    return success({
+      message: stage === "superadmin" && body.approved
+        ? "Pengunduran diri disetujui. Akun dinonaktifkan dan data anggota diarsipkan."
+        : "Pengajuan pengunduran diri berhasil diproses.",
+      status: stage === "superadmin" && body.approved ? "approved" : updated.status
+    });
   }
   return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
 }
@@ -3057,6 +3249,11 @@ async function handleRequest(request, env) {
     // Pendaftaran calon anggota baru melalui endpoint publik yang tervalidasi.
     if (action === "submitMemberRegistration") {
       return await submitMemberRegistration(env, body, request);
+    }
+
+    // Pengajuan pengunduran diri anggota melalui endpoint tervalidasi.
+    if (action === "submitResignation") {
+      return await submitResignation(env, body, request);
     }
 
     // Pendaftaran token HP anggota untuk notifikasi.
