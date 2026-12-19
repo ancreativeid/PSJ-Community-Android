@@ -1786,6 +1786,139 @@ async function processRegistrationSuperAdminRejection(env, body) {
   return failure("Data pendaftaran berubah. Muat ulang lalu coba kembali.", 409);
 }
 
+
+/**
+ * Legacy activation: bind an existing canonical member record to a new
+ * Firebase Auth identity. Never reserve an ID or write a member profile.
+ */
+async function submitLegacyActivationRequest(env, body, request) {
+  const memberId = normalizeMemberId(body.memberId);
+  const email = normalizeEmail(body.email);
+  if (!validMemberId(memberId) || !validEmail(email)) {
+    return failure("ID PSJ atau email tidak valid.", 400);
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await consumeRateLimit(env, "legacy-activation:" + memberId + ":" + ip, 5, 60 * 60 * 1000);
+  if (!limit.allowed) return failure("Terlalu banyak permintaan aktivasi. Coba kembali nanti.", 429, "RATE_LIMITED");
+
+  const member = await dbGet(env, "members/active/" + memberId);
+  if (!member || typeof member !== "object" || !memberIsActive(member)) {
+    return failure("ID PSJ tidak ditemukan sebagai anggota aktif. Hubungi pengurus.", 404);
+  }
+  const linked = await findAccountByMemberId(env, memberId);
+  if (linked) return failure("ID PSJ ini sudah memiliki akun. Gunakan fitur Lupa Password.", 409, "ALREADY_ACTIVATED");
+
+  const accounts = await getAllAccounts(env);
+  for (const account of Object.values(accounts)) {
+    if (account && normalizeEmail(account.email) === email) {
+      return failure("Email sudah terhubung dengan akun PSJ lain.", 409);
+    }
+  }
+  const requests = await dbGet(env, "registrationRequests") || {};
+  for (const [id, item] of Object.entries(requests)) {
+    if (item?.requestType === "legacy_activation" &&
+        normalizeMemberId(item.memberId) === memberId &&
+        ["pending_admin", "pending_superadmin", "provisioning", "committing"].includes(item.status)) {
+      return failure("Permintaan aktivasi untuk ID ini masih dalam pemeriksaan.", 409);
+    }
+  }
+
+  const registrationId = randomId();
+  const timestamp = now();
+  await dbPut(env, "registrationRequests/" + registrationId, {
+    id: registrationId,
+    requestType: "legacy_activation",
+    memberId,
+    name: cleanString(member.name || member.nama || "", 150),
+    email,
+    status: "pending_admin",
+    submittedAt: timestamp
+  });
+  return success({ message: "Permintaan aktivasi berhasil dikirim untuk pemeriksaan pengurus." });
+}
+
+async function processLegacyActivationApproval(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
+  const claimed = await claimRegistration(env, registrationId);
+  if (claimed.alreadyApproved) return success({ message: "Aktivasi sudah diselesaikan sebelumnya.", alreadyApproved: true });
+  const request = claimed.registration;
+  if (request.requestType !== "legacy_activation") {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("Jenis permintaan bukan aktivasi anggota lama.", 409);
+  }
+
+  const memberId = normalizeMemberId(request.memberId);
+  const email = normalizeEmail(request.email);
+  let authResult = null;
+  let committed = false;
+  try {
+    if (!validMemberId(memberId) || !validEmail(email)) throw new Error("Data ID PSJ atau email tidak valid.");
+    const member = await dbGet(env, "members/active/" + memberId);
+    if (!member || typeof member !== "object" || !memberIsActive(member)) throw new Error("Data anggota lama tidak ditemukan atau tidak aktif.");
+    const existing = await findAccountByMemberId(env, memberId);
+    if (existing) throw new Error("ID PSJ sudah terhubung ke akun. Aktivasi dihentikan untuk mencegah akun ganda.");
+    const accounts = await getAllAccounts(env);
+    for (const [uid, account] of Object.entries(accounts)) {
+      if (normalizeEmail(account?.email) === email) throw new Error("Email sudah digunakan akun PSJ lain.");
+    }
+
+    authResult = await createAuthUser(env, email);
+    const uid = authResult.localId;
+    if (!uid) throw new Error("Firebase Authentication tidak mengembalikan UID.");
+    const timestamp = now();
+    const displayName = cleanString(member.name || member.nama || request.name || memberId, 150);
+    const account = {
+      email,
+      displayName,
+      memberId,
+      role: cleanString(member.role, 30).toLowerCase() === "admin" && memberId !== PSJ006_MEMBER_ID ? "admin" : "member",
+      status: "active",
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+    const latest = await dbGetWithEtag(env, "registrationRequests/" + registrationId);
+    if (latest.data?.status !== "provisioning" ||
+        latest.data?.provisioningOwner !== request.provisioningOwner || !latest.etag) {
+      throw new Error("Klaim aktivasi berubah. Proses dibatalkan.");
+    }
+    await dbConditionalPut(env, "registrationRequests/" + registrationId, {
+      ...latest.data, status: "committing", committingAt: timestamp
+    }, latest.etag);
+
+    // Only accounts + request status are written. Existing member data is untouched.
+    await dbPatch(env, "", {
+      ["accounts/" + uid]: account,
+      ["registrationRequests/" + registrationId + "/status"]: "approved",
+      ["registrationRequests/" + registrationId + "/approvedAt"]: timestamp,
+      ["registrationRequests/" + registrationId + "/superAdminNote"]: cleanString(body.note, 1000),
+      ["registrationRequests/" + registrationId + "/provisioningOwner"]: null,
+      ["registrationRequests/" + registrationId + "/provisioningAt"]: null
+    });
+    committed = true;
+    let emailSent = false;
+    try {
+      await sendPasswordReset(env, email);
+      emailSent = true;
+    } catch (emailError) {
+      console.error("Legacy activation password email failed:", emailError.message);
+    }
+    return success({ message: "Akun berhasil dihubungkan ke ID anggota lama.", memberId, emailSent });
+  } catch (error) {
+    if (!committed && authResult?.idToken) {
+      let safeToDelete = false;
+      try {
+        const latest = await dbGet(env, "registrationRequests/" + registrationId);
+        safeToDelete = ["provisioning", "committing"].includes(latest?.status) &&
+          latest?.provisioningOwner === request.provisioningOwner;
+      } catch (_) {}
+      if (safeToDelete) await deleteAuthUser(env, authResult.idToken);
+    }
+    if (!committed) await restoreRegistrationPending(env, registrationId, request);
+    throw error;
+  }
+}
+
 async function processRegistrationApproval(
   env,
   body
