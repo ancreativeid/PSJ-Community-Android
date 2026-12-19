@@ -130,6 +130,39 @@ function validEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function validBirthDate(value) {
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  if (!match) return false;
+  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const currentYear = new Date().getUTCFullYear();
+  return year >= 1900 && year <= currentYear &&
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+function digitsOnly(value) { return value.replace(/\D/g, ""); }
+function validateNewRegistration(body) {
+  const data = {
+    name: cleanString(body.name, 150), nickname: cleanString(body.nickname, 100),
+    whatsapp: cleanString(body.whatsapp, 40), email: normalizeEmail(body.email),
+    address: cleanString(body.address, 500), birthDate: cleanString(body.birthDate, 20),
+    gender: cleanString(body.gender, 30), region: cleanString(body.region, 100),
+    emergencyContact: cleanString(body.emergencyContact, 100), reason: cleanString(body.reason, 1000)
+  };
+  if (data.name.length < 3) throw Object.assign(new Error("Nama lengkap minimal 3 karakter."), { status: 400 });
+  if (data.nickname.length > 80) throw Object.assign(new Error("Nama panggilan terlalu panjang."), { status: 400 });
+  if (!validEmail(data.email)) throw Object.assign(new Error("Format email tidak valid."), { status: 400 });
+  if (digitsOnly(data.whatsapp).length < 8 || digitsOnly(data.whatsapp).length > 15) throw Object.assign(new Error("Nomor WhatsApp harus berisi 8–15 digit."), { status: 400 });
+  if (data.address.length < 5) throw Object.assign(new Error("Alamat domisili minimal 5 karakter."), { status: 400 });
+  if (!validBirthDate(data.birthDate)) throw Object.assign(new Error("Tanggal lahir harus valid dengan format DD-MM-YYYY."), { status: 400 });
+  if (!["Laki-laki", "Perempuan"].includes(data.gender)) throw Object.assign(new Error("Jenis kelamin tidak valid."), { status: 400 });
+  if (data.region.length < 2) throw Object.assign(new Error("Wilayah domisili wajib diisi."), { status: 400 });
+  if (digitsOnly(data.emergencyContact).length < 8 || digitsOnly(data.emergencyContact).length > 15) throw Object.assign(new Error("Kontak darurat harus berisi 8–15 digit."), { status: 400 });
+  if (data.reason.length < 10) throw Object.assign(new Error("Alasan bergabung minimal 10 karakter."), { status: 400 });
+  return data;
+}
+
+
 function base64url(bytes) {
   let binary = "";
 
@@ -596,6 +629,14 @@ async function sendPasswordReset(env, email) {
   );
 }
 
+async function sendEmailVerification(env, idToken) {
+  return identityRequest(env, "accounts:sendOobCode", {
+    requestType: "VERIFY_EMAIL",
+    idToken
+  });
+}
+
+
 async function deleteAuthUser(env, idToken) {
   if (!idToken) return;
 
@@ -947,6 +988,9 @@ async function processMemberLogin(env, body, request) {
       "Pemetaan akun tidak sesuai.",
       403
     );
+  }
+  if (account.emailVerificationRequired === true && authResult.emailVerified !== true) {
+    return failure("Email belum diverifikasi. Buka tautan verifikasi yang dikirim ke email Anda sebelum login.", 403, "EMAIL_NOT_VERIFIED");
   }
 
   const customToken = await createCustomToken(
@@ -1644,6 +1688,28 @@ async function assertRegistrationEmailAvailable(
 
 
 // ============================================================
+// PUBLIC MEMBER REGISTRATION SUBMISSION
+// ============================================================
+async function submitMemberRegistration(env, body, request) {
+  const data = validateNewRegistration(body);
+  if (cleanString(body.website, 200)) return failure("Permintaan pendaftaran tidak valid.", 400, "INVALID_SUBMISSION");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ipLimit = await consumeRateLimit(env, "new-registration:ip:" + ip, 4, 60 * 60 * 1000);
+  if (!ipLimit.allowed) return failure("Terlalu banyak pendaftaran dari perangkat/jaringan ini. Coba kembali nanti.", 429, "RATE_LIMITED");
+  const emailLimit = await consumeRateLimit(env, "new-registration:email:" + data.email, 3, 24 * 60 * 60 * 1000);
+  if (!emailLimit.allowed) return failure("Terlalu banyak permintaan menggunakan email ini. Coba kembali besok.", 429, "RATE_LIMITED");
+  await assertRegistrationEmailAvailable(env, data.email, null);
+  const registrationId = randomId();
+  const timestamp = now();
+  await dbPut(env, "registrationRequests/" + registrationId, {
+    id: registrationId, requestType: "new_registration", ...data,
+    status: "pending_admin", adminNote: "", superAdminNote: "",
+    submittedAt: timestamp, verifiedAt: 0, approvedAt: 0
+  });
+  return success({ message: "Pendaftaran berhasil dikirim untuk verifikasi Admin.", registrationId });
+}
+
+// ============================================================
 // REGISTRATION APPROVAL
 // ============================================================
 
@@ -2060,6 +2126,7 @@ async function processRegistrationApproval(
       memberId,
       role: "member",
       status: "active",
+      emailVerificationRequired: true,
       createdAt: timestamp,
       updatedAt: timestamp
     };
@@ -2131,22 +2198,26 @@ async function processRegistrationApproval(
       console.error("Member approval notification failed:", notificationError.message);
     }
 
-    let emailSent = false;
-
+    let emailVerificationSent = false;
+    let passwordEmailSent = false;
+    try {
+      await sendEmailVerification(env, authResult.idToken);
+      emailVerificationSent = true;
+    } catch (error) {
+      console.error("Registration email verification failed:", error.message);
+    }
     try {
       await sendPasswordReset(env, email);
-      emailSent = true;
+      passwordEmailSent = true;
     } catch (error) {
-      console.error(
-        "Password email failed:",
-        error.message
-      );
+      console.error("Password email failed:", error.message);
     }
-
     return success({
-      message: "Pendaftaran berhasil disetujui.",
+      message: "Pendaftaran disetujui. Anggota wajib memverifikasi email sebelum login.",
       memberId,
-      emailSent
+      emailSent: passwordEmailSent,
+      emailVerificationSent,
+      passwordEmailSent
     });
 
   } catch (error) {
@@ -2961,6 +3032,11 @@ async function handleRequest(request, env) {
   const action = cleanString(body.action, 80);
 
   try {
+    // Pendaftaran calon anggota baru melalui endpoint publik yang tervalidasi.
+    if (action === "submitMemberRegistration") {
+      return await submitMemberRegistration(env, body, request);
+    }
+
     // Pendaftaran token HP anggota untuk notifikasi.
     if (action === "registerNotificationDevice") {
       return await registerNotificationDevice(env, request, body);
