@@ -5,9 +5,11 @@ on:
     branches:
       - main
       - fix/kas-digital-stage1-safety
+      - feature/legacy-member-activation
   pull_request:
     branches:
       - main
+      - feature/legacy-member-activation
 
 permissions:
   contents: read
