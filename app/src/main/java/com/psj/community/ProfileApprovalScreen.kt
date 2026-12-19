@@ -507,7 +507,7 @@ fun ProfileApprovalScreen(
                     TextButton(
                         enabled = !syncLoading &&
                             syncMemberId.matches(Regex("PSJ-\\d{3}")) &&
-                            syncEmail.isBlank(),
+                            syncMemberName.isBlank(),
                         onClick = {
                             scope.launch {
                                 syncLoading = true
@@ -557,7 +557,8 @@ fun ProfileApprovalScreen(
                     Button(
                         enabled = !syncLoading &&
                             syncMemberId.matches(Regex("PSJ-\\d{3}")) &&
-                            syncEmail.isNotBlank(),
+                            syncMemberName.isNotBlank() &&
+                            syncEmail.matches(Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$")),
                         onClick = {
                             scope.launch {
                                 syncLoading = true
