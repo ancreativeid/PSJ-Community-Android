@@ -10,9 +10,6 @@ on:
     branches:
       - main
       - fix/kas-digital-stage1-safety
-  pull_request:
-    branches:
-      - main
 
 jobs:
   build:
