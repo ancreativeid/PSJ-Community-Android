@@ -7,6 +7,9 @@ data class PSJRegistration(
 
     val id: String = "",
 
+    val requestType: String = "new_registration",
+    val memberId: String = "",
+
     val name: String = "",
     val nickname: String = "",
     val whatsapp: String = "",
