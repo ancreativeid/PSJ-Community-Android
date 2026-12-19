@@ -115,6 +115,49 @@ class PSJRegistrationRepository {
         }
     }
 
+    // Permintaan aktivasi anggota lama dikirim tanpa login, lalu diverifikasi pengurus.
+    suspend fun submitLegacyActivation(memberId: String, email: String): Result<Boolean> {
+        return try {
+            val normalizedId = memberId.trim().uppercase()
+            val normalizedEmail = email.trim().lowercase()
+            if (!Regex("^PSJ-\\d{3}$").matches(normalizedId)) {
+                throw Exception("Format ID PSJ tidak valid.")
+            }
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+                throw Exception("Format email tidak valid.")
+            }
+            val response = withContext(Dispatchers.IO) {
+                val connection = URL(workerUrl).openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 20000
+                    connection.readTimeout = 30000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    val body = JSONObject().apply {
+                        put("action", "submitLegacyActivationRequest")
+                        put("memberId", normalizedId)
+                        put("email", normalizedEmail)
+                    }
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val json = JSONObject(text)
+                    if (status !in 200..299 || !json.optBoolean("success", false)) {
+                        throw Exception(json.optString("message", "Permintaan aktivasi gagal."))
+                    }
+                    json
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // Verifikasi awal dilakukan oleh Worker setelah memeriksa role Admin aktif.
     suspend fun verifyByAdmin(
         registrationId: String,
