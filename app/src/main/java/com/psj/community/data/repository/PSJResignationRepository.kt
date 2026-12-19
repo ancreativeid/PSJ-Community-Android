@@ -23,10 +23,13 @@ class PSJResignationRepository {
         const val ADMIN_PSJ_UID = "UeCyjzZDMfee8abpngslBfnwRev2"
     }
 
-    private fun isAdmin(uid: String): Boolean =
-        uid == ADMIN_PSJ_UID || uid == SUPER_ADMIN_UID
-
-    private suspend fun callWorker(action: String, requestId: String, approved: Boolean, note: String): JSONObject {
+    private suspend fun callWorker(
+        action: String,
+        requestId: String = "",
+        approved: Boolean = false,
+        note: String = "",
+        extra: Map<String, String> = emptyMap()
+    ): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser ?: throw Exception("Silakan login kembali.")
         val token = user.getIdToken(false).await().token ?: throw Exception("Token login tidak tersedia.")
         return withContext(Dispatchers.IO) {
@@ -39,31 +42,51 @@ class PSJResignationRepository {
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Authorization", "Bearer $token")
                 val body = JSONObject().apply {
-                    put("action", action); put("requestId", requestId)
-                    put("approved", approved); put("note", note)
+                    put("action", action)
+                    if (requestId.isNotBlank()) put("requestId", requestId)
+                    if (action != "submitResignation") {
+                        put("approved", approved)
+                        put("note", note)
+                    }
+                    extra.forEach { (key, value) -> put(key, value) }
                 }
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
-                val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
-                val result = try { JSONObject(text) } catch (_: Exception) { throw Exception("Respons Cloudflare Worker tidak valid.") }
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val result = try { JSONObject(responseText) } catch (_: Exception) {
+                    throw Exception("Respons Cloudflare Worker tidak valid.")
+                }
                 if (code !in 200..299 || !result.optBoolean("success", false)) {
                     throw Exception(result.optString("message", "Permintaan gagal diproses."))
                 }
                 result
-            } finally { connection.disconnect() }
+            } finally {
+                connection.disconnect()
+            }
         }
     }
 
-    // Admin membaca antrean global; anggota hanya membaca indeks miliknya sendiri.
+    // Admin aktif membaca antrean global; anggota hanya membaca arsip pengajuannya sendiri,
+    // termasuk setelah akun dinonaktifkan.
     suspend fun getResignations(memberId: String): Result<List<PSJResignation>> = try {
         val uid = FirebaseAuth.getInstance().currentUser?.uid
             ?: throw Exception("Silakan login terlebih dahulu.")
-        val snapshot = if (isAdmin(uid)) {
+        val accountSnapshot = root.child("accounts").child(uid).get().await()
+        val account = accountSnapshot.getValue(UserAccount::class.java)
+            ?: throw Exception("Data akun tidak ditemukan.")
+        val role = account.role.lowercase()
+        val status = account.status.lowercase()
+        val isActiveAdmin = status in listOf("active", "aktif") &&
+            role in listOf("admin", "super_admin")
+        val snapshot = if (isActiveAdmin) {
             database.get().await()
         } else {
-            if (memberId.isBlank()) throw Exception("ID anggota tidak ditemukan.")
-            memberIndex.child(memberId).get().await()
+            val ownMemberId = account.memberId
+            if (ownMemberId.isBlank() || memberId != ownMemberId) {
+                throw Exception("Riwayat hanya dapat dibuka oleh pemilik akun.")
+            }
+            memberIndex.child(ownMemberId).get().await()
         }
         val items = snapshot.children.mapNotNull { child ->
             val id = child.key ?: return@mapNotNull null
@@ -77,8 +100,8 @@ class PSJResignationRepository {
     suspend fun submitResignation(resignation: PSJResignation): Result<String> = try {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw Exception("Silakan login terlebih dahulu.")
-        if (resignation.memberId.isBlank()) throw Exception("ID anggota tidak ditemukan")
-        if (resignation.reason.isBlank()) throw Exception("Alasan pengunduran diri wajib diisi")
+        if (resignation.memberId.isBlank()) throw Exception("ID anggota tidak ditemukan.")
+        if (resignation.reason.trim().length < 5) throw Exception("Alasan pengunduran diri minimal 5 karakter.")
 
         val accountSnapshot = root.child("accounts").child(user.uid).get().await()
         val account = accountSnapshot.getValue(UserAccount::class.java)
@@ -90,33 +113,21 @@ class PSJResignationRepository {
             throw Exception("Akun anggota tidak aktif.")
         }
 
-        val ownRequests = memberIndex.child(resignation.memberId).get().await()
-        val hasPending = ownRequests.children.any { child ->
-            val status = child.child("status").getValue(String::class.java) ?: ""
-            status == "pending_admin" || status == "pending_superadmin"
-        }
-        if (hasPending) throw Exception("Pengajuan pengunduran diri Anda masih diproses.")
-
-        val ref = database.push()
-        val id = ref.key ?: throw Exception("ID pengajuan gagal dibuat")
-        val data = resignation.copy(
-            id = id,
-            email = account.email,
-            status = "pending_admin",
-            submittedAt = System.currentTimeMillis()
-        )
-        // Kedua salinan ditulis sekaligus agar antrean admin dan riwayat anggota konsisten.
-        root.updateChildren(
-            mapOf(
-                "resignationRequests/$id" to data,
-                "resignationRequestsByMember/${resignation.memberId}/$id" to data
+        val result = callWorker(
+            action = "submitResignation",
+            extra = mapOf(
+                "memberId" to resignation.memberId,
+                "resignationDate" to resignation.resignationDate,
+                "reason" to resignation.reason.trim(),
+                "description" to resignation.description.trim()
             )
-        ).await()
-        Result.success(id)
+        )
+        val requestId = result.optString("requestId")
+        if (requestId.isBlank()) throw Exception("Pengajuan terkirim tetapi ID riwayat tidak diterima.")
+        Result.success(requestId)
     } catch (e: Exception) {
         Result.failure(e)
     }
-
 
     suspend fun verifyByAdmin(requestId: String, approved: Boolean, note: String = ""): Result<Boolean> = try {
         if (requestId.isBlank()) throw Exception("ID pengajuan tidak valid")
