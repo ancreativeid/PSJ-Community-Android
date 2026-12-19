@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 private val ActivationBlue = Color(0xFF174A91)
 private val ActivationLight = Color(0xFFF1F6FC)
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 fun LegacyMemberActivationScreen(onBack: () -> Unit) {
     var memberId by remember { mutableStateOf("") }
