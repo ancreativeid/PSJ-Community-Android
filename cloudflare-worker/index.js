@@ -992,7 +992,27 @@ async function processMemberLogin(env, body, request) {
     );
   }
   if (account.emailVerificationRequired === true && authResult.emailVerified !== true) {
-    return failure("Email belum diverifikasi. Buka tautan verifikasi yang dikirim ke email Anda sebelum login.", 403, "EMAIL_NOT_VERIFIED");
+    const verificationIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const resendLimit = await consumeRateLimit(
+      env, "registration-email-verification:" + uid + ":" + verificationIp,
+      2, 30 * 60 * 1000
+    );
+    let resent = false;
+    if (resendLimit.allowed) {
+      try {
+        await sendEmailVerification(env, authResult.idToken);
+        resent = true;
+      } catch (verificationError) {
+        console.error("Login verification email resend failed:", verificationError.message);
+      }
+    }
+    return failure(
+      resent
+        ? "Email belum diverifikasi. Tautan verifikasi baru telah dikirim. Periksa kotak masuk dan folder spam."
+        : "Email belum diverifikasi. Periksa kotak masuk dan folder spam, lalu coba kembali nanti.",
+      403,
+      "EMAIL_NOT_VERIFIED"
+    );
   }
 
   const customToken = await createCustomToken(
