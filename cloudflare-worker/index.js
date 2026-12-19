@@ -1857,10 +1857,13 @@ async function processLegacyActivationApproval(env, body) {
 
   // Serialize approvals for the same existing member ID so two different
   // requests cannot create two Firebase accounts for one legacy member.
-  const memberLock = await acquireLock(env, "legacyActivation_" + memberId);
+  let memberLock = null;
   let authResult = null;
   let committed = false;
   try {
+    // Acquire inside the guarded block so a lock timeout also restores the
+    // request from provisioning instead of leaving it stuck until lease expiry.
+    memberLock = await acquireLock(env, "legacyActivation_" + memberId);
     if (!validMemberId(memberId) || !validEmail(email)) throw new Error("Data ID PSJ atau email tidak valid.");
     const member = await dbGet(env, "members/active/" + memberId);
     if (!member || typeof member !== "object" || !memberIsActive(member)) throw new Error("Data anggota lama tidak ditemukan atau tidak aktif.");
