@@ -55,3 +55,29 @@ test("registration endpoint rejects non-POST requests", async () => {
   const response = await worker.fetch(new Request("https://worker.test", { method: "GET" }), {});
   assert.equal(response.status, 405);
 });
+
+
+const resignationPayload = {
+  action: "submitResignation",
+  memberId: "PSJ-031",
+  resignationDate: "2026-12-20",
+  reason: "Tidak dapat melanjutkan keanggotaan",
+  description: "Pengajuan uji tanpa data produksi",
+};
+
+test("resignation endpoint rejects impossible dates before authentication/database access", async () => {
+  const response = await submit({ ...resignationPayload, resignationDate: "2026-02-30" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).message, /Tanggal efektif/);
+});
+
+test("resignation endpoint rejects malformed date formats", async () => {
+  const response = await submit({ ...resignationPayload, resignationDate: "20-12-2026" });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).message, /YYYY-MM-DD/);
+});
+
+test("resignation endpoint requires an authenticated account for a valid request", async () => {
+  const response = await submit(resignationPayload);
+  assert.equal(response.status, 401);
+});
