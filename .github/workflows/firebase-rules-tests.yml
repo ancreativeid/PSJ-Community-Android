@@ -1,0 +1,32 @@
+name: Firebase Rules Emulator Tests
+
+on:
+  push:
+    branches:
+      - main
+      - fix/kas-digital-stage1-safety
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  rules-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+
+      - name: Install dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Run Realtime Database Rules tests in Emulator
+        run: npx firebase emulators:exec --only database --project demo-psj-community-rules "npm test"
