@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/legacy-member-activation
   workflow_dispatch:
 
 permissions:
@@ -74,11 +75,11 @@ jobs:
           code = 10000 + int(os.environ["RUN_NUMBER"])
           run_number = int(os.environ["RUN_NUMBER"])
           name = f"5.4.{run_number}"
-          current = re.search(r"versionCode\s*=\s*(\d+)", s)
+          current = re.search(r"versionCode\\s*=\\s*(\\d+)", s)
           if not current or code <= int(current.group(1)):
               raise SystemExit("Automatic versionCode is not greater than current app version")
-          s, n1 = re.subn(r"versionCode\s*=\s*\d+", f"versionCode = {code}", s, count=1)
-          s, n2 = re.subn(r'versionName\s*=\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
+          s, n1 = re.subn(r"versionCode\\s*=\\s*\\d+", f"versionCode = {code}", s, count=1)
+          s, n2 = re.subn(r'versionName\\s*=\\s*"[^"]+"', f'versionName = "{name}"', s, count=1)
           if n1 != 1 or n2 != 1:
               raise SystemExit("Could not safely update app version")
           open(p, "w", encoding="utf-8").write(s)
