@@ -164,3 +164,21 @@ test("Dana Internal: only PSJ-006 and Super Admin can update public balance", as
   await assertFails(set(ref(dbFor(activeAdminUid), "kas/dana_internal/public_summary/remainingBalance"), 1));
   await assertFails(set(ref(dbFor(memberUid), "kas/dana_internal/public_summary/remainingBalance"), 1));
 });
+
+
+test("Registration requests: unauthenticated and regular members cannot write directly", async () => {
+  const request = {
+    id: "registration-test-1", requestType: "new_registration",
+    name: "Calon Anggota", nickname: "Calon", whatsapp: "081234567890",
+    email: "calon@example.com", address: "Jakarta Selatan",
+    birthDate: "01-01-2000", gender: "Laki-laki", region: "Jakarta",
+    emergencyContact: "081234567891", reason: "Ingin bergabung dengan komunitas PSJ",
+    status: "pending_admin", adminNote: "", superAdminNote: "",
+    submittedAt: 100, verifiedAt: 0, approvedAt: 0,
+  };
+  const unauthenticatedDb = testEnv.unauthenticatedContext().database();
+  await assertFails(set(ref(unauthenticatedDb, "registrationRequests/registration-test-1"), request));
+  await assertFails(set(ref(dbFor(memberUid), "registrationRequests/registration-test-2"), {
+    ...request, id: "registration-test-2",
+  }));
+});
