@@ -475,9 +475,24 @@ fun ProfileApprovalScreen(
                         singleLine = true,
                         enabled = !syncLoading
                     )
-                    if (syncEmail.isNotBlank()) {
-                        Text("Nama: $syncMemberName")
-                        Text("Email terdaftar: $syncEmail")
+                    if (syncMemberName.isNotBlank()) {
+                        Text("Nama anggota: $syncMemberName")
+                        OutlinedTextField(
+                            value = syncEmail,
+                            onValueChange = {
+                                syncEmail = it.trim()
+                                syncMessage = ""
+                            },
+                            label = { Text("Email anggota") },
+                            placeholder = { Text("nama@email.com") },
+                            singleLine = true,
+                            enabled = !syncLoading,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                        Text(
+                            "Pastikan email benar-benar milik anggota dan sudah diverifikasi sebelum mengirim link pengaturan password.",
+                            style = MaterialTheme.typography.bodySmall
+                        )
                     }
                     if (syncMessage.isNotBlank()) {
                         Text(
@@ -524,10 +539,11 @@ fun ProfileApprovalScreen(
                                         .getValue(String::class.java)
                                         ?: snapshot.child("nama")
                                             .getValue(String::class.java).orEmpty()
-                                    if (syncEmail.isBlank()) {
-                                        throw Exception("Email anggota belum tersedia pada data aktif.")
+                                    syncMessage = if (syncEmail.isBlank()) {
+                                        "Data anggota ditemukan. Masukkan email aktif milik anggota."
+                                    } else {
+                                        "Data anggota ditemukan. Periksa atau perbarui email sebelum sinkronisasi."
                                     }
-                                    syncMessage = "Data anggota ditemukan. Periksa email sebelum sinkronisasi."
                                 } catch (e: Exception) {
                                     syncMessage = e.message ?: "Gagal membaca data anggota."
                                 } finally {
