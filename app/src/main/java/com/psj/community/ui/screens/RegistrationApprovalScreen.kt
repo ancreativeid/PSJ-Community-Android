@@ -347,6 +347,21 @@ fun RegistrationApprovalScreen(
                                 selectedRegistration = registration
                                 dialogAction = "super_reject"
                                 note = ""
+                            },
+                            onResendActivationEmail = {
+                                scope.launch {
+                                    isProcessing = true
+                                    repository.resendLegacyActivationPasswordEmail(registration.id).fold(
+                                        onSuccess = {
+                                            infoMessage = "Email pengaturan password berhasil dikirim ulang ke anggota."
+                                            loadRegistrations()
+                                        },
+                                        onFailure = { error ->
+                                            errorMessage = error.localizedMessage ?: "Gagal mengirim ulang email password."
+                                        }
+                                    )
+                                    isProcessing = false
+                                }
                             }
                         )
                     }
@@ -529,7 +544,8 @@ private fun RegistrationCard(
     isAdmin: Boolean,
     onAdminVerify: () -> Unit,
     onSuperApprove: () -> Unit,
-    onSuperReject: () -> Unit
+    onSuperReject: () -> Unit,
+    onResendActivationEmail: () -> Unit
 ) {
     val statusColor = when (registration.status) {
         "pending_admin" -> RegistrationOrange
@@ -681,10 +697,23 @@ private fun RegistrationCard(
 
             if (registration.status == "approved") {
                 Text(
-                    "Pendaftaran telah disetujui.",
+                    if (registration.requestType == "legacy_activation")
+                        "Aktivasi disetujui. Jika anggota belum menerima email pengaturan password, Super Admin dapat mengirimkannya kembali."
+                    else
+                        "Pendaftaran anggota baru telah disetujui.",
                     color = RegistrationGreen,
                     fontSize = 11.sp
                 )
+                if (isSuperAdmin && registration.requestType == "legacy_activation") {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onResendActivationEmail,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RegistrationBlue)
+                    ) {
+                        Text("KIRIM ULANG EMAIL PENGATURAN PASSWORD")
+                    }
+                }
             }
         }
     }
