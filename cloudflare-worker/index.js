@@ -2881,7 +2881,12 @@ async function processResignationDecision(env, body, stage) {
         ["accounts/" + match.uid + "/status"]: "inactive",
         ["accounts/" + match.uid + "/updatedAt"]: timestamp,
         ["members/nonActive/" + memberId]: archive,
-        [member.path]: null
+        ["members/active/" + memberId]: null,
+        ["member/active/" + memberId]: null,
+        ["active/" + memberId]: null,
+        ["member/" + memberId]: null,
+        ["members/" + memberId]: null,
+        ["members/aktif/" + memberId]: null
       };
       await dbPatch(env, "", finalUpdates);
     }
