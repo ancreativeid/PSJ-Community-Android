@@ -55,7 +55,20 @@ jobs:
           KEY_ALIAS: \${{ secrets.PSJ_RELEASE_KEY_ALIAS }}
           KEY_PASSWORD: \${{ secrets.PSJ_RELEASE_KEY_PASSWORD }}
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > release-keystore.jks
+          set -euo pipefail
+          # Normalize line breaks/spaces, then reject malformed Base64.
+          printf '%s' "$KEYSTORE_BASE64" | tr -d '[:space:]' > keystore.base64
+          if ! base64 --decode keystore.base64 > release-keystore.jks 2>base64-error.log; then
+            echo "::error::PSJ_RELEASE_KEYSTORE_BASE64 tidak valid atau terpotong. Isi ulang secret dari file keystore .jks asli dalam format Base64."
+            cat base64-error.log
+            exit 1
+          fi
+          test -s release-keystore.jks || (echo "::error::File keystore hasil decode kosong." && exit 1)
+          # Verify that the decoded file is a real keystore and contains the expected alias.
+          if ! keytool -list -keystore release-keystore.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore tidak dapat dibuka dengan STORE_PASSWORD atau KEY_ALIAS. Pastikan secret berasal dari keystore rilis PSJ yang lama."
+            exit 1
+          fi
           {
             echo "storeFile=release-keystore.jks"
             echo "storePassword=$STORE_PASSWORD"
@@ -63,6 +76,7 @@ jobs:
             echo "keyPassword=$KEY_PASSWORD"
           } > release.properties
           chmod 600 release-keystore.jks release.properties
+          rm -f keystore.base64 base64-error.log
 
       - name: Set automatic Android version
         env:
