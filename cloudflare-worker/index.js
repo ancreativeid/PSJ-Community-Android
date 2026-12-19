@@ -2983,8 +2983,14 @@ async function handleRequest(request, env) {
     }
 
     if (action === "decideRegistrationBySuperAdmin") {
+      const decisionRequestId = cleanString(body.registrationId, 200);
+      const decisionRequest = validRegistrationId(decisionRequestId)
+        ? await dbGet(env, "registrationRequests/" + decisionRequestId)
+        : null;
       if (body.approved === true) {
-        return await processRegistrationApproval(env, body);
+        return await (decisionRequest?.requestType === "legacy_activation"
+          ? processLegacyActivationApproval(env, body)
+          : processRegistrationApproval(env, body));
       }
       if (body.approved === false) {
         return await processRegistrationSuperAdminRejection(env, body);
