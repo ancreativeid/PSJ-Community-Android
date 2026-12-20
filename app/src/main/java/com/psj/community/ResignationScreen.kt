@@ -57,6 +57,14 @@ fun ResignationScreen(
 
     fun submit() {
         if (busy) return
+        if (!isValidResignationDate(resignationDate)) {
+            message = "Tanggal efektif tidak valid. Gunakan YYYY-MM-DD dan pilih hari ini atau tanggal mendatang."
+            return
+        }
+        if (reason.trim().length < 5) {
+            message = "Alasan pengunduran diri minimal 5 karakter."
+            return
+        }
         scope.launch {
             busy = true
             message = ""
@@ -145,7 +153,7 @@ fun ResignationScreen(
                         maxLines = 5
                     )
                     Button(
-                        onClick = { submit() }, enabled = !busy && reason.isNotBlank(),
+                        onClick = { submit() }, enabled = !busy && reason.trim().length >= 5 && isValidResignationDate(resignationDate),
                         modifier = Modifier.fillMaxWidth()
                     ) { Text(if (busy) "MENGIRIM..." else "KIRIM PENGAJUAN") }
                 }
@@ -229,6 +237,18 @@ fun ResignationScreen(
                 TextButton(enabled = !busy, onClick = { noteTarget = null }) { Text("BATAL") }
             }
         )
+    }
+}
+
+private fun isValidResignationDate(value: String): Boolean {
+    return try {
+        val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+        val parsed = format.parse(value)
+        parsed != null &&
+            format.format(parsed) == value &&
+            value >= SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+    } catch (_: Exception) {
+        false
     }
 }
 

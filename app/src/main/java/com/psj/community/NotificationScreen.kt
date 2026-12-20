@@ -34,20 +34,32 @@ fun NotificationScreen(
     var error by remember { mutableStateOf("") }
     val scope = rememberCoroutineScope()
 
-    suspend fun refresh() {
+    DisposableEffect(uid, repository) {
         loading = true
-        repository.getNotifications(uid).fold(
-            onSuccess = {
-                notifications = it
-                onUnreadCountChanged(it.count { item -> !item.isRead })
-                error = ""
-            },
-            onFailure = { error = it.localizedMessage ?: "Gagal memuat notifikasi." }
-        )
-        loading = false
+        error = ""
+        val listener = if (uid.isNotBlank()) {
+            repository.observeNotifications(
+                uid = uid,
+                onUpdate = { items ->
+                    notifications = items
+                    onUnreadCountChanged(items.count { item -> !item.isRead })
+                    loading = false
+                    error = ""
+                },
+                onError = { databaseError ->
+                    error = databaseError.message ?: "Gagal memuat notifikasi."
+                    loading = false
+                }
+            )
+        } else {
+            error = "UID akun tidak ditemukan."
+            loading = false
+            null
+        }
+        onDispose {
+            if (listener != null) repository.removeNotificationListener(uid, listener)
+        }
     }
-
-    LaunchedEffect(uid) { refresh() }
 
     Column(
         modifier = Modifier.fillMaxSize().background(Color(0xFFFFF5F8))
@@ -67,7 +79,6 @@ fun NotificationScreen(
                 modifier = Modifier.clickable {
                     scope.launch {
                         repository.markAllAsRead(uid)
-                        refresh()
                     }
                 })
         }

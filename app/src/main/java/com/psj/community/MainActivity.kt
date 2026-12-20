@@ -5,7 +5,9 @@ package com.psj.community
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.model.PSJDocumentation
 import com.psj.community.data.repository.PSJEventRepository
+import com.psj.community.data.repository.PSJDocumentationRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -162,6 +164,9 @@ fun PSJApp(initialTargetMenu: String? = null) {
                 },
                 onRegistration = {
                     currentPage = 4
+                },
+                onLegacyActivation = {
+                    currentPage = 5
                 }
             )
 
@@ -184,6 +189,10 @@ fun PSJApp(initialTargetMenu: String? = null) {
                 onBack = {
                     currentPage = 2
                 }
+            )
+
+            5 -> LegacyMemberActivationScreen(
+                onBack = { currentPage = 2 }
             )
         }
     }
@@ -474,7 +483,8 @@ fun LoginScreen(
     authRepository: FirebaseAuthRepository,
     onBack: () -> Unit,
     onLoginSuccess: (UserAccount) -> Unit,
-    onRegistration: () -> Unit
+    onRegistration: () -> Unit,
+    onLegacyActivation: () -> Unit
 ) {
     var memberId by remember { mutableStateOf("") }
     var adminEmail by remember { mutableStateOf("") }
@@ -765,11 +775,18 @@ fun LoginScreen(
                         textAlign = TextAlign.Center
                     )
                     OutlinedButton(
+                        onClick = onLegacyActivation,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PSJBlue)
+                    ) {
+                        Text("Aktivasi Akun Anggota Lama", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
                         onClick = onRegistration,
                         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PSJBlue)
                     ) {
-                        Text("+  Formulir Pendaftaran Anggota", fontWeight = FontWeight.Bold)
+                        Text("+  Formulir Pendaftaran Anggota Baru", fontWeight = FontWeight.Bold)
                     }
                     Text(
                         "Login Super Admin: ketuk logo PSJ 5 kali.",
@@ -828,6 +845,8 @@ fun DashboardScreen(
 
     // DATA ACARA TERDEKAT DARI FIREBASE
     val eventRepository = remember { PSJEventRepository() }
+    val documentationRepository = remember { PSJDocumentationRepository() }
+    var dashboardDocumentations by remember { mutableStateOf<List<PSJDocumentation>>(emptyList()) }
 
     var nearestEvent by remember {
         mutableStateOf<PSJEvent?>(null)
@@ -853,6 +872,13 @@ fun DashboardScreen(
 
     LaunchedEffect(selectedMenu) {
         if (selectedMenu != "Beranda") return@LaunchedEffect
+
+        // Muat ulang album dokumentasi terbaru setiap dashboard dibuka kembali.
+        documentationRepository.getDocumentations().onSuccess { items ->
+            dashboardDocumentations = items.take(3)
+        }.onFailure {
+            // Pertahankan data terakhir jika pembacaan sementara gagal.
+        }
 
         // Muat ulang acara komunitas setiap dashboard dibuka kembali.
         eventLoading = true
@@ -918,17 +944,43 @@ fun DashboardScreen(
         }
     }
 
-    val slides = listOf(
-        "DOKUMENTASI KOPDAR PSJ",
-        "KEGIATAN KELUARGA BESAR PSJ",
-        "MOMEN KEBERSAMAAN PSJ"
-    )
+    val slides = dashboardDocumentations
 
     val slideScrollState = rememberScrollState()
+    val financeScrollState = rememberScrollState()
 
-    LaunchedEffect(slideScrollState.value) {
-        currentSlide = ((slideScrollState.value + 151) / 302)
-            .coerceIn(0, slides.lastIndex)
+    // Dokumentasi bergeser otomatis setiap 5 detik; tetap mendukung geser manual.
+    LaunchedEffect(selectedMenu, slides.size) {
+        if (selectedMenu != "Beranda" || slides.size < 2) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            val nextPosition = if (slideScrollState.value >= slideScrollState.maxValue - 8) {
+                0
+            } else {
+                (slideScrollState.value + 302).coerceAtMost(slideScrollState.maxValue)
+            }
+            slideScrollState.animateScrollTo(nextPosition)
+        }
+    }
+
+    LaunchedEffect(slideScrollState.value, slides.size) {
+        currentSlide = if (slides.isEmpty()) 0 else {
+            ((slideScrollState.value + 151) / 302).coerceIn(0, slides.lastIndex)
+        }
+    }
+
+    // Kartu ringkasan keuangan juga bergantian setiap 5 detik.
+    LaunchedEffect(selectedMenu) {
+        if (selectedMenu != "Beranda") return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            val nextPosition = if (financeScrollState.value >= financeScrollState.maxValue - 8) {
+                0
+            } else {
+                (financeScrollState.value + 300).coerceAtMost(financeScrollState.maxValue)
+            }
+            financeScrollState.animateScrollTo(nextPosition)
+        }
     }
 
     ModalNavigationDrawer(
@@ -1518,53 +1570,55 @@ fun DashboardScreen(
                                     .width(290.dp)
                                     .height(165.dp)
                                     .clickable {
-                                        currentSlide = index
-                                        scope.launch {
-                                            slideScrollState.animateScrollTo(
-                                                index * 302
-                                            )
-                                        }
+                                        selectedMenu = "Dokumentasi"
                                     },
                                 shape = RoundedCornerShape(18.dp),
                                 color = PSJBlue,
                                 shadowElevation = 4.dp
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    PSJBlue,
-                                                    PSJDark
-                                                )
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (title.photo1Url.isNotBlank()) {
+                                        AsyncImage(
+                                            model = title.photo1Url,
+                                            contentDescription = "Dokumentasi ${title.eventName}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(
+                                            Modifier.fillMaxSize().background(
+                                                Brush.verticalGradient(listOf(PSJBlue, PSJDark))
                                             )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                        )
+                                    }
+                                    Box(
+                                        Modifier.fillMaxSize().background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                                            )
+                                        )
+                                    )
                                     Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
+                                        verticalArrangement = Arrangement.Bottom
                                     ) {
                                         Text(
-                                            "📸",
-                                            fontSize = 38.sp
-                                        )
-
-                                        Spacer(Modifier.height(10.dp))
-
-                                        Text(
-                                            title,
+                                            title.eventName.ifBlank { title.title },
                                             color = Color.White,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 2
                                         )
-
                                         Text(
-                                            "Foto kegiatan PSJ",
+                                            title.date,
                                             color = Color.White,
                                             fontSize = 11.sp
+                                        )
+                                        Text(
+                                            "Ketuk untuk melihat dokumentasi",
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }
@@ -1621,7 +1675,7 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(financeScrollState),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         KasDashboardCard(
@@ -2187,7 +2241,7 @@ fun KasDashboardCard(
     icon: String
 ) {
     Surface(
-        modifier = Modifier.width(165.dp),
+        modifier = Modifier.width(280.dp),
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
         shadowElevation = 3.dp

@@ -46,7 +46,9 @@ class PSJEventRepository {
             PSJNotificationApi.dispatch(
                 title = "Acara PSJ Baru", message = "${data.title} • ${data.date} ${data.startTime}",
                 type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-created-$id"
-            )
+            ).getOrElse { error ->
+                throw Exception("Acara tersimpan, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(id)
 
         } catch (e: Exception) {
@@ -61,6 +63,7 @@ class PSJEventRepository {
                 throw Exception("ID acara tidak valid")
             }
 
+            val updateTimestamp = System.currentTimeMillis()
             val updates = mapOf<String, Any>(
                 "title" to event.title,
                 "description" to event.description,
@@ -70,14 +73,16 @@ class PSJEventRepository {
                 "location" to event.location,
                 "flyerUrl" to event.flyerUrl,
                 "attendanceEnabled" to event.attendanceEnabled,
-                "updatedAt" to System.currentTimeMillis()
+                "updatedAt" to updateTimestamp
             )
 
             database.child(event.id).updateChildren(updates).await()
             PSJNotificationApi.dispatch(
                 title = "Perubahan Acara PSJ", message = "${event.title} • ${event.date} ${event.startTime}",
-                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${event.updatedAt}"
-            )
+                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${updateTimestamp}"
+            ).getOrElse { error ->
+                throw Exception("Acara diperbarui, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
 
         } catch (e: Exception) {
@@ -92,7 +97,22 @@ class PSJEventRepository {
                 throw Exception("ID acara tidak valid")
             }
 
+            val existing = database.child(eventId).get().await()
+            val oldEvent = existing.getValue(PSJEvent::class.java)
             database.child(eventId).removeValue().await()
+
+            if (oldEvent != null) {
+                PSJNotificationApi.dispatch(
+                    title = "Acara PSJ Dihapus",
+                    message = oldEvent.title,
+                    type = "event",
+                    targetMenu = "Acara Komunitas",
+                    audience = "all",
+                    eventKey = "event-deleted-$eventId-${System.currentTimeMillis()}"
+                ).getOrElse { error ->
+                    throw Exception("Acara terhapus, tetapi notifikasi gagal dikirim: ${error.message}")
+                }
+            }
 
             Result.success(true)
 

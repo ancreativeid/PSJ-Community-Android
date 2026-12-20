@@ -86,6 +86,12 @@ fun RegistrationApprovalScreen(
         mutableStateOf("")
     }
 
+    // Kesalahan proses persetujuan harus tampil DI DALAM dialog,
+    // bukan hanya di halaman belakang yang tertutup AlertDialog.
+    var dialogErrorMessage by remember {
+        mutableStateOf("")
+    }
+
     var infoMessage by remember {
         mutableStateOf("")
     }
@@ -333,20 +339,41 @@ fun RegistrationApprovalScreen(
                             registration = registration,
                             isSuperAdmin = isSuperAdmin,
                             isAdmin = isAdmin,
+                            isProcessing = isProcessing,
                             onAdminVerify = {
                                 selectedRegistration = registration
                                 dialogAction = "admin_verify"
                                 note = ""
                             },
                             onSuperApprove = {
-                                selectedRegistration = registration
-                                dialogAction = "super_approve"
-                                note = ""
+                                if (!isProcessing) {
+                                    selectedRegistration = registration
+                                    dialogAction = "super_approve"
+                                    note = ""
+                                    infoMessage = ""
+                                    errorMessage = ""
+                                    dialogErrorMessage = ""
+                                }
                             },
                             onSuperReject = {
                                 selectedRegistration = registration
                                 dialogAction = "super_reject"
                                 note = ""
+                            },
+                            onResendActivationEmail = {
+                                scope.launch {
+                                    isProcessing = true
+                                    repository.resendLegacyActivationPasswordEmail(registration.id).fold(
+                                        onSuccess = {
+                                            infoMessage = "Email pengaturan password berhasil dikirim ulang ke anggota."
+                                            loadRegistrations()
+                                        },
+                                        onFailure = { error ->
+                                            errorMessage = error.localizedMessage ?: "Gagal mengirim ulang email password."
+                                        }
+                                    )
+                                    isProcessing = false
+                                }
                             }
                         )
                     }
@@ -384,6 +411,7 @@ fun RegistrationApprovalScreen(
                 if (!isProcessing) {
                     selectedRegistration = null
                     dialogAction = ""
+                    dialogErrorMessage = ""
                 }
             },
             title = {
@@ -417,6 +445,16 @@ fun RegistrationApprovalScreen(
                         enabled = !isProcessing
                     )
 
+                    if (dialogErrorMessage.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = dialogErrorMessage,
+                            color = RegistrationRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     if (isProcessing) {
                         Spacer(Modifier.height(14.dp))
 
@@ -447,59 +485,63 @@ fun RegistrationApprovalScreen(
                             isProcessing = true
                             infoMessage = ""
                             errorMessage = ""
+                            dialogErrorMessage = ""
+                            try {
+                                val result = when (dialogAction) {
+                                    "admin_verify" -> {
+                                        repository.verifyByAdmin(
+                                            registrationId = registration.id,
+                                            approved = true,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Aktivasi diteruskan kepada Super Admin." else "Pendaftaran diteruskan kepada Super Admin."
+                                        }
+                                    }
 
-                            val result = when (dialogAction) {
+                                    "super_approve" -> {
+                                        repository.decideBySuperAdmin(
+                                            registrationId = registration.id,
+                                            approved = true,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Aktivasi anggota lama berhasil diproses." else "Pendaftaran berhasil disetujui."
+                                        }
+                                    }
 
-                                "admin_verify" -> {
-                                    repository.verifyByAdmin(
-                                        registrationId = registration.id,
-                                        approved = true,
-                                        note = note
-                                    ).map {
-                                        "Pendaftaran diteruskan kepada Super Admin."
+                                    else -> {
+                                        repository.decideBySuperAdmin(
+                                            registrationId = registration.id,
+                                            approved = false,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Permintaan aktivasi ditolak." else "Pendaftaran berhasil ditolak."
+                                        }
                                     }
                                 }
 
-                                "super_approve" -> {
-                                    repository.decideBySuperAdmin(
-                                        registrationId = registration.id,
-                                        approved = true,
-                                        note = note
-                                    ).map {
-                                        "Pendaftaran berhasil disetujui."
+                                result.fold(
+                                    onSuccess = { messageResult ->
+                                        infoMessage = messageResult
+                                        selectedRegistration = null
+                                        dialogAction = ""
+                                        loadRegistrations()
+                                    },
+                                    onFailure = { error ->
+                                        dialogErrorMessage = error.localizedMessage
+                                            ?: "Proses gagal dilakukan. Periksa koneksi dan coba lagi."
                                     }
-                                }
-
-                                else -> {
-                                    repository.decideBySuperAdmin(
-                                        registrationId = registration.id,
-                                        approved = false,
-                                        note = note
-                                    ).map {
-                                        "Pendaftaran berhasil ditolak."
-                                    }
-                                }
+                                )
+                            } catch (error: Exception) {
+                                dialogErrorMessage = error.localizedMessage
+                                    ?: "Proses persetujuan gagal. Silakan muat ulang dan periksa status permintaan."
+                            } finally {
+                                isProcessing = false
                             }
-
-                            result.fold(
-                                onSuccess = { messageResult ->
-                                    infoMessage = messageResult
-                                    selectedRegistration = null
-                                    dialogAction = ""
-                                    loadRegistrations()
-                                },
-                                onFailure = { error ->
-                                    errorMessage = error.localizedMessage
-                                        ?: "Proses gagal dilakukan."
-                                }
-                            )
-
-                            isProcessing = false
                         }
                     }
                 ) {
                     Text(
-                        when (dialogAction) {
+                        if (isProcessing) "MEMPROSES..." else when (dialogAction) {
                             "admin_verify" -> "TERUSKAN"
                             "super_approve" -> "SETUJUI ANGGOTA"
                             else -> "TOLAK PENDAFTARAN"
@@ -527,9 +569,11 @@ private fun RegistrationCard(
     registration: PSJRegistration,
     isSuperAdmin: Boolean,
     isAdmin: Boolean,
+    isProcessing: Boolean,
     onAdminVerify: () -> Unit,
     onSuperApprove: () -> Unit,
-    onSuperReject: () -> Unit
+    onSuperReject: () -> Unit,
+    onResendActivationEmail: () -> Unit
 ) {
     val statusColor = when (registration.status) {
         "pending_admin" -> RegistrationOrange
@@ -605,6 +649,12 @@ private fun RegistrationCard(
             Divider(color = Color(0xFFE6ECF2))
             Spacer(Modifier.height(10.dp))
 
+            if (registration.requestType == "legacy_activation") {
+                RegistrationInfo("Jenis Permintaan", "Aktivasi Akun Anggota Lama")
+                RegistrationInfo("ID PSJ Lama", registration.memberId)
+            } else {
+                RegistrationInfo("Jenis Permintaan", "Pendaftaran Anggota Baru")
+            }
             RegistrationInfo("WhatsApp", registration.whatsapp)
             RegistrationInfo("Email", registration.email)
             RegistrationInfo("Alamat", registration.address)
@@ -653,6 +703,7 @@ private fun RegistrationCard(
                 ) {
                     Button(
                         onClick = onSuperApprove,
+                        enabled = !isProcessing,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RegistrationGreen
@@ -675,10 +726,23 @@ private fun RegistrationCard(
 
             if (registration.status == "approved") {
                 Text(
-                    "Pendaftaran telah disetujui.",
+                    if (registration.requestType == "legacy_activation")
+                        "Aktivasi disetujui. Jika anggota belum menerima email pengaturan password, Super Admin dapat mengirimkannya kembali."
+                    else
+                        "Pendaftaran anggota baru telah disetujui.",
                     color = RegistrationGreen,
                     fontSize = 11.sp
                 )
+                if (isSuperAdmin && registration.requestType == "legacy_activation") {
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedButton(
+                        onClick = onResendActivationEmail,
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = RegistrationBlue)
+                    ) {
+                        Text("KIRIM ULANG EMAIL PENGATURAN PASSWORD")
+                    }
+                }
             }
         }
     }

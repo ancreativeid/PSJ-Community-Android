@@ -61,6 +61,30 @@ class PSJRegistrationRepository {
         }
     }
 
+        private suspend fun callPublicWorker(requestBody: JSONObject): JSONObject {
+        return withContext(Dispatchers.IO) {
+            val connection = URL(workerUrl).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 30000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.outputStream.use { it.write(requestBody.toString().toByteArray(Charsets.UTF_8)) }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val response = try { JSONObject(responseText) } catch (_: Exception) {
+                    throw Exception("Respons Cloudflare Worker tidak valid.")
+                }
+                if (statusCode !in 200..299 || !response.optBoolean("success", false)) {
+                    throw Exception(response.optString("message", "Permintaan gagal diproses."))
+                }
+                response
+            } finally { connection.disconnect() }
+        }
+    }
+
     // Mengambil seluruh pendaftaran.
     suspend fun getRegistrations(): Result<List<PSJRegistration>> {
         return try {
@@ -96,20 +120,66 @@ class PSJRegistrationRepository {
                 throw Exception("Email wajib diisi")
             }
 
-            val ref = database.push()
-            val id = ref.key
-                ?: throw Exception("ID pendaftaran gagal dibuat")
-
-            val data = registration.copy(
-                id = id,
-                status = "pending_admin",
-                submittedAt = System.currentTimeMillis()
-            )
-
-            ref.setValue(data).await()
-
+            val response = callPublicWorker(JSONObject().apply {
+                put("action", "submitMemberRegistration")
+                put("name", registration.name)
+                put("nickname", registration.nickname)
+                put("whatsapp", registration.whatsapp)
+                put("email", registration.email)
+                put("address", registration.address)
+                put("birthDate", registration.birthDate)
+                put("gender", registration.gender)
+                put("region", registration.region)
+                put("emergencyContact", registration.emergencyContact)
+                put("reason", registration.reason)
+            })
+            val id = response.optString("registrationId")
+            if (id.isBlank()) throw Exception("Nomor pendaftaran tidak diterima dari server.")
             Result.success(id)
 
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Permintaan aktivasi anggota lama dikirim tanpa login, lalu diverifikasi pengurus.
+    suspend fun submitLegacyActivation(memberId: String, email: String): Result<Boolean> {
+        return try {
+            val normalizedId = memberId.trim().uppercase()
+            val normalizedEmail = email.trim().lowercase()
+            if (!Regex("^PSJ-\\d{3}$").matches(normalizedId)) {
+                throw Exception("Format ID PSJ tidak valid.")
+            }
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) {
+                throw Exception("Format email tidak valid.")
+            }
+            val response = withContext(Dispatchers.IO) {
+                val connection = URL(workerUrl).openConnection() as HttpURLConnection
+                try {
+                    connection.requestMethod = "POST"
+                    connection.connectTimeout = 20000
+                    connection.readTimeout = 30000
+                    connection.doOutput = true
+                    connection.setRequestProperty("Content-Type", "application/json")
+                    val body = JSONObject().apply {
+                        put("action", "submitLegacyActivationRequest")
+                        put("memberId", normalizedId)
+                        put("email", normalizedEmail)
+                    }
+                    connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                    val status = connection.responseCode
+                    val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+                    val text = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                    val json = JSONObject(text)
+                    if (status !in 200..299 || !json.optBoolean("success", false)) {
+                        throw Exception(json.optString("message", "Permintaan aktivasi gagal."))
+                    }
+                    json
+                } finally {
+                    connection.disconnect()
+                }
+            }
+            Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -157,6 +227,20 @@ class PSJRegistrationRepository {
                 put("note", note)
             })
 
+            Result.success(true)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    // Hanya Super Admin yang dapat mengirim ulang email untuk aktivasi yang sudah disetujui.
+    suspend fun resendLegacyActivationPasswordEmail(registrationId: String): Result<Boolean> {
+        return try {
+            if (registrationId.isBlank()) throw Exception("ID permintaan tidak valid.")
+            callWorker(JSONObject().apply {
+                put("action", "resendLegacyActivationPasswordEmail")
+                put("registrationId", registrationId)
+            })
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)

@@ -31,7 +31,6 @@ const PSJ006_ADMIN_UID =
 
 const PSJ006_MEMBER_ID = "PSJ-006";
 
-const MAX_ADMINS = 5;
 
 const MEMBER_ID_PREFIX = "PSJ-";
 
@@ -122,6 +121,22 @@ function validRegistrationId(value) {
     /^[A-Za-z0-9_-]+$/.test(value);
 }
 
+function validResignationDate(value) {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  if (!match) return false;
+  const year = Number(match[1]), month = Number(match[2]), day = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return year >= 2000 &&
+    date.getUTCFullYear() === year &&
+    date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day &&
+    date.getTime() >= Date.UTC(
+      new Date().getUTCFullYear(),
+      new Date().getUTCMonth(),
+      new Date().getUTCDate()
+    );
+}
+
 function normalizeEmail(value) {
   return cleanString(value, 254).toLowerCase();
 }
@@ -129,6 +144,41 @@ function normalizeEmail(value) {
 function validEmail(value) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
+
+function validBirthDate(value) {
+  const match = /^(\d{2})-(\d{2})-(\d{4})$/.exec(value);
+  if (!match) return false;
+  const day = Number(match[1]), month = Number(match[2]), year = Number(match[3]);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  const currentYear = new Date().getUTCFullYear();
+  const today = new Date();
+  const todayUtc = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
+  return year >= 1900 && year <= currentYear && date.getTime() <= todayUtc &&
+    date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 &&
+    date.getUTCDate() === day;
+}
+function digitsOnly(value) { return value.replace(/\D/g, ""); }
+function validateNewRegistration(body) {
+  const data = {
+    name: cleanString(body.name, 150), nickname: cleanString(body.nickname, 100),
+    whatsapp: cleanString(body.whatsapp, 40), email: normalizeEmail(body.email),
+    address: cleanString(body.address, 500), birthDate: cleanString(body.birthDate, 20),
+    gender: cleanString(body.gender, 30), region: cleanString(body.region, 100),
+    emergencyContact: cleanString(body.emergencyContact, 100), reason: cleanString(body.reason, 1000)
+  };
+  if (data.name.length < 3) throw Object.assign(new Error("Nama lengkap minimal 3 karakter."), { status: 400 });
+  if (data.nickname.length > 80) throw Object.assign(new Error("Nama panggilan terlalu panjang."), { status: 400 });
+  if (!validEmail(data.email)) throw Object.assign(new Error("Format email tidak valid."), { status: 400 });
+  if (digitsOnly(data.whatsapp).length < 8 || digitsOnly(data.whatsapp).length > 15) throw Object.assign(new Error("Nomor WhatsApp harus berisi 8–15 digit."), { status: 400 });
+  if (data.address.length < 5) throw Object.assign(new Error("Alamat domisili minimal 5 karakter."), { status: 400 });
+  if (!validBirthDate(data.birthDate)) throw Object.assign(new Error("Tanggal lahir harus valid dengan format DD-MM-YYYY."), { status: 400 });
+  if (!["Laki-laki", "Perempuan"].includes(data.gender)) throw Object.assign(new Error("Jenis kelamin tidak valid."), { status: 400 });
+  if (data.region.length < 2) throw Object.assign(new Error("Wilayah domisili wajib diisi."), { status: 400 });
+  if (digitsOnly(data.emergencyContact).length < 8 || digitsOnly(data.emergencyContact).length > 15) throw Object.assign(new Error("Kontak darurat harus berisi 8–15 digit."), { status: 400 });
+  if (data.reason.length < 10) throw Object.assign(new Error("Alasan bergabung minimal 10 karakter."), { status: 400 });
+  return data;
+}
+
 
 function base64url(bytes) {
   let binary = "";
@@ -596,6 +646,14 @@ async function sendPasswordReset(env, email) {
   );
 }
 
+async function sendEmailVerification(env, idToken) {
+  return identityRequest(env, "accounts:sendOobCode", {
+    requestType: "VERIFY_EMAIL",
+    idToken
+  });
+}
+
+
 async function deleteAuthUser(env, idToken) {
   if (!idToken) return;
 
@@ -808,6 +866,13 @@ async function verifyUserToken(env, request) {
     throw error;
   }
 
+  const account = await dbGet(env, "accounts/" + user.localId);
+  if (!account || !["active", "aktif"].includes(cleanString(account.status, 30).toLowerCase())) {
+    const error = new Error("Akun tidak aktif. Sesi tidak lagi memiliki akses.");
+    error.status = 403;
+    throw error;
+  }
+
   return {
     uid: user.localId,
     email: user.email || "",
@@ -946,6 +1011,29 @@ async function processMemberLogin(env, body, request) {
     return failure(
       "Pemetaan akun tidak sesuai.",
       403
+    );
+  }
+  if (account.emailVerificationRequired === true && authResult.emailVerified !== true) {
+    const verificationIp = request.headers.get("CF-Connecting-IP") || "unknown";
+    const resendLimit = await consumeRateLimit(
+      env, "registration-email-verification:" + uid + ":" + verificationIp,
+      2, 30 * 60 * 1000
+    );
+    let resent = false;
+    if (resendLimit.allowed) {
+      try {
+        await sendEmailVerification(env, authResult.idToken);
+        resent = true;
+      } catch (verificationError) {
+        console.error("Login verification email resend failed:", verificationError.message);
+      }
+    }
+    return failure(
+      resent
+        ? "Email belum diverifikasi. Tautan verifikasi baru telah dikirim. Periksa kotak masuk dan folder spam."
+        : "Email belum diverifikasi. Periksa kotak masuk dan folder spam, lalu coba kembali nanti.",
+      403,
+      "EMAIL_NOT_VERIFIED"
     );
   }
 
@@ -1188,8 +1276,7 @@ async function processManageAdmin(env, body) {
     );
 
     return success({
-      members: result,
-      maxAdmins: MAX_ADMINS
+      members: result
     });
   }
 
@@ -1269,36 +1356,6 @@ async function processManageAdmin(env, body) {
         return success({
           message: "Anggota sudah berstatus Admin."
         });
-      }
-
-      const accounts = await getAllAccounts(env);
-
-      // Hitung Admin unik yang status akunnya aktif.
-      // PSJ-006 selalu dihitung satu kali sebagai Admin tetap.
-      const adminMemberIds = new Set([PSJ006_MEMBER_ID]);
-
-      for (const value of Object.values(accounts)) {
-        if (!value || typeof value !== "object") continue;
-
-        const role = cleanString(value.role, 30).toLowerCase();
-        const status = cleanString(value.status || "active", 30).toLowerCase();
-        const id = normalizeMemberId(value.memberId);
-
-        if (
-          role === "admin" &&
-          ["active", "aktif"].includes(status) &&
-          validMemberId(id) &&
-          id !== PSJ006_MEMBER_ID
-        ) {
-          adminMemberIds.add(id);
-        }
-      }
-
-      if (adminMemberIds.size >= MAX_ADMINS) {
-        return failure(
-          "Kapasitas maksimal 5 Admin sudah tercapai.",
-          409
-        );
       }
 
       const updatedAt = now();
@@ -1644,6 +1701,41 @@ async function assertRegistrationEmailAvailable(
 
 
 // ============================================================
+// PUBLIC MEMBER REGISTRATION SUBMISSION
+// ============================================================
+async function submitMemberRegistration(env, body, request) {
+  const data = validateNewRegistration(body);
+  if (cleanString(body.website, 200)) return failure("Permintaan pendaftaran tidak valid.", 400, "INVALID_SUBMISSION");
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const ipLimit = await consumeRateLimit(env, "new-registration:ip:" + ip, 4, 60 * 60 * 1000);
+  if (!ipLimit.allowed) return failure("Terlalu banyak pendaftaran dari perangkat/jaringan ini. Coba kembali nanti.", 429, "RATE_LIMITED");
+  const emailLimit = await consumeRateLimit(env, "new-registration:email:" + data.email, 3, 24 * 60 * 60 * 1000);
+  if (!emailLimit.allowed) return failure("Terlalu banyak permintaan menggunakan email ini. Coba kembali besok.", 429, "RATE_LIMITED");
+  await assertRegistrationEmailAvailable(env, data.email, null);
+  const registrationId = randomId();
+  const timestamp = now();
+  await dbPut(env, "registrationRequests/" + registrationId, {
+    id: registrationId, requestType: "new_registration", ...data,
+    status: "pending_admin", adminNote: "", superAdminNote: "",
+    submittedAt: timestamp, verifiedAt: 0, approvedAt: 0
+  });
+  try {
+    await notifyActiveAdmins(
+      env,
+      "Pendaftaran Anggota Baru",
+      "Ada pendaftaran baru dari " + cleanString(data.name, 120) + " yang menunggu verifikasi.",
+      "membership",
+      "Verifikasi Pendaftaran",
+      "registration-submitted-" + registrationId,
+      SUPER_ADMIN_UID
+    );
+  } catch (notificationError) {
+    console.error("New registration notification failed:", notificationError.message);
+  }
+  return success({ message: "Pendaftaran berhasil dikirim untuk verifikasi Admin.", registrationId });
+}
+
+// ============================================================
 // REGISTRATION APPROVAL
 // ============================================================
 
@@ -1674,10 +1766,21 @@ async function verifyAdmin(env, request) {
   }
 
   const found = await getActiveMember(env, memberId);
+  const isVerifiedPSJ006Admin =
+    memberId === PSJ006_MEMBER_ID &&
+    user.uid === PSJ006_ADMIN_UID &&
+    role === "admin";
+
+  // PSJ-006 is the designated special Admin. The account record is the
+  // authoritative role for this exact UID; the member profile may store
+  // the organizational position (e.g. Bendahara + Sekre) rather than
+  // the access-control role "admin". All other Admins must still have
+  // role=admin in both account and active member profile.
   if (
     !found ||
     !memberIsActive(found.data) ||
-    cleanString(found.data.role, 30).toLowerCase() !== "admin"
+    (!isVerifiedPSJ006Admin &&
+      cleanString(found.data.role, 30).toLowerCase() !== "admin")
   ) {
     const error = new Error("Profil Admin tidak aktif atau role tidak sesuai.");
     error.status = 403;
@@ -1687,7 +1790,7 @@ async function verifyAdmin(env, request) {
   return user;
 }
 
-async function processRegistrationAdminVerification(env, body) {
+async function processRegistrationAdminVerification(env, body, user) {
   const registrationId = cleanString(body.registrationId, 200);
   const approved = body.approved;
 
@@ -1717,19 +1820,20 @@ async function processRegistrationAdminVerification(env, body) {
 
     try {
       await dbConditionalPut(env, path, updated, current.etag);
-      if (approved) {
-        try {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pendaftaran Anggota Menunggu Persetujuan",
-            cleanString(registration.name, 120) + " telah lolos verifikasi Admin.",
-            "membership", "Verifikasi Pendaftaran",
-            "registration-admin-verified-" + registrationId,
-            SUPER_ADMIN_UID
-          );
-        } catch (notificationError) {
-          console.error("Registration review notification failed:", notificationError.message);
-        }
+      try {
+        await notifyActiveAdmins(
+          env,
+          approved ? "Pendaftaran Lolos Verifikasi Admin" : "Pendaftaran Ditolak Admin",
+          cleanString(registration.name, 120) + (approved
+            ? " telah lolos verifikasi Admin dan menunggu keputusan Super Admin."
+            : " tidak lolos verifikasi pendaftaran."),
+          "membership",
+          "Verifikasi Pendaftaran",
+          "registration-admin-decision-" + registrationId,
+          user?.uid || "system"
+        );
+      } catch (notificationError) {
+        console.error("Registration review notification failed:", notificationError.message);
       }
       return success({
         message: approved
@@ -1784,6 +1888,187 @@ async function processRegistrationSuperAdminRejection(env, body) {
   }
 
   return failure("Data pendaftaran berubah. Muat ulang lalu coba kembali.", 409);
+}
+
+
+/**
+ * Legacy activation: bind an existing canonical member record to a new
+ * Firebase Auth identity. Never reserve an ID or write a member profile.
+ */
+async function submitLegacyActivationRequest(env, body, request) {
+  const memberId = normalizeMemberId(body.memberId);
+  const email = normalizeEmail(body.email);
+  if (!validMemberId(memberId) || !validEmail(email)) {
+    return failure("ID PSJ atau email tidak valid.", 400);
+  }
+  const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await consumeRateLimit(env, "legacy-activation:" + memberId + ":" + ip, 5, 60 * 60 * 1000);
+  if (!limit.allowed) return failure("Terlalu banyak permintaan aktivasi. Coba kembali nanti.", 429, "RATE_LIMITED");
+
+  const member = await dbGet(env, "members/active/" + memberId);
+  if (!member || typeof member !== "object" || !memberIsActive(member)) {
+    return failure("ID PSJ tidak ditemukan sebagai anggota aktif. Hubungi pengurus.", 404);
+  }
+  const linked = await findAccountByMemberId(env, memberId);
+  if (linked) return failure("ID PSJ ini sudah memiliki akun. Gunakan fitur Lupa Password.", 409, "ALREADY_ACTIVATED");
+
+  const accounts = await getAllAccounts(env);
+  for (const account of Object.values(accounts)) {
+    if (account && normalizeEmail(account.email) === email) {
+      return failure("Email sudah terhubung dengan akun PSJ lain.", 409);
+    }
+  }
+  const requests = await dbGet(env, "registrationRequests") || {};
+  for (const [id, item] of Object.entries(requests)) {
+    if (item?.requestType === "legacy_activation" &&
+        normalizeMemberId(item.memberId) === memberId &&
+        ["pending_admin", "pending_superadmin", "provisioning", "committing"].includes(item.status)) {
+      return failure("Permintaan aktivasi untuk ID ini masih dalam pemeriksaan.", 409);
+    }
+  }
+
+  const registrationId = randomId();
+  const timestamp = now();
+  await dbPut(env, "registrationRequests/" + registrationId, {
+    id: registrationId,
+    requestType: "legacy_activation",
+    memberId,
+    name: cleanString(member.name || member.nama || "", 150),
+    email,
+    status: "pending_admin",
+    submittedAt: timestamp
+  });
+  try {
+    await notifyActiveAdmins(
+      env,
+      "Aktivasi Anggota Lama Menunggu Pemeriksaan",
+      cleanString(member.name || member.nama || memberId, 120) + " (" + memberId + ") mengajukan aktivasi akun.",
+      "membership",
+      "Verifikasi Pendaftaran",
+      "legacy-activation-submitted-" + registrationId,
+      SUPER_ADMIN_UID
+    );
+  } catch (notificationError) {
+    console.error("Legacy activation notification failed:", notificationError.message);
+  }
+  return success({ message: "Permintaan aktivasi berhasil dikirim untuk pemeriksaan pengurus.", registrationId });
+}
+
+async function resendLegacyActivationPasswordEmail(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
+  const request = await dbGet(env, "registrationRequests/" + registrationId);
+  if (!request || request.requestType !== "legacy_activation" || request.status !== "approved") {
+    return failure("Aktivasi anggota lama belum disetujui atau tidak ditemukan.", 409);
+  }
+  const memberId = normalizeMemberId(request.memberId);
+  const email = normalizeEmail(request.email);
+  if (!validMemberId(memberId) || !validEmail(email)) return failure("Data aktivasi tidak valid.", 409);
+  const linked = await findAccountByMemberId(env, memberId);
+  if (!linked || linked.account.status !== "active" || normalizeEmail(linked.account.email) !== email) {
+    return failure("Pemetaan akun anggota tidak cocok. Email tidak dikirim.", 409);
+  }
+  await sendPasswordReset(env, email);
+  await dbPatch(env, "", {
+    ["registrationRequests/" + registrationId + "/passwordEmailSentAt"]: now(),
+    ["registrationRequests/" + registrationId + "/passwordEmailStatus"]: "sent"
+  });
+  return success({ message: "Email pengaturan password berhasil dikirim ulang.", memberId, emailSent: true });
+}
+
+async function processLegacyActivationApproval(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
+  const claimed = await claimRegistration(env, registrationId);
+  if (claimed.alreadyApproved) return success({ message: "Aktivasi sudah diselesaikan sebelumnya.", alreadyApproved: true });
+  const request = claimed.registration;
+  if (request.requestType !== "legacy_activation") {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("Jenis permintaan bukan aktivasi anggota lama.", 409);
+  }
+
+  const memberId = normalizeMemberId(request.memberId);
+  const email = normalizeEmail(request.email);
+  if (!validMemberId(memberId)) {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("ID PSJ pada permintaan tidak valid.", 400);
+  }
+
+  // Serialize approvals for the same existing member ID so two different
+  // requests cannot create two Firebase accounts for one legacy member.
+  let memberLock = null;
+  let authResult = null;
+  let committed = false;
+  try {
+    // Acquire inside the guarded block so a lock timeout also restores the
+    // request from provisioning instead of leaving it stuck until lease expiry.
+    memberLock = await acquireLock(env, "legacyActivation_" + memberId);
+    if (!validMemberId(memberId) || !validEmail(email)) throw new Error("Data ID PSJ atau email tidak valid.");
+    const member = await dbGet(env, "members/active/" + memberId);
+    if (!member || typeof member !== "object" || !memberIsActive(member)) throw new Error("Data anggota lama tidak ditemukan atau tidak aktif.");
+    const existing = await findAccountByMemberId(env, memberId);
+    if (existing) throw new Error("ID PSJ sudah terhubung ke akun. Aktivasi dihentikan untuk mencegah akun ganda.");
+    const accounts = await getAllAccounts(env);
+    for (const [uid, account] of Object.entries(accounts)) {
+      if (normalizeEmail(account?.email) === email) throw new Error("Email sudah digunakan akun PSJ lain.");
+    }
+
+    authResult = await createAuthUser(env, email);
+    const uid = authResult.localId;
+    if (!uid) throw new Error("Firebase Authentication tidak mengembalikan UID.");
+    const timestamp = now();
+    const displayName = cleanString(member.name || member.nama || request.name || memberId, 150);
+    const account = {
+      email,
+      displayName,
+      memberId,
+      role: cleanString(member.role, 30).toLowerCase() === "admin" && memberId !== PSJ006_MEMBER_ID ? "admin" : "member",
+      status: "active",
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+    const latest = await dbGetWithEtag(env, "registrationRequests/" + registrationId);
+    if (latest.data?.status !== "provisioning" ||
+        latest.data?.provisioningOwner !== request.provisioningOwner || !latest.etag) {
+      throw new Error("Klaim aktivasi berubah. Proses dibatalkan.");
+    }
+    await dbConditionalPut(env, "registrationRequests/" + registrationId, {
+      ...latest.data, status: "committing", committingAt: timestamp
+    }, latest.etag);
+
+    // Only accounts + request status are written. Existing member data is untouched.
+    await dbPatch(env, "", {
+      ["accounts/" + uid]: account,
+      ["registrationRequests/" + registrationId + "/status"]: "approved",
+      ["registrationRequests/" + registrationId + "/approvedAt"]: timestamp,
+      ["registrationRequests/" + registrationId + "/superAdminNote"]: cleanString(body.note, 1000),
+      ["registrationRequests/" + registrationId + "/provisioningOwner"]: null,
+      ["registrationRequests/" + registrationId + "/provisioningAt"]: null
+    });
+    committed = true;
+    let emailSent = false;
+    try {
+      await sendPasswordReset(env, email);
+      emailSent = true;
+    } catch (emailError) {
+      console.error("Legacy activation password email failed:", emailError.message);
+    }
+    return success({ message: "Akun berhasil dihubungkan ke ID anggota lama.", memberId, emailSent });
+  } catch (error) {
+    if (!committed && authResult?.idToken) {
+      let safeToDelete = false;
+      try {
+        const latest = await dbGet(env, "registrationRequests/" + registrationId);
+        safeToDelete = ["provisioning", "committing"].includes(latest?.status) &&
+          latest?.provisioningOwner === request.provisioningOwner;
+      } catch (_) {}
+      if (safeToDelete) await deleteAuthUser(env, authResult.idToken);
+    }
+    if (!committed) await restoreRegistrationPending(env, registrationId, request);
+    throw error;
+  } finally {
+    await releaseLock(env, memberLock);
+  }
 }
 
 async function processRegistrationApproval(
@@ -1892,6 +2177,7 @@ async function processRegistrationApproval(
       memberId,
       role: "member",
       status: "active",
+      emailVerificationRequired: true,
       createdAt: timestamp,
       updatedAt: timestamp
     };
@@ -1962,23 +2248,40 @@ async function processRegistrationApproval(
     } catch (notificationError) {
       console.error("Member approval notification failed:", notificationError.message);
     }
-
-    let emailSent = false;
-
     try {
-      await sendPasswordReset(env, email);
-      emailSent = true;
-    } catch (error) {
-      console.error(
-        "Password email failed:",
-        error.message
+      await notifyActiveAdmins(
+        env,
+        "Data Anggota Baru",
+        displayName + " (" + memberId + ") telah resmi ditambahkan ke Data Anggota PSJ.",
+        "membership",
+        "Data Anggota",
+        "member-record-created-" + registrationId,
+        SUPER_ADMIN_UID
       );
+    } catch (notificationError) {
+      console.error("New member admin notification failed:", notificationError.message);
     }
 
+    let emailVerificationSent = false;
+    let passwordEmailSent = false;
+    try {
+      await sendEmailVerification(env, authResult.idToken);
+      emailVerificationSent = true;
+    } catch (error) {
+      console.error("Registration email verification failed:", error.message);
+    }
+    try {
+      await sendPasswordReset(env, email);
+      passwordEmailSent = true;
+    } catch (error) {
+      console.error("Password email failed:", error.message);
+    }
     return success({
-      message: "Pendaftaran berhasil disetujui.",
+      message: "Pendaftaran disetujui. Anggota wajib memverifikasi email sebelum login.",
       memberId,
-      emailSent
+      emailSent: passwordEmailSent,
+      emailVerificationSent,
+      passwordEmailSent
     });
 
   } catch (error) {
@@ -2394,83 +2697,341 @@ async function readJsonBody(request) {
 
 
 
+async function submitResignation(env, body, request) {
+  const memberId = normalizeMemberId(body.memberId);
+  const resignationDate = cleanString(body.resignationDate, 10);
+  const reason = cleanString(body.reason, 1000);
+  const description = cleanString(body.description, 3000);
+
+  if (!validMemberId(memberId)) return failure("ID anggota tidak valid.", 400);
+  if (!validResignationDate(resignationDate)) {
+    return failure("Tanggal efektif harus valid dengan format YYYY-MM-DD dan tidak boleh sebelum hari ini.", 400);
+  }
+  if (reason.length < 5) return failure("Alasan pengunduran diri minimal 5 karakter.", 400);
+
+  const user = await verifyUserToken(env, request);
+  const account = await dbGet(env, "accounts/" + user.uid);
+  if (normalizeMemberId(account?.memberId) !== memberId) {
+    return failure("ID anggota tidak sesuai dengan akun yang sedang login.", 403);
+  }
+  if (!["member", "admin"].includes(cleanString(account?.role, 30).toLowerCase())) {
+    return failure("Akun ini tidak dapat mengajukan pengunduran diri.", 403);
+  }
+
+  const member = await getActiveMember(env, memberId);
+  if (!member || !memberIsActive(member.data)) {
+    return failure("Data anggota aktif tidak ditemukan.", 409);
+  }
+
+  const clientIp = request.headers.get("CF-Connecting-IP") || "unknown";
+  const limit = await consumeRateLimit(
+    env, "resignation:" + memberId + ":" + clientIp, 3, 60 * 60 * 1000
+  );
+  if (!limit.allowed) {
+    return failure("Terlalu banyak pengajuan. Coba kembali setelah beberapa saat.", 429, "RATE_LIMITED");
+  }
+
+  const indexPath = "resignationRequestsByMember/" + memberId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, indexPath);
+    const history = current.data && typeof current.data === "object" ? current.data : {};
+    const pending = Object.values(history).some(item =>
+      item && ["pending_admin", "pending_superadmin", "processing_approved"].includes(
+        cleanString(item.status, 40)
+      )
+    );
+    if (pending) return failure("Pengajuan pengunduran diri Anda masih diproses.", 409);
+
+    const requestId = "res_" + crypto.randomUUID().replace(/-/g, "");
+    const timestamp = now();
+    const item = {
+      id: requestId,
+      memberId,
+      memberName: cleanString(account.displayName || member.data.name || member.data.nama, 150),
+      email: normalizeEmail(account.email || user.email),
+      resignationDate,
+      reason,
+      description,
+      status: "pending_admin",
+      adminNote: "",
+      superAdminNote: "",
+      submittedAt: timestamp,
+      verifiedAt: 0,
+      decidedAt: 0
+    };
+    const nextHistory = { ...history, [requestId]: item };
+
+    try {
+      await dbConditionalPut(env, indexPath, nextHistory, current.etag || "null_etag");
+      try {
+        await dbPut(env, "resignationRequests/" + requestId, item);
+      } catch (writeError) {
+        try { await dbDelete(env, indexPath + "/" + requestId); }
+        catch (rollbackError) {
+          console.error("Resignation submission rollback failed:", rollbackError.message);
+        }
+        throw writeError;
+      }
+      try {
+        await notifyActiveAdmins(
+          env,
+          "Pengajuan Pengunduran Diri Anggota",
+          cleanString(item.memberName || memberId, 120) + " mengajukan pengunduran diri dan menunggu verifikasi.",
+          "membership",
+          "Pengunduran Diri",
+          "resignation-submitted-" + requestId,
+          user.uid
+        );
+      } catch (notificationError) {
+        console.error("Resignation submission notification failed:", notificationError.message);
+      }
+      return success({
+        message: "Pengajuan pengunduran diri berhasil dikirim dan menunggu verifikasi Admin.",
+        requestId,
+        status: "pending_admin"
+      });
+    } catch (error) {
+      if (error.status === 412) continue;
+      throw error;
+    }
+  }
+  return failure("Pengajuan berubah karena permintaan bersamaan. Silakan coba kembali.", 409);
+}
+
+
+async function submitAdminMemberRemoval(env, body, request) {
+  const user = await verifyAdmin(env, request);
+  const memberId = normalizeMemberId(body.memberId);
+  const effectiveDate = cleanString(body.resignationDate, 10);
+  const reason = cleanString(body.reason, 1000);
+  const description = cleanString(body.description, 3000);
+  if (!validMemberId(memberId)) return failure("ID anggota tidak valid.", 400);
+  if (memberId === PSJ006_MEMBER_ID) return failure("PSJ-006 dilindungi dan tidak dapat dikeluarkan melalui fitur ini.", 403);
+  if (!validResignationDate(effectiveDate)) return failure("Tanggal efektif harus valid dengan format YYYY-MM-DD dan tidak boleh sebelum hari ini.", 400);
+  if (reason.length < 5) return failure("Alasan pengeluaran minimal 5 karakter.", 400);
+  const member = await getActiveMember(env, memberId);
+  if (!member || !memberIsActive(member.data)) return failure("Profil anggota aktif tidak ditemukan.", 409);
+  const adminUid = user.uid;
+  const requestId = "res_" + crypto.randomUUID().replace(/-/g, "");
+  const timestamp = now();
+  const item = {
+    id: requestId, requestType: "admin_removal", memberId,
+    memberName: cleanString(member.data.name || member.data.nama || member.data.namaLengkap, 150),
+    email: cleanString(member.data.email, 254),
+    resignationDate: effectiveDate, reason, description,
+    status: "pending_superadmin", adminNote: "Diajukan oleh Admin " + cleanString(adminUid, 100),
+    superAdminNote: "", submittedAt: timestamp, verifiedAt: timestamp, decidedAt: 0,
+    initiatedBy: adminUid
+  };
+  const indexPath = "resignationRequestsByMember/" + memberId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, indexPath);
+    const history = current.data && typeof current.data === "object" ? current.data : {};
+    const pending = Object.values(history).some(entry => entry && ["pending_admin", "pending_superadmin", "processing_approved"].includes(cleanString(entry.status, 40)));
+    if (pending) return failure("Anggota sudah memiliki pengajuan pengunduran diri yang belum selesai.", 409);
+    try {
+      await dbConditionalPut(env, indexPath, { ...history, [requestId]: item }, current.etag || "null_etag");
+      try {
+        await dbPut(env, "resignationRequests/" + requestId, item);
+      } catch (error) {
+        try { await dbDelete(env, indexPath + "/" + requestId); } catch (rollbackError) { console.error("Admin removal rollback failed:", rollbackError.message); }
+        throw error;
+      }
+      try {
+        await notifySpecificUid(env, SUPER_ADMIN_UID, "Pengeluaran Anggota Menunggu Persetujuan", item.memberName + " (" + memberId + ") diajukan untuk dikeluarkan oleh Admin.", "membership", "Pengeluaran Anggota", "admin-removal-" + requestId, SUPER_ADMIN_UID);
+      } catch (notificationError) { console.error("Admin removal notification failed:", notificationError.message); }
+      return success({ message: "Pengajuan pengeluaran anggota dikirim ke Super Admin.", requestId, status: "pending_superadmin" });
+    } catch (error) { if (error.status === 412) continue; throw error; }
+  }
+  return failure("Data berubah karena permintaan bersamaan. Muat ulang lalu coba kembali.", 409);
+}
+
 async function processResignationDecision(env, body, stage) {
   const requestId = cleanString(body.requestId, 200);
-  if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") return failure("Data pengajuan pengunduran diri tidak valid.", 400);
+  if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") {
+    return failure("Data pengajuan pengunduran diri tidak valid.", 400);
+  }
+
   const path = "resignationRequests/" + requestId;
   for (let attempt = 0; attempt < 8; attempt++) {
     const current = await dbGetWithEtag(env, path);
     const item = current.data;
     if (!item) return failure("Pengajuan pengunduran diri tidak ditemukan.", 404);
-    const expected = stage === "admin" ? "pending_admin" : "pending_superadmin";
-    if (item.status !== expected) return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
+
     const memberId = normalizeMemberId(item.memberId);
     if (!validMemberId(memberId)) return failure("ID anggota pada pengajuan tidak valid.", 400);
-    const timestamp = now();
-    const status = stage === "admin" ? (body.approved ? "pending_superadmin" : "rejected") : (body.approved ? "approved" : "rejected");
-    const mainPath = "resignationRequests/" + requestId;
     const indexPath = "resignationRequestsByMember/" + memberId + "/" + requestId;
-    const updated = { ...item, status };
-    const updates = {};
-    if (stage === "admin") {
-      updated.adminNote = cleanString(body.note, 1000);
-      updated.verifiedAt = timestamp;
-      updates[indexPath + "/status"] = status;
-      updates[indexPath + "/adminNote"] = updated.adminNote;
-      updates[indexPath + "/verifiedAt"] = timestamp;
-    } else {
-      updated.superAdminNote = cleanString(body.note, 1000);
-      updated.decidedAt = timestamp;
-      updates[indexPath + "/status"] = status;
-      updates[indexPath + "/superAdminNote"] = updated.superAdminNote;
-      updates[indexPath + "/decidedAt"] = timestamp;
-      if (body.approved) {
-        const match = await findAccountByMemberId(env, memberId);
-        if (!match) return failure("Akun anggota tidak ditemukan.", 404);
-        updates["accounts/" + match.uid + "/status"] = "inactive";
-        updates["accounts/" + match.uid + "/updatedAt"] = timestamp;
-        updates["members/active/" + memberId] = null;
+    const timestamp = now();
+
+    // Recover a previous Admin approval if the main record committed but index sync failed.
+    if (stage === "admin" && item.status === (body.approved ? "pending_superadmin" : "rejected")) {
+      const expectedNote = cleanString(body.note, 1000);
+      const indexUpdates = {
+        [indexPath + "/status"]: item.status,
+        [indexPath + "/adminNote"]: item.adminNote || "",
+        [indexPath + "/verifiedAt"]: Number(item.verifiedAt || 0),
+        [indexPath + "/decidedAt"]: Number(item.decidedAt || 0)
+      };
+      await dbPatch(env, "", indexUpdates);
+      return success({ message: "Status pengajuan dan riwayat berhasil disinkronkan.", status: item.status });
+    }
+
+    // Recover a previous Super Admin decision if the index update failed.
+    if (stage === "superadmin" && ["approved", "rejected"].includes(item.status)) {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: item.status,
+        [indexPath + "/superAdminNote"]: item.superAdminNote || "",
+        [indexPath + "/decidedAt"]: Number(item.decidedAt || 0)
+      });
+      return success({ message: "Keputusan dan riwayat berhasil disinkronkan.", status: item.status });
+    }
+
+    const expected = stage === "admin" ? "pending_admin" : "pending_superadmin";
+    if (item.status !== expected && !(stage === "superadmin" && item.status === "processing_approved")) {
+      return failure("Status pengajuan sudah berubah atau bukan tahap yang sesuai.", 409);
+    }
+
+    let finalMatch = null;
+    let finalMember = null;
+    if (stage === "superadmin" && body.approved) {
+      finalMatch = await findAccountByMemberId(env, memberId);
+      const isAdminRemoval = item.requestType === "admin_removal";
+      if (!finalMatch && !isAdminRemoval) return failure("Akun anggota tidak ditemukan.", 404);
+      if ((finalMatch && finalMatch.uid === SUPER_ADMIN_UID) || memberId === PSJ006_MEMBER_ID) {
+        return failure("Akun pengurus khusus tidak dapat dinonaktifkan melalui pengajuan ini.", 403);
+      }
+      if (finalMatch && !["active", "aktif"].includes(cleanString(finalMatch.account.status, 30).toLowerCase())) {
+        return failure("Akun anggota sudah tidak aktif. Periksa arsip sebelum melanjutkan.", 409);
+      }
+      finalMember = await getActiveMember(env, memberId);
+      if (!finalMember || !memberIsActive(finalMember.data)) {
+        return failure("Profil anggota aktif tidak ditemukan. Pengarsipan dibatalkan agar data tidak hilang.", 409);
       }
     }
-    try {
-      await dbConditionalPut(env, path, updated, current.etag);
-      await dbPatch(env, "", updates);
+
+    const status = stage === "admin"
+      ? (body.approved ? "pending_superadmin" : "rejected")
+      : (body.approved ? "processing_approved" : "rejected");
+
+    const updated = {
+      ...item,
+      status,
+      ...(stage === "admin"
+        ? { adminNote: cleanString(body.note, 1000), verifiedAt: timestamp }
+        : { superAdminNote: cleanString(body.note, 1000), decidedAt: timestamp })
+    };
+
+    if (item.status !== "processing_approved") {
       try {
-        if (stage === "admin" && body.approved) {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pengajuan Pengunduran Diri Menunggu Keputusan",
-            "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
-            "membership", "Pengunduran Diri",
-            "resignation-admin-" + requestId, SUPER_ADMIN_UID
-          );
-        } else {
-          const recipient = await findAccountByMemberId(env, memberId);
-          if (recipient) {
-            await notifySpecificUid(
-              env, recipient.uid,
-              body.approved ? "Pengunduran Diri Disetujui" : "Pengajuan Pengunduran Diri Ditolak",
-              body.approved ? "Pengajuan pengunduran diri Anda telah disetujui." : "Pengajuan pengunduran diri Anda belum disetujui.",
-              "membership", "Pengunduran Diri",
-              "resignation-" + stage + "-" + requestId, SUPER_ADMIN_UID
-            );
-          }
-        }
-      } catch (notificationError) {
-        console.error("Resignation notification failed:", notificationError.message);
+        await dbConditionalPut(env, path, updated, current.etag || "null_etag");
+      } catch (error) {
+        if (error.status === 412) continue;
+        throw error;
       }
-      return success({ message: "Pengajuan pengunduran diri berhasil diproses.", status });
-    } catch (error) {
-      if (error.status === 412) continue;
-      throw error;
     }
+
+    if (stage === "admin") {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: updated.status,
+        [indexPath + "/adminNote"]: updated.adminNote,
+        [indexPath + "/verifiedAt"]: updated.verifiedAt
+      });
+    } else if (!body.approved) {
+      await dbPatch(env, "", {
+        [indexPath + "/status"]: "rejected",
+        [indexPath + "/superAdminNote"]: updated.superAdminNote,
+        [indexPath + "/decidedAt"]: updated.decidedAt
+      });
+    } else {
+      const match = finalMatch;
+      const member = finalMember;
+      const archive = {
+        ...member.data,
+        status: "inactive",
+        aktif: false,
+        resignationDate: cleanString(item.resignationDate, 10),
+        resignationReason: cleanString(item.reason, 1000),
+        exitType: item.requestType === "admin_removal" ? "admin_removal" : "member_resignation",
+        resignationRequestId: requestId,
+        resignedAt: Number(updated.decidedAt || timestamp),
+        archivedAt: timestamp
+      };
+
+      // A single multi-location PATCH commits the final request, history, account,
+      // active-profile removal and non-active archive together.
+      const finalUpdates = {
+        ["resignationRequests/" + requestId + "/status"]: "approved",
+        ["resignationRequests/" + requestId + "/superAdminNote"]: updated.superAdminNote,
+        ["resignationRequests/" + requestId + "/decidedAt"]: updated.decidedAt || timestamp,
+        [indexPath + "/status"]: "approved",
+        [indexPath + "/superAdminNote"]: updated.superAdminNote,
+        [indexPath + "/decidedAt"]: updated.decidedAt || timestamp,
+        ...(match ? {
+          ["accounts/" + match.uid + "/status"]: "inactive",
+          ["accounts/" + match.uid + "/updatedAt"]: timestamp
+        } : {}),
+        ["members/nonActive/" + memberId]: archive,
+        ["members/active/" + memberId]: null,
+        ["member/active/" + memberId]: null,
+        ["active/" + memberId]: null,
+        ["member/" + memberId]: null,
+        ["members/" + memberId]: null,
+        ["members/aktif/" + memberId]: null
+      };
+      await dbPatch(env, "", finalUpdates);
+    }
+
+    try {
+      if (stage === "admin" && body.approved) {
+        await notifyActiveAdmins(
+          env,
+          "Pengunduran Diri Lolos Verifikasi Admin",
+          "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
+          "membership", "Pengunduran Diri",
+          "resignation-admin-" + requestId, SUPER_ADMIN_UID
+        );
+      } else {
+        const recipient = await findAccountByMemberId(env, memberId);
+        if (recipient) {
+          await notifySpecificUid(
+            env, recipient.uid,
+            body.approved ? "Pengunduran Diri Disetujui" : "Pengajuan Pengunduran Diri Ditolak",
+            body.approved ? "Pengajuan pengunduran diri Anda telah disetujui." : "Pengajuan pengunduran diri Anda belum disetujui.",
+            "membership", "Pengunduran Diri",
+            "resignation-" + stage + "-" + requestId, SUPER_ADMIN_UID
+          );
+        }
+      }
+      if (stage === "superadmin") {
+        await notifyActiveAdmins(
+          env,
+          body.approved ? "Data Anggota Diarsipkan" : "Pengunduran Diri Diputuskan",
+          body.approved
+            ? cleanString(item.memberName || memberId, 120) + " telah dinonaktifkan dan diarsipkan."
+            : "Pengajuan pengunduran diri " + cleanString(item.memberName || memberId, 120) + " telah ditolak.",
+          "membership",
+          "Data Anggota",
+          "resignation-final-admins-" + requestId,
+          SUPER_ADMIN_UID
+        );
+      }
+    } catch (notificationError) {
+      console.error("Resignation notification failed:", notificationError.message);
+    }
+
+    return success({
+      message: stage === "superadmin" && body.approved
+        ? "Pengunduran diri disetujui. Akun dinonaktifkan dan data anggota diarsipkan."
+        : "Pengajuan pengunduran diri berhasil diproses.",
+      status: stage === "superadmin" && body.approved ? "approved" : updated.status
+    });
   }
   return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
 }
 
 const PROFILE_CHANGE_FIELDS = new Set([
   "name", "nickname", "gender", "birthPlace", "birthDate", "position",
-  "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl"
+  "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl", "photoBackUrl"
 ]);
 
 async function processProfileChangeDecision(env, body) {
@@ -2515,6 +3076,19 @@ async function processProfileChangeDecision(env, body) {
         }
       } catch (notificationError) {
         console.error("Profile notification failed:", notificationError.message);
+      }
+      try {
+        await notifyActiveAdmins(
+          env,
+          body.approved ? "Pembaruan Data Anggota Disetujui" : "Pengajuan Perubahan Data Anggota Ditolak",
+          "Pengajuan perubahan data " + memberId + (body.approved ? " telah disetujui." : " telah ditolak."),
+          "profile",
+          "Data Anggota",
+          "profile-change-admins-" + requestId,
+          SUPER_ADMIN_UID
+        );
+      } catch (notificationError) {
+        console.error("Profile admin notification failed:", notificationError.message);
       }
       return success({ message: body.approved ? "Perubahan profil disetujui." : "Pengajuan perubahan profil ditolak." });
     } catch (error) {
@@ -2621,8 +3195,13 @@ async function dispatchPSJNotification(env, request, body) {
   }
 
   const isAdmin = role === "admin" || role === "super_admin";
-  if (!isAdmin && !(type === "urc" && audience === "admins")) {
-    return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC kepada Admin.", 403);
+  const isOwnProfileSubmission =
+    type === "profile" &&
+    audience === "admins" &&
+    validMemberId(targetMemberId) &&
+    normalizeMemberId(account.memberId) === targetMemberId;
+  if (!isAdmin && !(type === "urc" && audience === "admins") && !isOwnProfileSubmission) {
+    return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC atau pengajuan profil miliknya kepada Admin.", 403);
   }
   if (audience === "member" && (!isAdmin || !validMemberId(targetMemberId))) {
     return failure("ID anggota tujuan notifikasi tidak valid.", 403);
@@ -2651,6 +3230,14 @@ async function dispatchPSJNotification(env, request, body) {
 
   if ((audience === "user" || audience === "member") && recipients.length !== 1) {
     return failure("Akun penerima tidak ditemukan atau tidak aktif.", 404);
+  }
+
+  if (recipients.length === 0) {
+    return failure(
+      "Notifikasi tidak dikirim: tidak ditemukan akun PSJ aktif yang sesuai dengan tujuan penerima. Periksa status dan role akun anggota di Firebase.",
+      404,
+      "NOTIFICATION_RECIPIENTS_NOT_FOUND"
+    );
   }
 
   const timestamp = now();
@@ -2721,6 +3308,7 @@ async function dispatchPSJNotification(env, request, body) {
     recipients: recipients.length,
     devicesDelivered: delivered,
     devicesFailed: failed,
+    pushStatus: tokensToSend.length === 0 ? "no_registered_devices" : failed > 0 ? (delivered > 0 ? "partial" : "failed") : "sent",
     stored: true
   });
 }
@@ -2728,7 +3316,9 @@ async function dispatchPSJNotification(env, request, body) {
 
 async function notifySpecificUid(env, uid, title, message, type, targetMenu, eventKey, createdBy) {
   const eventId = await notificationTokenKey(eventKey);
-  if (await dbGet(env, "notificationEvents/" + eventId)) return;
+  if (await dbGet(env, "notificationEvents/" + eventId)) {
+    return { duplicate: true, stored: true, devicesAttempted: 0, devicesDelivered: 0, devicesFailed: 0 };
+  }
   const notificationId = randomId();
   const timestamp = now();
   await dbPatch(env, "", {
@@ -2741,20 +3331,52 @@ async function notifySpecificUid(env, uid, title, message, type, targetMenu, eve
     }
   });
   const tokenRecords = await dbGet(env, "deviceTokens/" + uid) || {};
-  const entries = Object.entries(tokenRecords);
+  const entries = Object.entries(tokenRecords).filter(([, record]) =>
+    record && typeof record.token === "string" && record.token.length > 30
+  );
+  let delivered = 0;
+  let failed = 0;
   for (let i = 0; i < entries.length; i += 40) {
-    await Promise.all(entries.slice(i, i + 40).map(async ([key, record]) => {
-      if (!record || typeof record.token !== "string") return;
+    const results = await Promise.all(entries.slice(i, i + 40).map(async ([key, record]) => {
       try {
         const result = await sendFcmMessage(env, record.token, { title, message }, {
           notificationId, title, message, type, targetMenu, psj_target_menu: targetMenu, createdAt: String(timestamp)
         });
         if (result.invalid) await dbDelete(env, "deviceTokens/" + uid + "/" + key);
+        return result.ok;
       } catch (error) {
         console.error("FCM notification send failed:", error.message);
+        return false;
       }
     }));
+    delivered += results.filter(Boolean).length;
+    failed += results.filter(value => !value).length;
   }
+  return {
+    duplicate: false,
+    stored: true,
+    devicesAttempted: entries.length,
+    devicesDelivered: delivered,
+    devicesFailed: failed,
+    pushStatus: entries.length === 0 ? "no_registered_devices" : failed > 0 ? "partial" : "sent"
+  };
+}
+async function notifyActiveAdmins(env, title, message, type, targetMenu, eventKey, createdBy) {
+  const accounts = await dbGet(env, "accounts") || {};
+  const admins = Object.entries(accounts).filter(([, account]) =>
+    account &&
+    ["active", "aktif"].includes(cleanString(account.status, 30).toLowerCase()) &&
+    ["admin", "super_admin"].includes(cleanString(account.role, 30).toLowerCase())
+  );
+  const results = await Promise.allSettled(admins.map(([uid]) =>
+    notifySpecificUid(
+      env, uid, title, message, type, targetMenu,
+      eventKey + "-" + uid, createdBy
+    )
+  ));
+  const failed = results.filter(result => result.status === "rejected").length;
+  if (failed) console.error("Admin notification failures:", failed, "of", admins.length);
+  return { recipients: admins.length, failed };
 }
 
 // ============================================================
@@ -2793,6 +3415,16 @@ async function handleRequest(request, env) {
   const action = cleanString(body.action, 80);
 
   try {
+    // Pendaftaran calon anggota baru melalui endpoint publik yang tervalidasi.
+    if (action === "submitMemberRegistration") {
+      return await submitMemberRegistration(env, body, request);
+    }
+
+    // Pengajuan pengunduran diri anggota melalui endpoint tervalidasi.
+    if (action === "submitResignation") {
+      return await submitResignation(env, body, request);
+    }
+
     // Pendaftaran token HP anggota untuk notifikasi.
     if (action === "registerNotificationDevice") {
       return await registerNotificationDevice(env, request, body);
@@ -2813,16 +3445,21 @@ async function handleRequest(request, env) {
       return await processMemberPasswordReset(env, body, request);
     }
 
+    if (action === "submitLegacyActivationRequest") {
+      return await submitLegacyActivationRequest(env, body, request);
+    }
+
     const isLegacyRegistrationApproval =
       !action && validRegistrationId(cleanString(body.registrationId, 200));
 
-    const adminAction = ["verifyRegistrationByAdmin", "verifyResignationByAdmin"].includes(action);
+    const adminAction = ["verifyRegistrationByAdmin", "verifyResignationByAdmin", "submitAdminMemberRemoval"].includes(action);
     const superAdminActions = [
       "manageAdmin",
       "approveMemberEmailChange",
       "decideRegistrationBySuperAdmin",
       "decideResignationBySuperAdmin",
-      "decideProfileChange"
+      "decideProfileChange",
+      "resendLegacyActivationPasswordEmail"
     ].includes(action) || isLegacyRegistrationApproval;
 
     if (!adminAction && !superAdminActions) {
@@ -2830,9 +3467,10 @@ async function handleRequest(request, env) {
     }
 
     if (adminAction) {
-      await verifyAdmin(env, request);
+      const adminUser = await verifyAdmin(env, request);
       if (action === "verifyResignationByAdmin") return await processResignationDecision(env, body, "admin");
-      return await processRegistrationAdminVerification(env, body);
+      if (action === "submitAdminMemberRemoval") return await submitAdminMemberRemoval(env, body, request);
+      return await processRegistrationAdminVerification(env, body, adminUser);
     }
 
     await verifySuperAdmin(env, request);
@@ -2849,9 +3487,19 @@ async function handleRequest(request, env) {
       return await processMemberEmailChange(env, body);
     }
 
+    if (action === "resendLegacyActivationPasswordEmail") {
+      return await resendLegacyActivationPasswordEmail(env, body);
+    }
+
     if (action === "decideRegistrationBySuperAdmin") {
+      const decisionRequestId = cleanString(body.registrationId, 200);
+      const decisionRequest = validRegistrationId(decisionRequestId)
+        ? await dbGet(env, "registrationRequests/" + decisionRequestId)
+        : null;
       if (body.approved === true) {
-        return await processRegistrationApproval(env, body);
+        return await (decisionRequest?.requestType === "legacy_activation"
+          ? processLegacyActivationApproval(env, body)
+          : processRegistrationApproval(env, body));
       }
       if (body.approved === false) {
         return await processRegistrationSuperAdminRejection(env, body);
@@ -2860,6 +3508,18 @@ async function handleRequest(request, env) {
     }
 
     if (isLegacyRegistrationApproval) {
+      // Compatibility route for older Android clients that submit the
+      // Super Admin decision without an explicit action field. Detect the
+      // request type so legacy-member activation never enters the
+      // new-member registration approval pipeline.
+      const legacyDecisionId = cleanString(body.registrationId, 200);
+      const legacyDecisionRequest = await dbGet(
+        env,
+        "registrationRequests/" + legacyDecisionId
+      );
+      if (legacyDecisionRequest?.requestType === "legacy_activation") {
+        return await processLegacyActivationApproval(env, body);
+      }
       return await processRegistrationApproval(env, body);
     }
 
@@ -2886,30 +3546,63 @@ async function handleRequest(request, env) {
       Boolean(error.firebasePath) &&
       [401, 403].includes(error.status);
 
-    const diagnosticPath =
-      typeof error.firebasePath === "string" &&
-      error.firebasePath.startsWith("_systemRateLimits/")
-        ? "_systemRateLimits/(hash disembunyikan)"
-        : error.firebasePath;
+    const hasFirebasePath =
+      typeof error.firebasePath === "string";
 
-    const message = firebaseReadDenied
-      ? "Firebase menolak pembacaan database. Jalur: " +
-        diagnosticPath +
-        ". HTTP " + error.status +
-        ". Alasan: " +
-        (error.firebaseReason || "tidak diberikan Firebase")
-      : error.status === 401
-        ? "Sesi login tidak valid."
-        : error.status === 403
-          ? "Akses ditolak."
-          : error.message.includes("sedang")
-            ? error.message
-            : "Permintaan gagal diproses. Silakan coba kembali.";
+    const diagnosticPath =
+      hasFirebasePath && error.firebasePath === ""
+        ? "(root database)"
+        : typeof error.firebasePath === "string" &&
+          error.firebasePath.startsWith("_systemRateLimits/")
+          ? "_systemRateLimits/(hash disembunyikan)"
+          : error.firebasePath;
+
+    const notificationDiagnostic =
+      action === "dispatchNotification"
+        ? hasFirebasePath
+          ? "Notifikasi gagal pada Firebase. Jalur: " +
+            diagnosticPath +
+            ". HTTP " + (error.status || 500) +
+            ". Alasan: " +
+            (error.firebaseReason || "tidak diberikan Firebase")
+          : "Notifikasi gagal diproses oleh Worker: " +
+            String(error.message || "kesalahan tidak diketahui")
+              .replace(/[\\r\\n\\t]+/g, " ")
+              .slice(0, 220)
+        : null;
+
+    const registrationApprovalDiagnostic =
+      action === "decideRegistrationBySuperAdmin" ||
+      action === "registrationApproval"
+        ? String(error.message || "Kesalahan persetujuan tidak diketahui.")
+            .replace(/[\\r\\n\\t]+/g, " ")
+            .slice(0, 220)
+        : null;
+
+    const message = notificationDiagnostic ||
+      registrationApprovalDiagnostic ||
+      (firebaseReadDenied
+        ? "Firebase menolak pembacaan database. Jalur: " +
+          diagnosticPath +
+          ". HTTP " + error.status +
+          ". Alasan: " +
+          (error.firebaseReason || "tidak diberikan Firebase")
+        : error.status === 401
+          ? "Sesi login tidak valid."
+          : error.status === 403
+            ? "Akses ditolak."
+            : [400, 409, 429].includes(error.status)
+              ? error.message
+              : error.message.includes("sedang")
+                ? error.message
+                : "Permintaan gagal diproses. Silakan coba kembali.");
 
     const status =
+      error.status === 400 ? 400 :
       error.status === 401 ? 401 :
       error.status === 403 ? 403 :
       error.status === 409 || error.status === 412 ? 409 :
+      error.status === 429 ? 429 :
       500;
 
     return failure(

@@ -113,6 +113,12 @@ class PSJEmergencyRepository {
                 type = "urc", targetMenu = "URC Darurat", audience = "member",
                 eventKey = "urc-status-$reportId-${status.hashCode()}", targetMemberId = targetMemberId
             )
+            PSJNotificationApi.dispatch(
+                title = "Perubahan Penanganan URC",
+                message = "Laporan URC $reportId kini berstatus: $status.",
+                type = "urc", targetMenu = "URC Darurat", audience = "admins",
+                eventKey = "urc-admin-status-$reportId-${status.hashCode()}"
+            )
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)

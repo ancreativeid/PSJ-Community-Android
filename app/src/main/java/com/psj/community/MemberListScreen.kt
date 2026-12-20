@@ -33,6 +33,11 @@ import androidx.compose.ui.layout.ContentScale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import kotlinx.coroutines.launch
+import com.psj.community.data.repository.PSJResignationRepository
 
 private const val PSJ_DATABASE_URL =
     "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
@@ -96,6 +101,14 @@ fun MemberListScreen(
     var reloadKey by remember {
         mutableStateOf(0)
     }
+    var showAdminRemoval by remember { mutableStateOf(false) }
+    var removalDate by remember { mutableStateOf(SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())) }
+    var removalReason by remember { mutableStateOf("") }
+    var removalDescription by remember { mutableStateOf("") }
+    var removalBusy by remember { mutableStateOf(false) }
+    var removalMessage by remember { mutableStateOf("") }
+    val resignationRepository = remember { PSJResignationRepository() }
+    val scope = rememberCoroutineScope()
 
     // =================================================
     // MEMUAT DATA ANGGOTA
@@ -631,7 +644,39 @@ fun MemberListScreen(
 
             val profile = member.profile
 
-            if (showEditProfile) {
+            if (showAdminRemoval) {
+                AlertDialog(
+                    onDismissRequest = { if (!removalBusy) showAdminRemoval = false },
+                    title = { Text("AJUKAN PENGELUARAN ANGGOTA") },
+                    text = {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("${member.id} • ${member.name}")
+                            Text("Pengajuan akan diteruskan kepada Super Admin untuk persetujuan akhir.")
+                            OutlinedTextField(value = removalDate, onValueChange = { removalDate = it }, label = { Text("Tanggal efektif (YYYY-MM-DD)") }, singleLine = true)
+                            OutlinedTextField(value = removalReason, onValueChange = { removalReason = it }, label = { Text("Alasan pengeluaran") }, singleLine = true)
+                            OutlinedTextField(value = removalDescription, onValueChange = { removalDescription = it }, label = { Text("Keterangan tambahan (opsional)") }, maxLines = 3)
+                            if (removalMessage.isNotBlank()) Text(removalMessage, color = Color(0xFFB3261E))
+                        }
+                    },
+                    confirmButton = {
+                        TextButton(enabled = !removalBusy && removalReason.trim().length >= 5, onClick = {
+                            val format = SimpleDateFormat("yyyy-MM-dd", Locale.US).apply { isLenient = false }
+                            val valid = runCatching { val parsed = format.parse(removalDate); parsed != null && format.format(parsed) == removalDate && removalDate >= format.format(Date()) }.getOrDefault(false)
+                            if (!valid) { removalMessage = "Tanggal tidak valid atau sudah lewat." }
+                            else scope.launch {
+                                removalBusy = true
+                                removalMessage = ""
+                                resignationRepository.submitAdminMemberRemoval(member.id, member.name, removalDate, removalReason, removalDescription).fold(
+                                    onSuccess = { showAdminRemoval = false; selectedMember = null; removalReason = ""; removalDescription = ""; reloadKey++ },
+                                    onFailure = { removalMessage = it.message ?: "Pengajuan gagal dikirim." }
+                                )
+                                removalBusy = false
+                            }
+                        }) { Text(if (removalBusy) "MENGIRIM..." else "KIRIM KE SUPER ADMIN") }
+                    },
+                    dismissButton = { TextButton(enabled = !removalBusy, onClick = { showAdminRemoval = false }) { Text("BATAL") } }
+                )
+            } else if (showEditProfile) {
 
                 MemberProfileRequestForm(
                     account = account,
@@ -743,6 +788,17 @@ fun MemberListScreen(
                                 account.role == "admin" ||
                                 account.role == "super_admin"
                             ) {
+                                if (account.role == "admin") {
+                                    TextButton(onClick = {
+                                        showAdminRemoval = true
+                                        removalDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                        removalReason = ""
+                                        removalDescription = ""
+                                        removalMessage = ""
+                                    }) {
+                                        Text("KELUARKAN", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                                    }
+                                }
                                 TextButton(
                                     onClick = {
                                         showEditProfile = true

@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - feature/legacy-member-activation
     paths:
       - "cloudflare-worker/**"
       - ".github/workflows/deploy-cloudflare-worker.yml"

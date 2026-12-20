@@ -16,6 +16,7 @@ data class PSJResignation(
     val description: String = "",
 
     val status: String = "pending_admin",
+    val requestType: String = "member_resignation",
 
     val adminNote: String = "",
     val superAdminNote: String = "",

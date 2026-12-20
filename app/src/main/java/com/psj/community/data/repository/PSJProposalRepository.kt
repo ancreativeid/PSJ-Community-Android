@@ -54,6 +54,15 @@ class PSJProposalRepository {
             )
 
             ref.setValue(data).await()
+            val notification = PSJNotificationApi.dispatch(
+                title = "Draft Proposal PSJ Baru",
+                message = "Draft proposal ${data.title} telah dibuat dan menunggu tindak lanjut pengurus.",
+                type = "proposal", targetMenu = "Proposal Otomatis", audience = "admins",
+                eventKey = "proposal-created-$id"
+            )
+            notification.getOrElse { error ->
+                throw Exception("Draft proposal tersimpan, tetapi notifikasi Admin gagal dikirim: ${error.message}")
+            }
 
             Result.success(id)
         } catch (e: Exception) {
@@ -111,6 +120,16 @@ class PSJProposalRepository {
 
             root.updateChildren(synchronizedUpdates).await()
 
+            val audience = if (currentStatus == "published") "all" else "admins"
+            val notification = PSJNotificationApi.dispatch(
+                title = if (currentStatus == "published") "Proposal PSJ Diperbarui" else "Draft Proposal PSJ Diperbarui",
+                message = "Proposal ${proposal.title} telah diperbarui.",
+                type = "proposal", targetMenu = "Proposal Otomatis", audience = audience,
+                eventKey = "proposal-updated-${proposal.id}-${now}"
+            )
+            notification.getOrElse { error ->
+                throw Exception("Proposal tersimpan, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
@@ -150,13 +169,29 @@ class PSJProposalRepository {
                 publishedRef.removeValue().await()
             }
 
-            if (status == "published") {
-                PSJNotificationApi.dispatch(
+            val proposalTitle = snapshot.child("title").getValue(String::class.java).orEmpty()
+            val notification = when (status) {
+                "published" -> PSJNotificationApi.dispatch(
                     title = "Proposal Kegiatan PSJ",
-                    message = "Proposal ${snapshot.child("title").getValue(String::class.java).orEmpty()} telah dipublikasikan.",
+                    message = "Proposal $proposalTitle telah dipublikasikan.",
                     type = "proposal", targetMenu = "Proposal Otomatis", audience = "all",
-                    eventKey = "proposal-published-$proposalId"
+                    eventKey = "proposal-published-$proposalId-$now"
                 )
+                "archived" -> PSJNotificationApi.dispatch(
+                    title = "Proposal PSJ Diarsipkan",
+                    message = "Proposal $proposalTitle telah diarsipkan.",
+                    type = "proposal", targetMenu = "Proposal Otomatis", audience = "all",
+                    eventKey = "proposal-archived-$proposalId-$now"
+                )
+                else -> PSJNotificationApi.dispatch(
+                    title = "Proposal PSJ Dikembalikan ke Draft",
+                    message = "Status proposal $proposalTitle berubah menjadi draft.",
+                    type = "proposal", targetMenu = "Proposal Otomatis", audience = "admins",
+                    eventKey = "proposal-draft-$proposalId-$now"
+                )
+            }
+            notification.getOrElse { error ->
+                throw Exception("Status proposal tersimpan, tetapi notifikasi gagal dikirim: ${error.message}")
             }
             Result.success(true)
         } catch (e: Exception) {
@@ -169,11 +204,25 @@ class PSJProposalRepository {
         return try {
             if (proposalId.isBlank()) throw Exception("ID proposal tidak valid")
             val root = database.parent ?: throw Exception("Referensi database tidak tersedia")
+            val existing = database.child(proposalId).get().await()
+            if (!existing.exists()) throw Exception("Proposal tidak ditemukan")
+            val title = existing.child("title").getValue(String::class.java).orEmpty()
+            val wasPublished = existing.child("status").getValue(String::class.java) == "published"
             val removals = mapOf<String, Any?>(
                 "proposals/$proposalId" to null,
                 "publishedProposals/$proposalId" to null
             )
             root.updateChildren(removals).await()
+            val notification = PSJNotificationApi.dispatch(
+                title = "Proposal PSJ Dihapus",
+                message = "Proposal $title telah dihapus.",
+                type = "proposal", targetMenu = "Proposal Otomatis",
+                audience = if (wasPublished) "all" else "admins",
+                eventKey = "proposal-deleted-$proposalId-${System.currentTimeMillis()}"
+            )
+            notification.getOrElse { error ->
+                throw Exception("Proposal terhapus, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
