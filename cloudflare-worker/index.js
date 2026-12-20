@@ -3529,21 +3529,36 @@ async function handleRequest(request, env) {
         ? "_systemRateLimits/(hash disembunyikan)"
         : error.firebasePath;
 
-    const message = firebaseReadDenied
-      ? "Firebase menolak pembacaan database. Jalur: " +
-        diagnosticPath +
-        ". HTTP " + error.status +
-        ". Alasan: " +
-        (error.firebaseReason || "tidak diberikan Firebase")
-      : error.status === 401
-        ? "Sesi login tidak valid."
-        : error.status === 403
-          ? "Akses ditolak."
-          : [400, 409, 429].includes(error.status)
-            ? error.message
-            : error.message.includes("sedang")
+    const notificationDiagnostic =
+      action === "dispatchNotification"
+        ? error.firebasePath
+          ? "Notifikasi gagal pada Firebase. Jalur: " +
+            diagnosticPath +
+            ". HTTP " + (error.status || 500) +
+            ". Alasan: " +
+            (error.firebaseReason || "tidak diberikan Firebase")
+          : "Notifikasi gagal diproses oleh Worker: " +
+            String(error.message || "kesalahan tidak diketahui")
+              .replace(/[\\r\\n\\t]+/g, " ")
+              .slice(0, 220)
+        : null;
+
+    const message = notificationDiagnostic ||
+      (firebaseReadDenied
+        ? "Firebase menolak pembacaan database. Jalur: " +
+          diagnosticPath +
+          ". HTTP " + error.status +
+          ". Alasan: " +
+          (error.firebaseReason || "tidak diberikan Firebase")
+        : error.status === 401
+          ? "Sesi login tidak valid."
+          : error.status === 403
+            ? "Akses ditolak."
+            : [400, 409, 429].includes(error.status)
               ? error.message
-              : "Permintaan gagal diproses. Silakan coba kembali.";
+              : error.message.includes("sedang")
+                ? error.message
+                : "Permintaan gagal diproses. Silakan coba kembali.");
 
     const status =
       error.status === 400 ? 400 :
