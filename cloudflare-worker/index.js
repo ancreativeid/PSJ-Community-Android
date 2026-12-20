@@ -3181,6 +3181,14 @@ async function dispatchPSJNotification(env, request, body) {
     return failure("Akun penerima tidak ditemukan atau tidak aktif.", 404);
   }
 
+  if (recipients.length === 0) {
+    return failure(
+      "Notifikasi tidak dikirim: tidak ditemukan akun PSJ aktif yang sesuai dengan tujuan penerima. Periksa status dan role akun anggota di Firebase.",
+      404,
+      "NOTIFICATION_RECIPIENTS_NOT_FOUND"
+    );
+  }
+
   const timestamp = now();
   const notificationId = randomId();
   const updates = {};
