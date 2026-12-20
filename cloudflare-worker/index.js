@@ -2766,6 +2766,54 @@ async function submitResignation(env, body, request) {
   return failure("Pengajuan berubah karena permintaan bersamaan. Silakan coba kembali.", 409);
 }
 
+
+async function submitAdminMemberRemoval(env, body, request) {
+  const user = await verifyAdmin(env, request);
+  const memberId = normalizeMemberId(body.memberId);
+  const effectiveDate = cleanString(body.resignationDate, 10);
+  const reason = cleanString(body.reason, 1000);
+  const description = cleanString(body.description, 3000);
+  if (!validMemberId(memberId)) return failure("ID anggota tidak valid.", 400);
+  if (memberId === PSJ006_MEMBER_ID) return failure("PSJ-006 dilindungi dan tidak dapat dikeluarkan melalui fitur ini.", 403);
+  if (!validResignationDate(effectiveDate)) return failure("Tanggal efektif harus valid dengan format YYYY-MM-DD dan tidak boleh sebelum hari ini.", 400);
+  if (reason.length < 5) return failure("Alasan pengeluaran minimal 5 karakter.", 400);
+  const member = await getActiveMember(env, memberId);
+  if (!member || !memberIsActive(member.data)) return failure("Profil anggota aktif tidak ditemukan.", 409);
+  const adminUid = user.uid;
+  const requestId = "res_" + crypto.randomUUID().replace(/-/g, "");
+  const timestamp = now();
+  const item = {
+    id: requestId, requestType: "admin_removal", memberId,
+    memberName: cleanString(member.data.name || member.data.nama || member.data.namaLengkap, 150),
+    email: cleanString(member.data.email, 254),
+    resignationDate: effectiveDate, reason, description,
+    status: "pending_superadmin", adminNote: "Diajukan oleh Admin " + cleanString(adminUid, 100),
+    superAdminNote: "", submittedAt: timestamp, verifiedAt: timestamp, decidedAt: 0,
+    initiatedBy: adminUid
+  };
+  const indexPath = "resignationRequestsByMember/" + memberId;
+  for (let attempt = 0; attempt < 8; attempt++) {
+    const current = await dbGetWithEtag(env, indexPath);
+    const history = current.data && typeof current.data === "object" ? current.data : {};
+    const pending = Object.values(history).some(entry => entry && ["pending_admin", "pending_superadmin", "processing_approved"].includes(cleanString(entry.status, 40)));
+    if (pending) return failure("Anggota sudah memiliki pengajuan pengunduran diri yang belum selesai.", 409);
+    try {
+      await dbConditionalPut(env, indexPath, { ...history, [requestId]: item }, current.etag || "null_etag");
+      try {
+        await dbPut(env, "resignationRequests/" + requestId, item);
+      } catch (error) {
+        try { await dbDelete(env, indexPath + "/" + requestId); } catch (rollbackError) { console.error("Admin removal rollback failed:", rollbackError.message); }
+        throw error;
+      }
+      try {
+        await notifySpecificUid(env, SUPER_ADMIN_UID, "Pengeluaran Anggota Menunggu Persetujuan", item.memberName + " (" + memberId + ") diajukan untuk dikeluarkan oleh Admin.", "membership", "Pengeluaran Anggota", "admin-removal-" + requestId, SUPER_ADMIN_UID);
+      } catch (notificationError) { console.error("Admin removal notification failed:", notificationError.message); }
+      return success({ message: "Pengajuan pengeluaran anggota dikirim ke Super Admin.", requestId, status: "pending_superadmin" });
+    } catch (error) { if (error.status === 412) continue; throw error; }
+  }
+  return failure("Data berubah karena permintaan bersamaan. Muat ulang lalu coba kembali.", 409);
+}
+
 async function processResignationDecision(env, body, stage) {
   const requestId = cleanString(body.requestId, 200);
   if (!validRegistrationId(requestId) || typeof body.approved !== "boolean") {
@@ -2815,11 +2863,12 @@ async function processResignationDecision(env, body, stage) {
     let finalMember = null;
     if (stage === "superadmin" && body.approved) {
       finalMatch = await findAccountByMemberId(env, memberId);
-      if (!finalMatch) return failure("Akun anggota tidak ditemukan.", 404);
-      if (finalMatch.uid === SUPER_ADMIN_UID || memberId === PSJ006_MEMBER_ID) {
+      const isAdminRemoval = item.requestType === "admin_removal";
+      if (!finalMatch && !isAdminRemoval) return failure("Akun anggota tidak ditemukan.", 404);
+      if ((finalMatch && finalMatch.uid === SUPER_ADMIN_UID) || memberId === PSJ006_MEMBER_ID) {
         return failure("Akun pengurus khusus tidak dapat dinonaktifkan melalui pengajuan ini.", 403);
       }
-      if (!["active", "aktif"].includes(cleanString(finalMatch.account.status, 30).toLowerCase())) {
+      if (finalMatch && !["active", "aktif"].includes(cleanString(finalMatch.account.status, 30).toLowerCase())) {
         return failure("Akun anggota sudah tidak aktif. Periksa arsip sebelum melanjutkan.", 409);
       }
       finalMember = await getActiveMember(env, memberId);
@@ -2870,6 +2919,7 @@ async function processResignationDecision(env, body, stage) {
         aktif: false,
         resignationDate: cleanString(item.resignationDate, 10),
         resignationReason: cleanString(item.reason, 1000),
+        exitType: item.requestType === "admin_removal" ? "admin_removal" : "member_resignation",
         resignationRequestId: requestId,
         resignedAt: Number(updated.decidedAt || timestamp),
         archivedAt: timestamp
@@ -2884,8 +2934,10 @@ async function processResignationDecision(env, body, stage) {
         [indexPath + "/status"]: "approved",
         [indexPath + "/superAdminNote"]: updated.superAdminNote,
         [indexPath + "/decidedAt"]: updated.decidedAt || timestamp,
-        ["accounts/" + match.uid + "/status"]: "inactive",
-        ["accounts/" + match.uid + "/updatedAt"]: timestamp,
+        ...(match ? {
+          ["accounts/" + match.uid + "/status"]: "inactive",
+          ["accounts/" + match.uid + "/updatedAt"]: timestamp
+        } : {}),
         ["members/nonActive/" + memberId]: archive,
         ["members/active/" + memberId]: null,
         ["member/active/" + memberId]: null,
@@ -3294,7 +3346,7 @@ async function handleRequest(request, env) {
     const isLegacyRegistrationApproval =
       !action && validRegistrationId(cleanString(body.registrationId, 200));
 
-    const adminAction = ["verifyRegistrationByAdmin", "verifyResignationByAdmin"].includes(action);
+    const adminAction = ["verifyRegistrationByAdmin", "verifyResignationByAdmin", "submitAdminMemberRemoval"].includes(action);
     const superAdminActions = [
       "manageAdmin",
       "approveMemberEmailChange",
@@ -3311,6 +3363,7 @@ async function handleRequest(request, env) {
     if (adminAction) {
       await verifyAdmin(env, request);
       if (action === "verifyResignationByAdmin") return await processResignationDecision(env, body, "admin");
+      if (action === "submitAdminMemberRemoval") return await submitAdminMemberRemoval(env, body, request);
       return await processRegistrationAdminVerification(env, body);
     }
 
