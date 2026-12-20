@@ -822,20 +822,19 @@ async function findAccountByMemberId(env, memberId) {
 // TOKEN VERIFICATION
 // ============================================================
 
-async function verifyUserToken(env, request) {
+async function verifyUserToken(env, request, body = {}) {
   const authorization =
     request.headers.get("Authorization") || "";
-
-  if (!authorization.startsWith("Bearer ")) {
-    const error = new Error("Sesi login diperlukan.");
-    error.status = 401;
-    throw error;
-  }
-
-  const idToken = authorization.slice(7).trim();
+  const headerToken = /^Bearer\\s+/i.test(authorization)
+    ? authorization.replace(/^Bearer\\s+/i, "").trim()
+    : "";
+  // Fallback ke body jika header Authorization terhapus di perantara jaringan.
+  // Token tetap diverifikasi langsung ke Firebase Authentication.
+  const bodyToken = cleanString(body?.idToken, 10000);
+  const idToken = headerToken || bodyToken;
 
   if (!idToken) {
-    const error = new Error("Token login tidak valid.");
+    const error = new Error("missing_ID_TOKEN: token tidak diterima melalui header maupun body.");
     error.status = 401;
     throw error;
   }
@@ -857,8 +856,8 @@ async function verifyUserToken(env, request) {
   };
 }
 
-async function verifySuperAdmin(env, request) {
-  const user = await verifyUserToken(env, request);
+async function verifySuperAdmin(env, request, body = {}) {
+  const user = await verifyUserToken(env, request, body);
 
   if (user.uid !== SUPER_ADMIN_UID) {
     const error = new Error("Akses hanya untuk Super Admin.");
@@ -1689,8 +1688,8 @@ async function assertRegistrationEmailAvailable(
 // REGISTRATION APPROVAL
 // ============================================================
 
-async function verifyAdmin(env, request) {
-  const user = await verifyUserToken(env, request);
+async function verifyAdmin(env, request, body = {}) {
+  const user = await verifyUserToken(env, request, body);
   const account = await dbGet(env, "accounts/" + user.uid);
 
   if (!account || typeof account !== "object") {
@@ -2982,12 +2981,12 @@ async function handleRequest(request, env) {
     }
 
     if (adminAction) {
-      await verifyAdmin(env, request);
+      await verifyAdmin(env, request, body);
       if (action === "verifyResignationByAdmin") return await processResignationDecision(env, body, "admin");
       return await processRegistrationAdminVerification(env, body);
     }
 
-    await verifySuperAdmin(env, request);
+    await verifySuperAdmin(env, request, body);
 
     if (action === "decideResignationBySuperAdmin") return await processResignationDecision(env, body, "superadmin");
 
