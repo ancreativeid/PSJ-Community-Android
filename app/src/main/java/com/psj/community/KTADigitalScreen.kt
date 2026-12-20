@@ -588,7 +588,7 @@ fun KTADigitalScreen(
             }
 
             // TOMBOL KIRIM PENGAJUAN
-            if (selectedPhoto != null && !submissionSent) {
+            if ((selectedPhoto != null || selectedBackPhoto != null) && !submissionSent) {
 
                 Spacer(Modifier.height(14.dp))
 
@@ -596,9 +596,10 @@ fun KTADigitalScreen(
                     onClick = {
 
                         val photoUri = selectedUri
+                        val backPhotoUri = selectedBackUri
 
-                        if (photoUri == null) {
-                            message = "Pilih foto terlebih dahulu."
+                        if (photoUri == null && backPhotoUri == null) {
+                            message = "Pilih foto depan atau belakang terlebih dahulu."
                             return@Button
                         }
 
@@ -621,27 +622,18 @@ fun KTADigitalScreen(
                                     )
                                 }
 
-                                // UPLOAD FOTO DEPAN DAN BELAKANG JIKA DIPILIH
-                                val uploadedUrl =
-                                    CloudinaryUploader.uploadImage(
-                                        context.contentResolver,
-                                        photoUri
-                                    )
-
-                                if (uploadedUrl.isBlank()) {
-                                    throw Exception("URL foto depan dari Cloudinary kosong.")
+                                // UPLOAD SISI YANG DIPILIH KE CLOUDINARY
+                                val uploadedUrl = photoUri?.let {
+                                    CloudinaryUploader.uploadImage(context.contentResolver, it)
+                                        .also { url ->
+                                            if (url.isBlank()) throw Exception("URL foto depan dari Cloudinary kosong.")
+                                        }
                                 }
-
-                                val backPhotoUri = selectedBackUri
-                                val uploadedBackUrl = if (backPhotoUri != null) {
-                                    CloudinaryUploader.uploadImage(
-                                        context.contentResolver,
-                                        backPhotoUri
-                                    ).also {
-                                        if (it.isBlank()) throw Exception("URL foto belakang dari Cloudinary kosong.")
-                                    }
-                                } else {
-                                    null
+                                val uploadedBackUrl = backPhotoUri?.let {
+                                    CloudinaryUploader.uploadImage(context.contentResolver, it)
+                                        .also { url ->
+                                            if (url.isBlank()) throw Exception("URL foto belakang dari Cloudinary kosong.")
+                                        }
                                 }
 
                                 // DATA PENGAJUAN
@@ -653,10 +645,8 @@ fun KTADigitalScreen(
                                     "requestedAt" to ServerValue.TIMESTAMP,
                                     "status" to "pending",
                                     "changes" to buildMap {
-                                        put("photoUrl", uploadedUrl)
-                                        if (uploadedBackUrl != null) {
-                                            put("photoBackUrl", uploadedBackUrl)
-                                        }
+                                        if (uploadedUrl != null) put("photoUrl", uploadedUrl)
+                                        if (uploadedBackUrl != null) put("photoBackUrl", uploadedBackUrl)
                                     }
                                 )
 
