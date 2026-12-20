@@ -29,6 +29,7 @@ class PSJRegistrationRepository {
         // Kirim token melalui header dan body agar tetap terbaca jika proxy/perantara
         // menghapus header Authorization sebelum request mencapai Cloudflare Worker.
         requestBody.put("idToken", idToken)
+        requestBody.put("id_token", idToken)
 
         return withContext(Dispatchers.IO) {
             val connection = URL(workerUrl).openConnection() as HttpURLConnection
@@ -39,6 +40,7 @@ class PSJRegistrationRepository {
                 connection.doOutput = true
                 connection.setRequestProperty("Content-Type", "application/json")
                 connection.setRequestProperty("Authorization", "Bearer $idToken")
+                connection.setRequestProperty("X-Firebase-ID-Token", idToken)
                 connection.outputStream.use {
                     it.write(requestBody.toString().toByteArray(Charsets.UTF_8))
                 }
