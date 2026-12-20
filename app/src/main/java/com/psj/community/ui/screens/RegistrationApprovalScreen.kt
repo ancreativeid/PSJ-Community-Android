@@ -462,59 +462,62 @@ fun RegistrationApprovalScreen(
                             isProcessing = true
                             infoMessage = ""
                             errorMessage = ""
+                            try {
+                                val result = when (dialogAction) {
+                                    "admin_verify" -> {
+                                        repository.verifyByAdmin(
+                                            registrationId = registration.id,
+                                            approved = true,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Aktivasi diteruskan kepada Super Admin." else "Pendaftaran diteruskan kepada Super Admin."
+                                        }
+                                    }
 
-                            val result = when (dialogAction) {
+                                    "super_approve" -> {
+                                        repository.decideBySuperAdmin(
+                                            registrationId = registration.id,
+                                            approved = true,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Aktivasi anggota lama berhasil diproses." else "Pendaftaran berhasil disetujui."
+                                        }
+                                    }
 
-                                "admin_verify" -> {
-                                    repository.verifyByAdmin(
-                                        registrationId = registration.id,
-                                        approved = true,
-                                        note = note
-                                    ).map {
-                                        if (registration.requestType == "legacy_activation") "Aktivasi diteruskan kepada Super Admin." else "Pendaftaran diteruskan kepada Super Admin."
+                                    else -> {
+                                        repository.decideBySuperAdmin(
+                                            registrationId = registration.id,
+                                            approved = false,
+                                            note = note
+                                        ).map {
+                                            if (registration.requestType == "legacy_activation") "Permintaan aktivasi ditolak." else "Pendaftaran berhasil ditolak."
+                                        }
                                     }
                                 }
 
-                                "super_approve" -> {
-                                    repository.decideBySuperAdmin(
-                                        registrationId = registration.id,
-                                        approved = true,
-                                        note = note
-                                    ).map {
-                                        if (registration.requestType == "legacy_activation") "Aktivasi akun anggota lama berhasil." else "Pendaftaran berhasil disetujui."
+                                result.fold(
+                                    onSuccess = { messageResult ->
+                                        infoMessage = messageResult
+                                        selectedRegistration = null
+                                        dialogAction = ""
+                                        loadRegistrations()
+                                    },
+                                    onFailure = { error ->
+                                        errorMessage = error.localizedMessage
+                                            ?: "Proses gagal dilakukan."
                                     }
-                                }
-
-                                else -> {
-                                    repository.decideBySuperAdmin(
-                                        registrationId = registration.id,
-                                        approved = false,
-                                        note = note
-                                    ).map {
-                                        if (registration.requestType == "legacy_activation") "Permintaan aktivasi ditolak." else "Pendaftaran berhasil ditolak."
-                                    }
-                                }
+                                )
+                            } catch (error: Exception) {
+                                errorMessage = error.localizedMessage
+                                    ?: "Proses persetujuan gagal. Silakan muat ulang dan periksa status permintaan."
+                            } finally {
+                                isProcessing = false
                             }
-
-                            result.fold(
-                                onSuccess = { messageResult ->
-                                    infoMessage = messageResult
-                                    selectedRegistration = null
-                                    dialogAction = ""
-                                    loadRegistrations()
-                                },
-                                onFailure = { error ->
-                                    errorMessage = error.localizedMessage
-                                        ?: "Proses gagal dilakukan."
-                                }
-                            )
-
-                            isProcessing = false
                         }
                     }
                 ) {
                     Text(
-                        when (dialogAction) {
+                        if (isProcessing) "MEMPROSES..." else when (dialogAction) {
                             "admin_verify" -> "TERUSKAN"
                             "super_approve" -> "SETUJUI ANGGOTA"
                             else -> "TOLAK PENDAFTARAN"
