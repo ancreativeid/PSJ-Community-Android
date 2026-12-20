@@ -72,7 +72,7 @@ function jsonResponse(data, status = 200, extraHeaders = {}) {
       "Access-Control-Allow-Origin": "*",
       "Access-Control-Allow-Methods": "POST, OPTIONS",
       "Access-Control-Allow-Headers":
-        "Content-Type, Authorization",
+        "Content-Type, Authorization, X-Firebase-ID-Token",
       ...extraHeaders
     }
   });
@@ -825,13 +825,20 @@ async function findAccountByMemberId(env, memberId) {
 async function verifyUserToken(env, request, body = {}) {
   const authorization =
     request.headers.get("Authorization") || "";
-  const headerToken = /^Bearer\s+/i.test(authorization)
+  const bearerToken = /^Bearer\s+/i.test(authorization)
     ? authorization.replace(/^Bearer\s+/i, "").trim()
     : "";
-  // Fallback ke body jika header Authorization terhapus di perantara jaringan.
-  // Token tetap diverifikasi langsung ke Firebase Authentication.
-  const bodyToken = cleanString(body?.idToken, 10000);
-  const idToken = headerToken || bodyToken;
+  const customHeaderToken = cleanString(
+    request.headers.get("X-Firebase-ID-Token") || "",
+    10000
+  );
+  // Android mengirim token melalui tiga nama jalur. Nilainya tetap
+  // diverifikasi ke Firebase Auth sebelum role/UID dipercaya.
+  const bodyToken = cleanString(
+    body?.idToken || body?.id_token || body?.token || "",
+    10000
+  );
+  const idToken = bearerToken || customHeaderToken || bodyToken;
 
   if (!idToken) {
     const error = new Error("missing_ID_TOKEN: token tidak diterima melalui header maupun body.");
