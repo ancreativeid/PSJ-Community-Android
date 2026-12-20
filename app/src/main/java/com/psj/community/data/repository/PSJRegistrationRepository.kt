@@ -115,6 +115,28 @@ class PSJRegistrationRepository {
         }
     }
 
+    // Permintaan aktivasi akun anggota lama; keputusan akhir tetap divalidasi Worker.
+    suspend fun submitLegacyActivation(memberId: String, email: String): Result<String> {
+        return try {
+            val normalizedId = memberId.trim().uppercase()
+            val normalizedEmail = email.trim().lowercase()
+            if (!normalizedId.matches(Regex("PSJ-\\d{3}"))) throw Exception("Format ID anggota harus PSJ-000.")
+            if (!android.util.Patterns.EMAIL_ADDRESS.matcher(normalizedEmail).matches()) throw Exception("Format email tidak valid.")
+            val ref = database.push()
+            val id = ref.key ?: throw Exception("ID permintaan gagal dibuat")
+            val request = PSJRegistration(
+                id = id, requestType = "legacy_activation", memberId = normalizedId,
+                email = normalizedEmail, name = normalizedId,
+                reason = "Permintaan aktivasi akun anggota lama",
+                status = "pending_admin", submittedAt = System.currentTimeMillis()
+            )
+            ref.setValue(request).await()
+            Result.success(id)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     // Verifikasi awal dilakukan oleh Worker setelah memeriksa role Admin aktif.
     suspend fun verifyByAdmin(
         registrationId: String,
