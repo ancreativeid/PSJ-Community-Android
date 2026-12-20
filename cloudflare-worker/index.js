@@ -3571,7 +3571,16 @@ async function handleRequest(request, env) {
               .slice(0, 220)
         : null;
 
+    const registrationApprovalDiagnostic =
+      action === "decideRegistrationBySuperAdmin" ||
+      action === "registrationApproval"
+        ? String(error.message || "Kesalahan persetujuan tidak diketahui.")
+            .replace(/[\\r\\n\\t]+/g, " ")
+            .slice(0, 220)
+        : null;
+
     const message = notificationDiagnostic ||
+      registrationApprovalDiagnostic ||
       (firebaseReadDenied
         ? "Firebase menolak pembacaan database. Jalur: " +
           diagnosticPath +
