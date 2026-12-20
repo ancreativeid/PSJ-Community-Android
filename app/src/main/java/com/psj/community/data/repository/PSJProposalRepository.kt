@@ -54,6 +54,15 @@ class PSJProposalRepository {
             )
 
             ref.setValue(data).await()
+            val notification = PSJNotificationApi.dispatch(
+                title = "Draft Proposal PSJ Baru",
+                message = "Draft proposal ${data.title} telah dibuat dan menunggu tindak lanjut pengurus.",
+                type = "proposal", targetMenu = "Proposal Otomatis", audience = "admins",
+                eventKey = "proposal-created-$id"
+            )
+            notification.getOrElse { error ->
+                throw Exception("Draft proposal tersimpan, tetapi notifikasi Admin gagal dikirim: ${error.message}")
+            }
 
             Result.success(id)
         } catch (e: Exception) {
