@@ -841,7 +841,15 @@ async function verifyUserToken(env, request, body = {}) {
   const idToken = bearerToken || customHeaderToken || bodyToken;
 
   if (!idToken) {
-    const error = new Error("missing_ID_TOKEN: token tidak diterima melalui header maupun body.");
+    // Diagnostic only reports presence/absence; never log or return token contents.
+    const bodyKeys = body && typeof body === "object"
+      ? Object.keys(body).filter(key => /token/i.test(key)).join(",") || "none"
+      : "unavailable";
+    const error = new Error(
+      "MISSING_ID_TOKEN | Authorization=" + (bearerToken ? "present" : "empty") +
+      " | X-Firebase-ID-Token=" + (customHeaderToken ? "present" : "empty") +
+      " | tokenBodyFields=" + bodyKeys
+    );
     error.status = 401;
     throw error;
   }
@@ -2927,7 +2935,7 @@ async function handleRequest(request, env) {
         "Access-Control-Allow-Origin": "*",
         "Access-Control-Allow-Methods": "POST, OPTIONS",
         "Access-Control-Allow-Headers":
-          "Content-Type, Authorization",
+          "Content-Type, Authorization, X-Firebase-ID-Token",
         "Access-Control-Max-Age": "86400"
       }
     });
