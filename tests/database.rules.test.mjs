@@ -69,6 +69,31 @@ function dbFor(uid) {
   return testEnv.authenticatedContext(uid).database();
 }
 
+test("Legacy activation: unauthenticated member can submit a strictly shaped activation request", async () => {
+  const request = {
+    id: "legacy-request-001", requestType: "legacy_activation", memberId: "PSJ-002", name: "PSJ-002",
+    nickname: "", whatsapp: "", email: "member@example.com", address: "", birthDate: "", gender: "",
+    region: "", emergencyContact: "", reason: "Permintaan aktivasi akun anggota lama",
+    status: "pending_admin", adminNote: "", superAdminNote: "", submittedAt: 1766200000000,
+    verifiedAt: 0, approvedAt: 0,
+  };
+  const db = testEnv.unauthenticatedContext().database();
+  await assertSucceeds(set(ref(db, "registrationRequests/legacy-request-001"), request));
+});
+
+test("Legacy activation: malformed IDs, altered status, and authenticated direct writes are denied", async () => {
+  const valid = {
+    id: "legacy-request-002", requestType: "legacy_activation", memberId: "PSJ-002", name: "PSJ-002",
+    nickname: "", whatsapp: "", email: "member@example.com", address: "", birthDate: "", gender: "",
+    region: "", emergencyContact: "", reason: "Permintaan aktivasi akun anggota lama",
+    status: "pending_admin", adminNote: "", superAdminNote: "", submittedAt: 1766200000000,
+    verifiedAt: 0, approvedAt: 0,
+  };
+  const guestDb = testEnv.unauthenticatedContext().database();
+  await assertFails(set(ref(guestDb, "registrationRequests/bad-id"), { ...valid, id: "bad-id", memberId: "PSJ-2" }));
+  await assertFails(set(ref(guestDb, "registrationRequests/bad-status"), { ...valid, id: "bad-status", status: "approved" }));
+  await assertFails(set(ref(dbFor(memberUid), "registrationRequests/member-write"), { ...valid, id: "member-write" }));
+});
 test("URC: active Admin and Super Admin can read all reports", async () => {
   await assertSucceeds(get(ref(dbFor(activeAdminUid), "emergencyReports")));
   await assertSucceeds(get(ref(dbFor(superAdminUid), "emergencyReports")));
