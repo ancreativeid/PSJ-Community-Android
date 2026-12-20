@@ -86,6 +86,12 @@ fun RegistrationApprovalScreen(
         mutableStateOf("")
     }
 
+    // Kesalahan proses persetujuan harus tampil DI DALAM dialog,
+    // bukan hanya di halaman belakang yang tertutup AlertDialog.
+    var dialogErrorMessage by remember {
+        mutableStateOf("")
+    }
+
     var infoMessage by remember {
         mutableStateOf("")
     }
@@ -346,6 +352,7 @@ fun RegistrationApprovalScreen(
                                     note = ""
                                     infoMessage = ""
                                     errorMessage = ""
+                                    dialogErrorMessage = ""
                                 }
                             },
                             onSuperReject = {
@@ -404,6 +411,7 @@ fun RegistrationApprovalScreen(
                 if (!isProcessing) {
                     selectedRegistration = null
                     dialogAction = ""
+                    dialogErrorMessage = ""
                 }
             },
             title = {
@@ -437,6 +445,16 @@ fun RegistrationApprovalScreen(
                         enabled = !isProcessing
                     )
 
+                    if (dialogErrorMessage.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            text = dialogErrorMessage,
+                            color = RegistrationRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+
                     if (isProcessing) {
                         Spacer(Modifier.height(14.dp))
 
@@ -467,6 +485,7 @@ fun RegistrationApprovalScreen(
                             isProcessing = true
                             infoMessage = ""
                             errorMessage = ""
+                            dialogErrorMessage = ""
                             try {
                                 val result = when (dialogAction) {
                                     "admin_verify" -> {
@@ -508,12 +527,12 @@ fun RegistrationApprovalScreen(
                                         loadRegistrations()
                                     },
                                     onFailure = { error ->
-                                        errorMessage = error.localizedMessage
-                                            ?: "Proses gagal dilakukan."
+                                        dialogErrorMessage = error.localizedMessage
+                                            ?: "Proses gagal dilakukan. Periksa koneksi dan coba lagi."
                                     }
                                 )
                             } catch (error: Exception) {
-                                errorMessage = error.localizedMessage
+                                dialogErrorMessage = error.localizedMessage
                                     ?: "Proses persetujuan gagal. Silakan muat ulang dan periksa status permintaan."
                             } finally {
                                 isProcessing = false
