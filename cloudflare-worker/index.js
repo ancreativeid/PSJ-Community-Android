@@ -1719,6 +1719,19 @@ async function submitMemberRegistration(env, body, request) {
     status: "pending_admin", adminNote: "", superAdminNote: "",
     submittedAt: timestamp, verifiedAt: 0, approvedAt: 0
   });
+  try {
+    await notifyActiveAdmins(
+      env,
+      "Pendaftaran Anggota Baru",
+      "Ada pendaftaran baru dari " + cleanString(data.name, 120) + " yang menunggu verifikasi.",
+      "membership",
+      "Verifikasi Pendaftaran",
+      "registration-submitted-" + registrationId,
+      SUPER_ADMIN_UID
+    );
+  } catch (notificationError) {
+    console.error("New registration notification failed:", notificationError.message);
+  }
   return success({ message: "Pendaftaran berhasil dikirim untuk verifikasi Admin.", registrationId });
 }
 
@@ -1913,7 +1926,20 @@ async function submitLegacyActivationRequest(env, body, request) {
     status: "pending_admin",
     submittedAt: timestamp
   });
-  return success({ message: "Permintaan aktivasi berhasil dikirim untuk pemeriksaan pengurus." });
+  try {
+    await notifyActiveAdmins(
+      env,
+      "Aktivasi Anggota Lama Menunggu Pemeriksaan",
+      cleanString(member.name || member.nama || memberId, 120) + " (" + memberId + ") mengajukan aktivasi akun.",
+      "membership",
+      "Verifikasi Pendaftaran",
+      "legacy-activation-submitted-" + registrationId,
+      SUPER_ADMIN_UID
+    );
+  } catch (notificationError) {
+    console.error("Legacy activation notification failed:", notificationError.message);
+  }
+  return success({ message: "Permintaan aktivasi berhasil dikirim untuk pemeriksaan pengurus.", registrationId });
 }
 
 async function resendLegacyActivationPasswordEmail(env, body) {
@@ -2954,7 +2980,7 @@ async function processResignationDecision(env, body, stage) {
 
 const PROFILE_CHANGE_FIELDS = new Set([
   "name", "nickname", "gender", "birthPlace", "birthDate", "position",
-  "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl"
+  "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl", "photoBackUrl"
 ]);
 
 async function processProfileChangeDecision(env, body) {
@@ -3239,6 +3265,24 @@ async function notifySpecificUid(env, uid, title, message, type, targetMenu, eve
       }
     }));
   }
+}
+
+async function notifyActiveAdmins(env, title, message, type, targetMenu, eventKey, createdBy) {
+  const accounts = await dbGet(env, "accounts") || {};
+  const admins = Object.entries(accounts).filter(([, account]) =>
+    account &&
+    ["active", "aktif"].includes(cleanString(account.status, 30).toLowerCase()) &&
+    ["admin", "super_admin"].includes(cleanString(account.role, 30).toLowerCase())
+  );
+  const results = await Promise.allSettled(admins.map(([uid]) =>
+    notifySpecificUid(
+      env, uid, title, message, type, targetMenu,
+      eventKey + "-" + uid, createdBy
+    )
+  ));
+  const failed = results.filter(result => result.status === "rejected").length;
+  if (failed) console.error("Admin notification failures:", failed, "of", admins.length);
+  return { recipients: admins.length, failed };
 }
 
 // ============================================================
