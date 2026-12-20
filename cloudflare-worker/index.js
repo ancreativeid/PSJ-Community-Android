@@ -1786,6 +1786,101 @@ async function processRegistrationSuperAdminRejection(env, body) {
   return failure("Data pendaftaran berubah. Muat ulang lalu coba kembali.", 409);
 }
 
+async function processLegacyActivationApproval(env, body) {
+  const registrationId = cleanString(body.registrationId, 200);
+  if (!validRegistrationId(registrationId)) return failure("ID permintaan tidak valid.", 400);
+  const claimed = await claimRegistration(env, registrationId);
+  if (claimed.alreadyApproved) return success({ message: "Aktivasi sudah diselesaikan sebelumnya.", alreadyApproved: true });
+  const request = claimed.registration;
+  if (request.requestType !== "legacy_activation") {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("Jenis permintaan bukan aktivasi anggota lama.", 409);
+  }
+
+  const memberId = normalizeMemberId(request.memberId);
+  const email = normalizeEmail(request.email);
+  if (!validMemberId(memberId)) {
+    await restoreRegistrationPending(env, registrationId, request);
+    return failure("ID PSJ pada permintaan tidak valid.", 400);
+  }
+
+  // Serialize approvals for the same existing member ID so two different
+  // requests cannot create two Firebase accounts for one legacy member.
+  let memberLock = null;
+  let authResult = null;
+  let committed = false;
+  try {
+    // Acquire inside the guarded block so a lock timeout also restores the
+    // request from provisioning instead of leaving it stuck until lease expiry.
+    memberLock = await acquireLock(env, "legacyActivation_" + memberId);
+    if (!validMemberId(memberId) || !validEmail(email)) throw new Error("Data ID PSJ atau email tidak valid.");
+    const member = await dbGet(env, "members/active/" + memberId);
+    if (!member || typeof member !== "object" || !memberIsActive(member)) throw new Error("Data anggota lama tidak ditemukan atau tidak aktif.");
+    const existing = await findAccountByMemberId(env, memberId);
+    if (existing) throw new Error("ID PSJ sudah terhubung ke akun. Aktivasi dihentikan untuk mencegah akun ganda.");
+    const accounts = await getAllAccounts(env);
+    for (const [uid, account] of Object.entries(accounts)) {
+      if (normalizeEmail(account?.email) === email) throw new Error("Email sudah digunakan akun PSJ lain.");
+    }
+
+    authResult = await createAuthUser(env, email);
+    const uid = authResult.localId;
+    if (!uid) throw new Error("Firebase Authentication tidak mengembalikan UID.");
+    const timestamp = now();
+    const displayName = cleanString(member.name || member.nama || request.name || memberId, 150);
+    const account = {
+      email,
+      displayName,
+      memberId,
+      role: cleanString(member.role, 30).toLowerCase() === "admin" && memberId !== PSJ006_MEMBER_ID ? "admin" : "member",
+      status: "active",
+      createdAt: timestamp,
+      updatedAt: timestamp
+    };
+    const latest = await dbGetWithEtag(env, "registrationRequests/" + registrationId);
+    if (latest.data?.status !== "provisioning" ||
+        latest.data?.provisioningOwner !== request.provisioningOwner || !latest.etag) {
+      throw new Error("Klaim aktivasi berubah. Proses dibatalkan.");
+    }
+    await dbConditionalPut(env, "registrationRequests/" + registrationId, {
+      ...latest.data, status: "committing", committingAt: timestamp
+    }, latest.etag);
+
+    // Only accounts + request status are written. Existing member data is untouched.
+    await dbPatch(env, "", {
+      ["accounts/" + uid]: account,
+      ["registrationRequests/" + registrationId + "/status"]: "approved",
+      ["registrationRequests/" + registrationId + "/approvedAt"]: timestamp,
+      ["registrationRequests/" + registrationId + "/superAdminNote"]: cleanString(body.note, 1000),
+      ["registrationRequests/" + registrationId + "/provisioningOwner"]: null,
+      ["registrationRequests/" + registrationId + "/provisioningAt"]: null
+    });
+    committed = true;
+    let emailSent = false;
+    try {
+      await sendPasswordReset(env, email);
+      emailSent = true;
+    } catch (emailError) {
+      console.error("Legacy activation password email failed:", emailError.message);
+    }
+    return success({ message: "Akun berhasil dihubungkan ke ID anggota lama.", memberId, emailSent });
+  } catch (error) {
+    if (!committed && authResult?.idToken) {
+      let safeToDelete = false;
+      try {
+        const latest = await dbGet(env, "registrationRequests/" + registrationId);
+        safeToDelete = ["provisioning", "committing"].includes(latest?.status) &&
+          latest?.provisioningOwner === request.provisioningOwner;
+      } catch (_) {}
+      if (safeToDelete) await deleteAuthUser(env, authResult.idToken);
+    }
+    if (!committed) await restoreRegistrationPending(env, registrationId, request);
+    throw error;
+  } finally {
+    await releaseLock(env, memberLock);
+  }
+}
+
 async function processRegistrationApproval(
   env,
   body
@@ -2850,8 +2945,14 @@ async function handleRequest(request, env) {
     }
 
     if (action === "decideRegistrationBySuperAdmin") {
+      const decisionRequestId = cleanString(body.registrationId, 200);
+      const decisionRequest = validRegistrationId(decisionRequestId)
+        ? await dbGet(env, "registrationRequests/" + decisionRequestId)
+        : null;
       if (body.approved === true) {
-        return await processRegistrationApproval(env, body);
+        return await (decisionRequest?.requestType === "legacy_activation"
+          ? processLegacyActivationApproval(env, body)
+          : processRegistrationApproval(env, body));
       }
       if (body.approved === false) {
         return await processRegistrationSuperAdminRejection(env, body);
@@ -2860,6 +2961,11 @@ async function handleRequest(request, env) {
     }
 
     if (isLegacyRegistrationApproval) {
+      const legacyDecisionId = cleanString(body.registrationId, 200);
+      const legacyDecisionRequest = await dbGet(env, "registrationRequests/" + legacyDecisionId);
+      if (legacyDecisionRequest?.requestType === "legacy_activation") {
+        return await processLegacyActivationApproval(env, body);
+      }
       return await processRegistrationApproval(env, body);
     }
 
