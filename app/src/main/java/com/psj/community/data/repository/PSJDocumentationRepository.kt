@@ -43,10 +43,17 @@ class PSJDocumentationRepository {
             )
 
             ref.setValue(data).await()
-            PSJNotificationApi.dispatch(
-                title = "Dokumentasi PSJ Baru", message = data.title,
-                type = "documentation", targetMenu = "Dokumentasi", audience = "all", eventKey = "documentation-$id"
+            val notification = PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Baru",
+                message = data.title,
+                type = "documentation",
+                targetMenu = "Dokumentasi",
+                audience = "all",
+                eventKey = "documentation-$id"
             )
+            notification.getOrElse { error ->
+                throw Exception("Dokumentasi tersimpan, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(id)
         } catch (e: Exception) {
             Result.failure(e)
@@ -62,6 +69,7 @@ class PSJDocumentationRepository {
                 throw Exception("ID dokumentasi tidak valid")
             }
 
+            val updatedAt = System.currentTimeMillis()
             val updates = mapOf<String, Any>(
                 "title" to item.title,
                 "eventName" to item.eventName,
@@ -71,18 +79,21 @@ class PSJDocumentationRepository {
                 "photo2Url" to item.photo2Url,
                 "photo3Url" to item.photo3Url,
                 "description" to item.description,
-                "updatedAt" to System.currentTimeMillis()
+                "updatedAt" to updatedAt
             )
 
             database.child(item.id).updateChildren(updates).await()
-            PSJNotificationApi.dispatch(
+            val notification = PSJNotificationApi.dispatch(
                 title = "Dokumentasi PSJ Diperbarui",
                 message = item.title,
                 type = "documentation",
                 targetMenu = "Dokumentasi",
                 audience = "all",
-                eventKey = "documentation-update-${item.id}-${System.currentTimeMillis()}"
+                eventKey = "documentation-update-${item.id}-$updatedAt"
             )
+            notification.getOrElse { error ->
+                throw Exception("Dokumentasi berhasil diperbarui, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
