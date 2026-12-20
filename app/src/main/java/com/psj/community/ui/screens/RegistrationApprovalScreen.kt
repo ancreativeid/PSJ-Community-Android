@@ -341,36 +341,11 @@ fun RegistrationApprovalScreen(
                             },
                             onSuperApprove = {
                                 if (!isProcessing) {
-                                    scope.launch {
-                                        isProcessing = true
-                                        infoMessage = ""
-                                        errorMessage = ""
-                                        try {
-                                            repository.decideBySuperAdmin(
-                                                registrationId = registration.id,
-                                                approved = true,
-                                                note = ""
-                                            ).fold(
-                                                onSuccess = {
-                                                    infoMessage = if (registration.requestType == "legacy_activation") {
-                                                        "Persetujuan aktivasi PSJ berhasil diproses. Muat ulang untuk melihat status akun."
-                                                    } else {
-                                                        "Pendaftaran anggota berhasil disetujui."
-                                                    }
-                                                    loadRegistrations()
-                                                },
-                                                onFailure = { error ->
-                                                    errorMessage = error.localizedMessage
-                                                        ?: "Persetujuan gagal diproses oleh server."
-                                                }
-                                            )
-                                        } catch (error: Exception) {
-                                            errorMessage = error.localizedMessage
-                                                ?: "Terjadi kesalahan saat menyetujui anggota."
-                                        } finally {
-                                            isProcessing = false
-                                        }
-                                    }
+                                    selectedRegistration = registration
+                                    dialogAction = "super_approve"
+                                    note = ""
+                                    infoMessage = ""
+                                    errorMessage = ""
                                 }
                             },
                             onSuperReject = {
@@ -715,17 +690,7 @@ private fun RegistrationCard(
                             containerColor = RegistrationGreen
                         )
                     ) {
-                        if (isProcessing) {
-                            CircularProgressIndicator(
-                                modifier = Modifier.width(18.dp).height(18.dp),
-                                color = Color.White,
-                                strokeWidth = 2.dp
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text("MEMPROSES PERSETUJUAN...")
-                        } else {
-                            Text("SETUJUI & BUAT AKUN ANGGOTA")
-                        }
+                        Text("SETUJUI & BUAT AKUN ANGGOTA")
                     }
 
                     OutlinedButton(
