@@ -61,6 +61,7 @@ class PSJEventRepository {
                 throw Exception("ID acara tidak valid")
             }
 
+            val updateTimestamp = System.currentTimeMillis()
             val updates = mapOf<String, Any>(
                 "title" to event.title,
                 "description" to event.description,
@@ -70,13 +71,13 @@ class PSJEventRepository {
                 "location" to event.location,
                 "flyerUrl" to event.flyerUrl,
                 "attendanceEnabled" to event.attendanceEnabled,
-                "updatedAt" to System.currentTimeMillis()
+                "updatedAt" to updateTimestamp
             )
 
             database.child(event.id).updateChildren(updates).await()
             PSJNotificationApi.dispatch(
                 title = "Perubahan Acara PSJ", message = "${event.title} • ${event.date} ${event.startTime}",
-                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${event.updatedAt}"
+                type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${updateTimestamp}"
             )
             Result.success(true)
 
@@ -92,7 +93,20 @@ class PSJEventRepository {
                 throw Exception("ID acara tidak valid")
             }
 
+            val existing = database.child(eventId).get().await()
+            val oldEvent = existing.getValue(PSJEvent::class.java)
             database.child(eventId).removeValue().await()
+
+            if (oldEvent != null) {
+                PSJNotificationApi.dispatch(
+                    title = "Acara PSJ Dihapus",
+                    message = oldEvent.title,
+                    type = "event",
+                    targetMenu = "Acara Komunitas",
+                    audience = "all",
+                    eventKey = "event-deleted-$eventId-${System.currentTimeMillis()}"
+                )
+            }
 
             Result.success(true)
 
