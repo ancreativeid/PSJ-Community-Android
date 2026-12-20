@@ -830,7 +830,7 @@ async function verifySuperAdmin(env, request) {
   const role = cleanString(account?.role, 30).toLowerCase();
   const status = cleanString(account?.status, 30).toLowerCase();
 
-  if (!account || role !== "super_admin" || status !== "active") {
+  if (!account || role !== "super_admin" || !["active", "aktif"].includes(status)) {
     const error = new Error("Akun Super Admin tidak aktif atau role tidak sesuai.");
     error.status = 403;
     throw error;
