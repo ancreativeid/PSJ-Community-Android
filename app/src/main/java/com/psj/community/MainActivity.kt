@@ -5,7 +5,9 @@ package com.psj.community
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.model.PSJDocumentation
 import com.psj.community.data.repository.PSJEventRepository
+import com.psj.community.data.repository.PSJDocumentationRepository
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -843,6 +845,8 @@ fun DashboardScreen(
 
     // DATA ACARA TERDEKAT DARI FIREBASE
     val eventRepository = remember { PSJEventRepository() }
+    val documentationRepository = remember { PSJDocumentationRepository() }
+    var dashboardDocumentations by remember { mutableStateOf<List<PSJDocumentation>>(emptyList()) }
 
     var nearestEvent by remember {
         mutableStateOf<PSJEvent?>(null)
@@ -868,6 +872,13 @@ fun DashboardScreen(
 
     LaunchedEffect(selectedMenu) {
         if (selectedMenu != "Beranda") return@LaunchedEffect
+
+        // Muat ulang album dokumentasi terbaru setiap dashboard dibuka kembali.
+        documentationRepository.getDocumentations().onSuccess { items ->
+            dashboardDocumentations = items.take(3)
+        }.onFailure {
+            // Pertahankan data terakhir jika pembacaan sementara gagal.
+        }
 
         // Muat ulang acara komunitas setiap dashboard dibuka kembali.
         eventLoading = true
@@ -933,11 +944,7 @@ fun DashboardScreen(
         }
     }
 
-    val slides = listOf(
-        "DOKUMENTASI KOPDAR PSJ",
-        "KEGIATAN KELUARGA BESAR PSJ",
-        "MOMEN KEBERSAMAAN PSJ"
-    )
+    val slides = dashboardDocumentations
 
     val slideScrollState = rememberScrollState()
 
@@ -1533,53 +1540,55 @@ fun DashboardScreen(
                                     .width(290.dp)
                                     .height(165.dp)
                                     .clickable {
-                                        currentSlide = index
-                                        scope.launch {
-                                            slideScrollState.animateScrollTo(
-                                                index * 302
-                                            )
-                                        }
+                                        selectedMenu = "Dokumentasi"
                                     },
                                 shape = RoundedCornerShape(18.dp),
                                 color = PSJBlue,
                                 shadowElevation = 4.dp
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    PSJBlue,
-                                                    PSJDark
-                                                )
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    if (title.photo1Url.isNotBlank()) {
+                                        AsyncImage(
+                                            model = title.photo1Url,
+                                            contentDescription = "Dokumentasi ${title.eventName}",
+                                            modifier = Modifier.fillMaxSize(),
+                                            contentScale = ContentScale.Crop
+                                        )
+                                    } else {
+                                        Box(
+                                            Modifier.fillMaxSize().background(
+                                                Brush.verticalGradient(listOf(PSJBlue, PSJDark))
                                             )
-                                        ),
-                                    contentAlignment = Alignment.Center
-                                ) {
+                                        )
+                                    }
+                                    Box(
+                                        Modifier.fillMaxSize().background(
+                                            Brush.verticalGradient(
+                                                listOf(Color.Transparent, Color.Black.copy(alpha = 0.82f))
+                                            )
+                                        )
+                                    )
                                     Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
+                                        modifier = Modifier.align(Alignment.BottomStart).padding(14.dp),
+                                        verticalArrangement = Arrangement.Bottom
                                     ) {
                                         Text(
-                                            "📸",
-                                            fontSize = 38.sp
-                                        )
-
-                                        Spacer(Modifier.height(10.dp))
-
-                                        Text(
-                                            title,
+                                            title.eventName.ifBlank { title.title },
                                             color = Color.White,
                                             fontSize = 14.sp,
                                             fontWeight = FontWeight.ExtraBold,
-                                            textAlign = TextAlign.Center
+                                            textAlign = TextAlign.Start,
+                                            maxLines = 2
                                         )
-
                                         Text(
-                                            "Foto kegiatan PSJ",
+                                            title.date,
                                             color = Color.White,
                                             fontSize = 11.sp
+                                        )
+                                        Text(
+                                            "Ketuk untuk melihat dokumentasi",
+                                            color = Color.White.copy(alpha = 0.9f),
+                                            fontSize = 10.sp
                                         )
                                     }
                                 }
