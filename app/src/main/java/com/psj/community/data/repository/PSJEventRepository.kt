@@ -46,7 +46,9 @@ class PSJEventRepository {
             PSJNotificationApi.dispatch(
                 title = "Acara PSJ Baru", message = "${data.title} • ${data.date} ${data.startTime}",
                 type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-created-$id"
-            )
+            ).getOrElse { error ->
+                throw Exception("Acara tersimpan, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(id)
 
         } catch (e: Exception) {
@@ -78,7 +80,9 @@ class PSJEventRepository {
             PSJNotificationApi.dispatch(
                 title = "Perubahan Acara PSJ", message = "${event.title} • ${event.date} ${event.startTime}",
                 type = "event", targetMenu = "Acara Komunitas", audience = "all", eventKey = "event-updated-${event.id}-${updateTimestamp}"
-            )
+            ).getOrElse { error ->
+                throw Exception("Acara diperbarui, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
 
         } catch (e: Exception) {
@@ -105,7 +109,9 @@ class PSJEventRepository {
                     targetMenu = "Acara Komunitas",
                     audience = "all",
                     eventKey = "event-deleted-$eventId-${System.currentTimeMillis()}"
-                )
+                ).getOrElse { error ->
+                    throw Exception("Acara terhapus, tetapi notifikasi gagal dikirim: ${error.message}")
+                }
             }
 
             Result.success(true)
