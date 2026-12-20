@@ -2236,6 +2236,19 @@ async function processRegistrationApproval(
     } catch (notificationError) {
       console.error("Member approval notification failed:", notificationError.message);
     }
+    try {
+      await notifyActiveAdmins(
+        env,
+        "Data Anggota Baru",
+        displayName + " (" + memberId + ") telah resmi ditambahkan ke Data Anggota PSJ.",
+        "membership",
+        "Data Anggota",
+        "member-record-created-" + registrationId,
+        SUPER_ADMIN_UID
+      );
+    } catch (notificationError) {
+      console.error("New member admin notification failed:", notificationError.message);
+    }
 
     let emailVerificationSent = false;
     let passwordEmailSent = false;
@@ -3038,6 +3051,19 @@ async function processProfileChangeDecision(env, body) {
         }
       } catch (notificationError) {
         console.error("Profile notification failed:", notificationError.message);
+      }
+      try {
+        await notifyActiveAdmins(
+          env,
+          body.approved ? "Pembaruan Data Anggota Disetujui" : "Pengajuan Perubahan Data Anggota Ditolak",
+          "Pengajuan perubahan data " + memberId + (body.approved ? " telah disetujui." : " telah ditolak."),
+          "profile",
+          "Data Anggota",
+          "profile-change-admins-" + requestId,
+          SUPER_ADMIN_UID
+        );
+      } catch (notificationError) {
+        console.error("Profile admin notification failed:", notificationError.message);
       }
       return success({ message: body.approved ? "Perubahan profil disetujui." : "Pengajuan perubahan profil ditolak." });
     } catch (error) {
