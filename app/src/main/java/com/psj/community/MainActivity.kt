@@ -948,9 +948,10 @@ fun DashboardScreen(
 
     val slideScrollState = rememberScrollState()
 
-    LaunchedEffect(slideScrollState.value) {
-        currentSlide = ((slideScrollState.value + 151) / 302)
-            .coerceIn(0, slides.lastIndex)
+    LaunchedEffect(slideScrollState.value, slides.size) {
+        currentSlide = if (slides.isEmpty()) 0 else {
+            ((slideScrollState.value + 151) / 302).coerceIn(0, slides.lastIndex)
+        }
     }
 
     ModalNavigationDrawer(
