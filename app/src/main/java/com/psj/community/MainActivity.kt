@@ -162,6 +162,9 @@ fun PSJApp(initialTargetMenu: String? = null) {
                 },
                 onRegistration = {
                     currentPage = 4
+                },
+                onLegacyActivation = {
+                    currentPage = 5
                 }
             )
 
@@ -181,6 +184,12 @@ fun PSJApp(initialTargetMenu: String? = null) {
             }
 
             4 -> PSJRegistrationScreen(
+                onBack = {
+                    currentPage = 2
+                }
+            )
+
+            5 -> LegacyActivationScreen(
                 onBack = {
                     currentPage = 2
                 }
@@ -474,7 +483,8 @@ fun LoginScreen(
     authRepository: FirebaseAuthRepository,
     onBack: () -> Unit,
     onLoginSuccess: (UserAccount) -> Unit,
-    onRegistration: () -> Unit
+    onRegistration: () -> Unit,
+    onLegacyActivation: () -> Unit
 ) {
     var memberId by remember { mutableStateOf("") }
     var adminEmail by remember { mutableStateOf("") }
@@ -770,6 +780,13 @@ fun LoginScreen(
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PSJBlue)
                     ) {
                         Text("+  Formulir Pendaftaran Anggota", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onLegacyActivation,
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PSJBlue)
+                    ) {
+                        Text("Aktivasi Akun Anggota Lama", fontWeight = FontWeight.Bold)
                     }
                     Text(
                         "Login Super Admin: ketuk logo PSJ 5 kali.",
