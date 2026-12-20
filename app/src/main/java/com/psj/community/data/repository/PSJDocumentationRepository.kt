@@ -20,7 +20,7 @@ class PSJDocumentationRepository {
             val items = snapshot.children.mapNotNull { child ->
                 val id = child.key ?: return@mapNotNull null
                 child.getValue(PSJDocumentation::class.java)?.copy(id = id)
-            }.sortedByDescending { it.createdAt }
+            }.sortedByDescending { it.updatedAt.takeIf { value -> value > 0L } ?: it.createdAt }
 
             Result.success(items)
         } catch (e: Exception) {
