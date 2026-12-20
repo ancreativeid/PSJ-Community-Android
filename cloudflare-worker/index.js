@@ -3020,7 +3020,9 @@ async function handleRequest(request, env) {
       : error.status === 401
         ? "Sesi login tidak valid."
         : error.status === 403
-          ? "Akses ditolak."
+          ? (error.message && error.message !== "Internal Server Error"
+              ? error.message.slice(0, 220)
+              : "Akses ditolak. Periksa role dan status akun Admin.")
           : knownAuthMessage
             ? knownAuthMessage
             : error.message.startsWith("Firebase database request gagal")
