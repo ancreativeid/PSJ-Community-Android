@@ -585,6 +585,48 @@ async function createAuthUser(env, email) {
   );
 }
 
+// Find an existing Firebase Authentication identity by its exact email.
+// This does not modify Authentication or create/link an account.
+async function findAuthUserByEmail(env, email) {
+  const result = await identityRequest(
+    env,
+    "accounts:lookup",
+    { email: [normalizeEmail(email)] }
+  );
+  const matches = Array.isArray(result.users) ? result.users : [];
+  const exact = matches.filter(user =>
+    normalizeEmail(user.email) === normalizeEmail(email)
+  );
+  if (exact.length > 1) {
+    const error = new Error("Ditemukan lebih dari satu identitas Authentication untuk email ini.");
+    error.status = 409;
+    throw error;
+  }
+  return exact[0] || null;
+}
+
+// Reuse an existing Auth UID only after exact-email lookup. If no identity
+// exists, create one; handle a concurrent EMAIL_EXISTS by looking it up again.
+async function getOrCreateAuthIdentity(env, email) {
+  let existing = await findAuthUserByEmail(env, email);
+  if (existing) return { localId: existing.localId, email: normalizeEmail(existing.email), created: false };
+
+  try {
+    const created = await createAuthUser(env, email);
+    if (!created.localId || normalizeEmail(created.email) !== normalizeEmail(email)) {
+      const error = new Error("Identitas Authentication baru tidak cocok dengan email pendaftaran.");
+      error.status = 409;
+      throw error;
+    }
+    return { ...created, created: true };
+  } catch (error) {
+    if (!String(error.firebaseCode || error.message || "").toUpperCase().includes("EMAIL_EXISTS")) throw error;
+    existing = await findAuthUserByEmail(env, email);
+    if (!existing) throw error;
+    return { localId: existing.localId, email: normalizeEmail(existing.email), created: false };
+  }
+}
+
 async function sendPasswordReset(env, email) {
   return identityRequest(
     env,
@@ -1830,9 +1872,15 @@ async function processLegacyActivationApproval(env, body) {
       if (normalizeEmail(account?.email) === email) throw new Error("Email sudah digunakan akun PSJ lain.");
     }
 
-    authResult = await createAuthUser(env, email);
+    authResult = await getOrCreateAuthIdentity(env, email);
     const uid = authResult.localId;
-    if (!uid) throw new Error("Firebase Authentication tidak mengembalikan UID.");
+    if (!uid || normalizeEmail(authResult.email) !== email) {
+      throw new Error("UID Firebase Authentication tidak cocok dengan email aktivasi.");
+    }
+    const uidAccount = await dbGet(env, "accounts/" + uid);
+    if (uidAccount) {
+      throw new Error("UID Authentication ini sudah terhubung ke akun PSJ. Pemeriksaan dihentikan agar tidak menimpa akun lain.");
+    }
     const timestamp = now();
     const displayName = cleanString(member.name || member.nama || request.name || memberId, 150);
     const account = {
@@ -1872,7 +1920,7 @@ async function processLegacyActivationApproval(env, body) {
     }
     return success({ message: "Akun berhasil dihubungkan ke ID anggota lama.", memberId, emailSent });
   } catch (error) {
-    if (!committed && authResult?.idToken) {
+    if (!committed && authResult?.created && authResult?.idToken) {
       let safeToDelete = false;
       try {
         const latest = await dbGet(env, "registrationRequests/" + registrationId);
@@ -1946,15 +1994,17 @@ async function processRegistrationApproval(
       registrationId
     );
 
-    // Buat akun Authentication.
-    authResult = await createAuthUser(env, email);
-
+    // Gunakan UID Authentication yang sudah ada jika email cocok persis.
+    // Jika belum ada, buat akun baru. Tidak pernah menimpa akun PSJ yang sudah terhubung.
+    authResult = await getOrCreateAuthIdentity(env, email);
     const uid = authResult.localId;
 
-    if (!uid || !authResult.idToken) {
-      throw new Error(
-        "Firebase tidak mengembalikan identitas akun."
-      );
+    if (!uid || normalizeEmail(authResult.email) !== email) {
+      throw new Error("UID Firebase Authentication tidak cocok dengan email pendaftaran.");
+    }
+    const uidAccount = await dbGet(env, "accounts/" + uid);
+    if (uidAccount) {
+      throw new Error("UID Authentication ini sudah terhubung ke akun PSJ lain. Persetujuan dihentikan demi keamanan.");
     }
 
     // Ambil nomor anggota berikutnya.
