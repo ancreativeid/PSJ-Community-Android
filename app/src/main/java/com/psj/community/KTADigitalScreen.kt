@@ -38,6 +38,7 @@ import com.google.firebase.database.FirebaseDatabase
 import com.google.firebase.database.ServerValue
 import com.google.android.gms.tasks.Task
 import com.psj.community.data.remote.CloudinaryUploader
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -658,10 +659,23 @@ fun KTADigitalScreen(
                                     .setValue(requestData)
                                     .awaitKta()
 
+                                val notificationResult = PSJNotificationApi.dispatch(
+                                    title = "Pengajuan Perubahan Foto KTA",
+                                    message = "Anggota " + account.memberId + " mengirim foto KTA untuk diperiksa.",
+                                    type = "profile",
+                                    targetMenu = "Persetujuan Profil",
+                                    audience = "admins",
+                                    eventKey = "kta-photo-submitted-" + requestId,
+                                    targetMemberId = account.memberId
+                                )
+
                                 submissionSent = true
 
-                                message =
-                                    "Pengajuan foto berhasil dikirim. Menunggu persetujuan Super Admin."
+                                message = if (notificationResult.isSuccess) {
+                                    "Pengajuan foto berhasil dikirim dan pengurus telah diberi notifikasi."
+                                } else {
+                                    "Pengajuan foto tersimpan, tetapi notifikasi pengurus gagal dikirim. Pengurus tetap dapat memeriksa antrean."
+                                }
 
                             } catch (e: Exception) {
                                 message =
