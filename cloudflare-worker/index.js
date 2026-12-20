@@ -3128,3 +3128,5 @@ export default {
     return handleRequest(request, env);
   }
 };
+
+// Deployment trigger: publish the verified token-handling and registration approval flow.
