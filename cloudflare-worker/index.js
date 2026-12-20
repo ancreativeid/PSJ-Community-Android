@@ -1809,19 +1809,20 @@ async function processRegistrationAdminVerification(env, body) {
 
     try {
       await dbConditionalPut(env, path, updated, current.etag);
-      if (approved) {
-        try {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pendaftaran Anggota Menunggu Persetujuan",
-            cleanString(registration.name, 120) + " telah lolos verifikasi Admin.",
-            "membership", "Verifikasi Pendaftaran",
-            "registration-admin-verified-" + registrationId,
-            SUPER_ADMIN_UID
-          );
-        } catch (notificationError) {
-          console.error("Registration review notification failed:", notificationError.message);
-        }
+      try {
+        await notifyActiveAdmins(
+          env,
+          approved ? "Pendaftaran Lolos Verifikasi Admin" : "Pendaftaran Ditolak Admin",
+          cleanString(registration.name, 120) + (approved
+            ? " telah lolos verifikasi Admin dan menunggu keputusan Super Admin."
+            : " tidak lolos verifikasi pendaftaran."),
+          "membership",
+          "Verifikasi Pendaftaran",
+          "registration-admin-decision-" + registrationId,
+          user.uid
+        );
+      } catch (notificationError) {
+        console.error("Registration review notification failed:", notificationError.message);
       }
       return success({
         message: approved
@@ -2971,9 +2972,9 @@ async function processResignationDecision(env, body, stage) {
 
     try {
       if (stage === "admin" && body.approved) {
-        await notifySpecificUid(
-          env, SUPER_ADMIN_UID,
-          "Pengajuan Pengunduran Diri Menunggu Keputusan",
+        await notifyActiveAdmins(
+          env,
+          "Pengunduran Diri Lolos Verifikasi Admin",
           "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
           "membership", "Pengunduran Diri",
           "resignation-admin-" + requestId, SUPER_ADMIN_UID
