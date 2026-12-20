@@ -3497,6 +3497,18 @@ async function handleRequest(request, env) {
     }
 
     if (isLegacyRegistrationApproval) {
+      // Compatibility route for older Android clients that submit the
+      // Super Admin decision without an explicit action field. Detect the
+      // request type so legacy-member activation never enters the
+      // new-member registration approval pipeline.
+      const legacyDecisionId = cleanString(body.registrationId, 200);
+      const legacyDecisionRequest = await dbGet(
+        env,
+        "registrationRequests/" + legacyDecisionId
+      );
+      if (legacyDecisionRequest?.requestType === "legacy_activation") {
+        return await processLegacyActivationApproval(env, body);
+      }
       return await processRegistrationApproval(env, body);
     }
 
