@@ -22,8 +22,9 @@ class PSJRegistrationRepository {
     private suspend fun callWorker(requestBody: JSONObject): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw Exception("Silakan login kembali.")
-        val idToken = user.getIdToken(false).await().token
-            ?: throw Exception("Token login tidak tersedia.")
+        val tokenResult = user.getIdToken(true).await()
+        val idToken = tokenResult.token?.trim()?.takeIf { it.isNotEmpty() }
+            ?: throw Exception("Token login Super Admin kosong. Silakan login ulang sebelum menyetujui anggota.")
 
         return withContext(Dispatchers.IO) {
             val connection = URL(workerUrl).openConnection() as HttpURLConnection
