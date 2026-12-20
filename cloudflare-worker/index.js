@@ -2998,6 +2998,19 @@ async function handleRequest(request, env) {
         ? "_systemRateLimits/(hash disembunyikan)"
         : error.firebasePath;
 
+    const authCode = String(error.firebaseCode || error.message || "").toUpperCase();
+    const knownAuthMessage =
+      authCode.includes("EMAIL_EXISTS")
+        ? "Email tersebut sudah terdaftar di Firebase Authentication. Akun tidak dibuat ulang demi keamanan. Perlu pemeriksaan kecocokan akun lama."
+        : authCode.includes("OPERATION_NOT_ALLOWED")
+          ? "Metode Email/Password Firebase Authentication belum diaktifkan."
+          : authCode.includes("API_KEY_INVALID")
+            ? "Kunci API Firebase pada Worker tidak valid."
+            : authCode.includes("TOO_MANY_ATTEMPTS")
+              ? "Terlalu banyak percobaan. Tunggu beberapa saat lalu coba kembali."
+              : authCode.includes("INVALID_EMAIL")
+                ? "Format email permintaan tidak valid."
+                : "";
     const message = firebaseReadDenied
       ? "Firebase menolak pembacaan database. Jalur: " +
         diagnosticPath +
@@ -3008,9 +3021,13 @@ async function handleRequest(request, env) {
         ? "Sesi login tidak valid."
         : error.status === 403
           ? "Akses ditolak."
-          : error.message.includes("sedang")
-            ? error.message
-            : "Permintaan gagal diproses. Silakan coba kembali.";
+          : knownAuthMessage
+            ? knownAuthMessage
+            : error.message.startsWith("Firebase database request gagal")
+              ? "Firebase Database gagal memproses data (HTTP " + error.status + "). Periksa aturan akses dan log Worker."
+              : error.message && error.message !== "Internal Server Error"
+                ? error.message.slice(0, 220)
+                : "Permintaan gagal diproses. Silakan coba kembali.";
 
     const status =
       error.status === 401 ? 401 :
