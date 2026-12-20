@@ -15,6 +15,7 @@ import com.google.firebase.database.ServerValue
 import com.psj.community.data.model.PSJMemberProfile
 import com.psj.community.data.model.UserAccount
 import com.psj.community.data.remote.MemberPhotoPicker
+import com.psj.community.data.repository.PSJNotificationApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import java.util.UUID
@@ -302,7 +303,21 @@ fun MemberProfileRequestForm(
                                 .setValue(request)
                                 .await()
 
-                            message = "Pengajuan berhasil dikirim."
+                            val notificationResult = PSJNotificationApi.dispatch(
+                                title = "Pengajuan Perubahan Profil",
+                                message = "Anggota " + profile.id + " mengirim perubahan data untuk diperiksa.",
+                                type = "profile",
+                                targetMenu = "Persetujuan Profil",
+                                audience = "admins",
+                                eventKey = "profile-update-submitted-" + requestId,
+                                targetMemberId = profile.id
+                            )
+
+                            message = if (notificationResult.isSuccess) {
+                                "Pengajuan berhasil dikirim dan pengurus telah diberi notifikasi."
+                            } else {
+                                "Pengajuan tersimpan, tetapi notifikasi pengurus gagal dikirim. Pengurus tetap dapat memeriksa antrean."
+                            }
                             onSubmitted()
 
                         } catch (e: Exception) {
