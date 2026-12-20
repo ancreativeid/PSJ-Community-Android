@@ -3088,9 +3088,11 @@ async function handleRequest(request, env) {
         ". HTTP " + error.status +
         ". Alasan: " +
         (error.firebaseReason || "tidak diberikan Firebase")
-      : error.status === 401
-        ? "Sesi login tidak valid."
-        : error.status === 403
+      : String(error.message || "").startsWith("MISSING_ID_TOKEN |")
+        ? error.message.slice(0, 220)
+        : error.status === 401
+          ? "Sesi login tidak valid."
+          : error.status === 403
           ? (error.message && error.message !== "Internal Server Error"
               ? error.message.slice(0, 220)
               : "Akses ditolak. Periksa role dan status akun Admin.")
