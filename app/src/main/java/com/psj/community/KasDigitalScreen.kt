@@ -121,24 +121,37 @@ private class KasRepository {
             KasMember(id, name)
         }.sortedBy { it.id.substringAfter("-").toIntOrNull() ?: Int.MAX_VALUE }
     }
+    private suspend fun notifyKasChange(row: KasTransaction, action: String, eventKey: String) {
+        // Catatan kas bersifat terbatas: Admin menerima pemberitahuan administrasi,
+        // sedangkan anggota hanya menerima pemberitahuan atas transaksinya sendiri.
+        runCatching {
+            PSJNotificationApi.dispatch(
+                title = "Pembaruan KAS ${row.category.uppercase()}",
+                message = "${row.type}: $action.",
+                type = "kas", targetMenu = "Kas Digital", audience = "admins",
+                eventKey = "$eventKey-admins"
+            )
+        }
+        if (row.memberId.matches(Regex("PSJ-\\d{3}"))) {
+            runCatching {
+                PSJNotificationApi.dispatch(
+                    title = "Pembaruan KAS ${row.category.uppercase()}",
+                    message = "Ada $action pada catatan KAS Anda.",
+                    type = "kas", targetMenu = "Kas Digital", audience = "member",
+                    eventKey = "$eventKey-${row.memberId}", targetMemberId = row.memberId
+                )
+            }
+        }
+    }
+
     suspend fun add(row: KasTransaction, transactionId: String): String {
         require(transactionId.isNotBlank()) { "ID transaksi tidak valid." }
         require(row.category in listOf("bulanan", "anniversary", "solidaritas")) { "Kategori kas tidak valid." }
         val ref = root.child(row.category).child("transactions").child(transactionId)
         // Gunakan ID yang sama saat retry agar transaksi tidak tercatat dua kali.
         ref.setValue(row.copy(id = transactionId)).await()
-        val id = transactionId
-        // Transaksi sudah tersimpan. Kegagalan notifikasi tidak boleh dilaporkan
-        // sebagai kegagalan simpan karena pengguna bisa mengulangi dan menggandakan transaksi.
-        runCatching {
-            PSJNotificationApi.dispatch(
-                title = "Pembaruan KAS ${row.category.uppercase()}",
-                message = "${row.type}: transaksi kas baru telah dicatat.",
-                type = "kas", targetMenu = "Kas Digital", audience = "all",
-                eventKey = "kas-${row.category}-$id"
-            )
-        }
-        return id
+        notifyKasChange(row, "transaksi baru dicatat", "kas-${row.category}-$transactionId")
+        return transactionId
     }
 
     suspend fun delete(row: KasTransaction) {
@@ -191,6 +204,7 @@ private class KasRepository {
                 }
             }, false)
         }
+        notifyKasChange(row, "transaksi diarsipkan", "kas-archived-${row.category}-${row.id}-$now")
     }
 
     suspend fun uploadProof(contentResolver: ContentResolver, uri: Uri): String {
@@ -200,6 +214,7 @@ private class KasRepository {
     suspend fun attachProof(row: KasTransaction, url: String) {
         root.child(row.category).child("transactions").child(row.id)
             .updateChildren(mapOf("proofUrl" to url, "proofPath" to "")).await()
+        notifyKasChange(row, "bukti transaksi diperbarui", "kas-proof-${row.category}-${row.id}-${url.hashCode()}")
     }
 
 
