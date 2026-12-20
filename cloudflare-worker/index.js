@@ -1766,10 +1766,21 @@ async function verifyAdmin(env, request) {
   }
 
   const found = await getActiveMember(env, memberId);
+  const isVerifiedPSJ006Admin =
+    memberId === PSJ006_MEMBER_ID &&
+    user.uid === PSJ006_ADMIN_UID &&
+    role === "admin";
+
+  // PSJ-006 is the designated special Admin. The account record is the
+  // authoritative role for this exact UID; the member profile may store
+  // the organizational position (e.g. Bendahara + Sekre) rather than
+  // the access-control role "admin". All other Admins must still have
+  // role=admin in both account and active member profile.
   if (
     !found ||
     !memberIsActive(found.data) ||
-    cleanString(found.data.role, 30).toLowerCase() !== "admin"
+    (!isVerifiedPSJ006Admin &&
+      cleanString(found.data.role, 30).toLowerCase() !== "admin")
   ) {
     const error = new Error("Profil Admin tidak aktif atau role tidak sesuai.");
     error.status = 403;
@@ -1779,7 +1790,7 @@ async function verifyAdmin(env, request) {
   return user;
 }
 
-async function processRegistrationAdminVerification(env, body) {
+async function processRegistrationAdminVerification(env, body, user) {
   const registrationId = cleanString(body.registrationId, 200);
   const approved = body.approved;
 
@@ -1819,7 +1830,7 @@ async function processRegistrationAdminVerification(env, body) {
           "membership",
           "Verifikasi Pendaftaran",
           "registration-admin-decision-" + registrationId,
-          user.uid
+          user?.uid || "system"
         );
       } catch (notificationError) {
         console.error("Registration review notification failed:", notificationError.message);
@@ -3456,10 +3467,10 @@ async function handleRequest(request, env) {
     }
 
     if (adminAction) {
-      await verifyAdmin(env, request);
+      const adminUser = await verifyAdmin(env, request);
       if (action === "verifyResignationByAdmin") return await processResignationDecision(env, body, "admin");
       if (action === "submitAdminMemberRemoval") return await submitAdminMemberRemoval(env, body, request);
-      return await processRegistrationAdminVerification(env, body);
+      return await processRegistrationAdminVerification(env, body, adminUser);
     }
 
     await verifySuperAdmin(env, request);
