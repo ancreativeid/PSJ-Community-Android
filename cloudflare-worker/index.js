@@ -2990,6 +2990,19 @@ async function processResignationDecision(env, body, stage) {
           );
         }
       }
+      if (stage === "superadmin") {
+        await notifyActiveAdmins(
+          env,
+          body.approved ? "Data Anggota Diarsipkan" : "Pengunduran Diri Diputuskan",
+          body.approved
+            ? cleanString(item.memberName || memberId, 120) + " telah dinonaktifkan dan diarsipkan."
+            : "Pengajuan pengunduran diri " + cleanString(item.memberName || memberId, 120) + " telah ditolak.",
+          "membership",
+          "Data Anggota",
+          "resignation-final-admins-" + requestId,
+          SUPER_ADMIN_UID
+        );
+      }
     } catch (notificationError) {
       console.error("Resignation notification failed:", notificationError.message);
     }
