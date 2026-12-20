@@ -846,7 +846,7 @@ async function verifyUserToken(env, request, body = {}) {
       ? Object.keys(body).filter(key => /token/i.test(key)).join(",") || "none"
       : "unavailable";
     const error = new Error(
-      "MISSING_ID_TOKEN | Authorization=" + (bearerToken ? "present" : "empty") +
+      "MISSING_ID_TOKEN_DIAGNOSTIC | Authorization=" + (bearerToken ? "present" : "empty") +
       " | X-Firebase-ID-Token=" + (customHeaderToken ? "present" : "empty") +
       " | tokenBodyFields=" + bodyKeys
     );
@@ -3088,7 +3088,7 @@ async function handleRequest(request, env) {
         ". HTTP " + error.status +
         ". Alasan: " +
         (error.firebaseReason || "tidak diberikan Firebase")
-      : String(error.message || "").startsWith("MISSING_ID_TOKEN |")
+      : String(error.message || "").startsWith("MISSING_ID_TOKEN_DIAGNOSTIC |")
         ? error.message.slice(0, 220)
         : error.status === 401
           ? "Sesi login tidak valid."
