@@ -788,14 +788,16 @@ fun MemberListScreen(
                                 account.role == "admin" ||
                                 account.role == "super_admin"
                             ) {
-                                TextButton(onClick = {
-                                    showAdminRemoval = true
-                                    removalDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                                    removalReason = ""
-                                    removalDescription = ""
-                                    removalMessage = ""
-                                }) {
-                                    Text("KELUARKAN", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                                if (account.role == "admin") {
+                                    TextButton(onClick = {
+                                        showAdminRemoval = true
+                                        removalDate = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                                        removalReason = ""
+                                        removalDescription = ""
+                                        removalMessage = ""
+                                    }) {
+                                        Text("KELUARKAN", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
+                                    }
                                 }
                                 TextButton(
                                     onClick = {
