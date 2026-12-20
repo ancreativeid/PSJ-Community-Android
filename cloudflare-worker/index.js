@@ -3523,15 +3523,20 @@ async function handleRequest(request, env) {
       Boolean(error.firebasePath) &&
       [401, 403].includes(error.status);
 
+    const hasFirebasePath =
+      typeof error.firebasePath === "string";
+
     const diagnosticPath =
-      typeof error.firebasePath === "string" &&
-      error.firebasePath.startsWith("_systemRateLimits/")
-        ? "_systemRateLimits/(hash disembunyikan)"
-        : error.firebasePath;
+      hasFirebasePath && error.firebasePath === ""
+        ? "(root database)"
+        : typeof error.firebasePath === "string" &&
+          error.firebasePath.startsWith("_systemRateLimits/")
+          ? "_systemRateLimits/(hash disembunyikan)"
+          : error.firebasePath;
 
     const notificationDiagnostic =
       action === "dispatchNotification"
-        ? error.firebasePath
+        ? hasFirebasePath
           ? "Notifikasi gagal pada Firebase. Jalur: " +
             diagnosticPath +
             ". HTTP " + (error.status || 500) +
