@@ -26,6 +26,10 @@ class PSJRegistrationRepository {
         val idToken = tokenResult.token?.trim()?.takeIf { it.isNotEmpty() }
             ?: throw Exception("Token login Super Admin kosong. Silakan login ulang sebelum menyetujui anggota.")
 
+        // Kirim token melalui header dan body agar tetap terbaca jika proxy/perantara
+        // menghapus header Authorization sebelum request mencapai Cloudflare Worker.
+        requestBody.put("idToken", idToken)
+
         return withContext(Dispatchers.IO) {
             val connection = URL(workerUrl).openConnection() as HttpURLConnection
             try {
