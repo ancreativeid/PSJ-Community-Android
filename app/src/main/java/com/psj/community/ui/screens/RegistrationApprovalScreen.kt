@@ -333,15 +333,45 @@ fun RegistrationApprovalScreen(
                             registration = registration,
                             isSuperAdmin = isSuperAdmin,
                             isAdmin = isAdmin,
+                            isProcessing = isProcessing,
                             onAdminVerify = {
                                 selectedRegistration = registration
                                 dialogAction = "admin_verify"
                                 note = ""
                             },
                             onSuperApprove = {
-                                selectedRegistration = registration
-                                dialogAction = "super_approve"
-                                note = ""
+                                if (!isProcessing) {
+                                    scope.launch {
+                                        isProcessing = true
+                                        infoMessage = ""
+                                        errorMessage = ""
+                                        try {
+                                            repository.decideBySuperAdmin(
+                                                registrationId = registration.id,
+                                                approved = true,
+                                                note = ""
+                                            ).fold(
+                                                onSuccess = {
+                                                    infoMessage = if (registration.requestType == "legacy_activation") {
+                                                        "Persetujuan aktivasi PSJ berhasil diproses. Muat ulang untuk melihat status akun."
+                                                    } else {
+                                                        "Pendaftaran anggota berhasil disetujui."
+                                                    }
+                                                    loadRegistrations()
+                                                },
+                                                onFailure = { error ->
+                                                    errorMessage = error.localizedMessage
+                                                        ?: "Persetujuan gagal diproses oleh server."
+                                                }
+                                            )
+                                        } catch (error: Exception) {
+                                            errorMessage = error.localizedMessage
+                                                ?: "Terjadi kesalahan saat menyetujui anggota."
+                                        } finally {
+                                            isProcessing = false
+                                        }
+                                    }
+                                }
                             },
                             onSuperReject = {
                                 selectedRegistration = registration
@@ -545,6 +575,7 @@ private fun RegistrationCard(
     registration: PSJRegistration,
     isSuperAdmin: Boolean,
     isAdmin: Boolean,
+    isProcessing: Boolean,
     onAdminVerify: () -> Unit,
     onSuperApprove: () -> Unit,
     onSuperReject: () -> Unit,
@@ -678,12 +709,23 @@ private fun RegistrationCard(
                 ) {
                     Button(
                         onClick = onSuperApprove,
+                        enabled = !isProcessing,
                         modifier = Modifier.fillMaxWidth(),
                         colors = ButtonDefaults.buttonColors(
                             containerColor = RegistrationGreen
                         )
                     ) {
-                        Text("SETUJUI & BUAT AKUN ANGGOTA")
+                        if (isProcessing) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.width(18.dp).height(18.dp),
+                                color = Color.White,
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text("MEMPROSES PERSETUJUAN...")
+                        } else {
+                            Text("SETUJUI & BUAT AKUN ANGGOTA")
+                        }
                     }
 
                     OutlinedButton(
