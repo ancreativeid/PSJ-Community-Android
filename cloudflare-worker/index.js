@@ -1674,15 +1674,22 @@ async function verifyAdmin(env, request) {
   }
 
   const found = await getActiveMember(env, memberId);
-  if (
-    !found ||
-    !memberIsActive(found.data) ||
-    cleanString(found.data.role, 30).toLowerCase() !== "admin"
-  ) {
-    const error = new Error("Profil Admin tidak aktif atau role tidak sesuai.");
+  if (!found) {
+    const error = new Error("Profil anggota Admin tidak ditemukan pada data anggota aktif.");
     error.status = 403;
     throw error;
   }
+
+  if (!memberIsActive(found.data)) {
+    const error = new Error("Status keanggotaan Admin belum aktif. Periksa status profil anggota.");
+    error.status = 403;
+    throw error;
+  }
+
+  // Hak akses sistem ditentukan oleh accounts/{uid}.role yang sudah
+  // diverifikasi di atas. Jangan membandingkannya dengan members.role,
+  // karena field tersebut berisi jabatan organisasi (mis. Bendahara/Sekretaris),
+  // bukan role akses aplikasi (admin/member).
 
   return user;
 }
