@@ -6,6 +6,8 @@ import com.google.firebase.database.IgnoreExtraProperties
 data class PSJRegistration(
 
     val id: String = "",
+    val requestType: String = "",
+    val memberId: String = "",
 
     val name: String = "",
     val nickname: String = "",
