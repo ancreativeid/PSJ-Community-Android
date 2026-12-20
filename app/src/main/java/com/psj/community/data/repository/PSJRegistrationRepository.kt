@@ -150,14 +150,16 @@ class PSJRegistrationRepository {
                 throw Exception("ID pendaftaran tidak valid")
             }
 
-            callWorker(JSONObject().apply {
+            val response = callWorker(JSONObject().apply {
                 put("action", "decideRegistrationBySuperAdmin")
                 put("registrationId", registrationId)
                 put("approved", approved)
                 put("note", note)
             })
 
-            Result.success(true)
+            // Untuk aktivasi anggota lama, Worker mengembalikan emailSent.
+            // Nilai false berarti akun sudah dibuat tetapi email reset password gagal dikirim.
+            Result.success(response.optBoolean("emailSent", true))
         } catch (e: Exception) {
             Result.failure(e)
         }
