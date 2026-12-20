@@ -426,6 +426,24 @@ fun RegistrationApprovalScreen(
                             ),
                             color = RegistrationBlue
                         )
+
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Sedang memproses persetujuan dan menyiapkan email akun...",
+                            color = RegistrationBlue,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    if (errorMessage.isNotBlank()) {
+                        Spacer(Modifier.height(10.dp))
+                        Text(
+                            errorMessage,
+                            color = RegistrationRed,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             },
