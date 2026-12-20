@@ -825,8 +825,8 @@ async function findAccountByMemberId(env, memberId) {
 async function verifyUserToken(env, request, body = {}) {
   const authorization =
     request.headers.get("Authorization") || "";
-  const headerToken = /^Bearer\\s+/i.test(authorization)
-    ? authorization.replace(/^Bearer\\s+/i, "").trim()
+  const headerToken = /^Bearer\s+/i.test(authorization)
+    ? authorization.replace(/^Bearer\s+/i, "").trim()
     : "";
   // Fallback ke body jika header Authorization terhapus di perantara jaringan.
   // Token tetap diverifikasi langsung ke Firebase Authentication.
