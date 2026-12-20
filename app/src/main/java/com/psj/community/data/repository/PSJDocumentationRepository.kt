@@ -109,7 +109,21 @@ class PSJDocumentationRepository {
                 throw Exception("ID dokumentasi tidak valid")
             }
 
+            val existing = database.child(id).get().await()
+            if (!existing.exists()) throw Exception("Dokumentasi tidak ditemukan.")
+            val title = existing.child("title").getValue(String::class.java).orEmpty()
             database.child(id).removeValue().await()
+            val notification = PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Dihapus",
+                message = "Dokumentasi $title telah dihapus oleh Admin.",
+                type = "documentation",
+                targetMenu = "Dokumentasi",
+                audience = "all",
+                eventKey = "documentation-deleted-$id-${System.currentTimeMillis()}"
+            )
+            notification.getOrElse { error ->
+                throw Exception("Dokumentasi terhapus, tetapi notifikasi gagal dikirim: ${error.message}")
+            }
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
