@@ -75,6 +75,14 @@ class PSJDocumentationRepository {
             )
 
             database.child(item.id).updateChildren(updates).await()
+            PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Diperbarui",
+                message = item.title,
+                type = "documentation",
+                targetMenu = "Dokumentasi",
+                audience = "all",
+                eventKey = "documentation-update-${item.id}-${System.currentTimeMillis()}"
+            )
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
