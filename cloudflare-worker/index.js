@@ -3249,6 +3249,7 @@ async function dispatchPSJNotification(env, request, body) {
     recipients: recipients.length,
     devicesDelivered: delivered,
     devicesFailed: failed,
+    pushStatus: tokensToSend.length === 0 ? "no_registered_devices" : failed > 0 ? (delivered > 0 ? "partial" : "failed") : "sent",
     stored: true
   });
 }
@@ -3256,7 +3257,9 @@ async function dispatchPSJNotification(env, request, body) {
 
 async function notifySpecificUid(env, uid, title, message, type, targetMenu, eventKey, createdBy) {
   const eventId = await notificationTokenKey(eventKey);
-  if (await dbGet(env, "notificationEvents/" + eventId)) return;
+  if (await dbGet(env, "notificationEvents/" + eventId)) {
+    return { duplicate: true, stored: true, devicesAttempted: 0, devicesDelivered: 0, devicesFailed: 0 };
+  }
   const notificationId = randomId();
   const timestamp = now();
   await dbPatch(env, "", {
@@ -3269,22 +3272,36 @@ async function notifySpecificUid(env, uid, title, message, type, targetMenu, eve
     }
   });
   const tokenRecords = await dbGet(env, "deviceTokens/" + uid) || {};
-  const entries = Object.entries(tokenRecords);
+  const entries = Object.entries(tokenRecords).filter(([, record]) =>
+    record && typeof record.token === "string" && record.token.length > 30
+  );
+  let delivered = 0;
+  let failed = 0;
   for (let i = 0; i < entries.length; i += 40) {
-    await Promise.all(entries.slice(i, i + 40).map(async ([key, record]) => {
-      if (!record || typeof record.token !== "string") return;
+    const results = await Promise.all(entries.slice(i, i + 40).map(async ([key, record]) => {
       try {
         const result = await sendFcmMessage(env, record.token, { title, message }, {
           notificationId, title, message, type, targetMenu, psj_target_menu: targetMenu, createdAt: String(timestamp)
         });
         if (result.invalid) await dbDelete(env, "deviceTokens/" + uid + "/" + key);
+        return result.ok;
       } catch (error) {
         console.error("FCM notification send failed:", error.message);
+        return false;
       }
     }));
+    delivered += results.filter(Boolean).length;
+    failed += results.filter(value => !value).length;
   }
+  return {
+    duplicate: false,
+    stored: true,
+    devicesAttempted: entries.length,
+    devicesDelivered: delivered,
+    devicesFailed: failed,
+    pushStatus: entries.length === 0 ? "no_registered_devices" : failed > 0 ? "partial" : "sent"
+  };
 }
-
 async function notifyActiveAdmins(env, title, message, type, targetMenu, eventKey, createdBy) {
   const accounts = await dbGet(env, "accounts") || {};
   const admins = Object.entries(accounts).filter(([, account]) =>
