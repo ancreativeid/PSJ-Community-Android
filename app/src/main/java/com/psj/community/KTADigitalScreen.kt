@@ -67,11 +67,23 @@ fun KTADigitalScreen(
         mutableStateOf<Bitmap?>(null)
     }
 
+    var officialBackPhoto by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+
     var selectedPhoto by remember {
         mutableStateOf<Bitmap?>(null)
     }
 
+    var selectedBackPhoto by remember {
+        mutableStateOf<Bitmap?>(null)
+    }
+
     var selectedUri by remember {
+        mutableStateOf<Uri?>(null)
+    }
+
+    var selectedBackUri by remember {
         mutableStateOf<Uri?>(null)
     }
 
@@ -138,6 +150,33 @@ fun KTADigitalScreen(
                 null
             }
 
+            val backPhotoUrl = database
+                .child("members")
+                .child("active")
+                .child(account.memberId)
+                .child("photoBackUrl")
+                .get()
+                .awaitKta()
+                .getValue(String::class.java)
+                .orEmpty()
+
+            officialBackPhoto = if (backPhotoUrl.isNotBlank()) {
+                withContext(Dispatchers.IO) {
+                    try {
+                        URL(backPhotoUrl).openConnection().apply {
+                            connectTimeout = 15000
+                            readTimeout = 15000
+                        }.getInputStream().use {
+                            BitmapFactory.decodeStream(it)
+                        }
+                    } catch (_: Exception) {
+                        null
+                    }
+                }
+            } else {
+                null
+            }
+
             message = if (officialPhoto == null) {
                 "Belum ada foto KTA resmi."
             } else {
@@ -185,6 +224,39 @@ fun KTADigitalScreen(
                         message = "Foto tidak dapat dibuka."
                     }
 
+                    loadingPhoto = false
+                }
+            }
+        }
+
+    // PILIH FOTO TAMPAK BELAKANG DARI GALLERY
+    val backGalleryLauncher =
+        rememberLauncherForActivityResult(
+            ActivityResultContracts.GetContent()
+        ) { uri: Uri? ->
+            if (uri != null) {
+                scope.launch {
+                    loadingPhoto = true
+                    selectedBackPhoto = null
+                    selectedBackUri = null
+                    submissionSent = false
+                    message = "Memuat foto tampak belakang..."
+                    val bitmap = withContext(Dispatchers.IO) {
+                        try {
+                            context.contentResolver.openInputStream(uri)?.use {
+                                BitmapFactory.decodeStream(it)
+                            }
+                        } catch (_: Exception) {
+                            null
+                        }
+                    }
+                    if (bitmap != null) {
+                        selectedBackPhoto = bitmap
+                        selectedBackUri = uri
+                        message = "Foto belakang berhasil dipilih. Periksa pratinjau, lalu kirim pengajuan."
+                    } else {
+                        message = "Foto belakang tidak dapat dibuka."
+                    }
                     loadingPhoto = false
                 }
             }
@@ -276,41 +348,65 @@ fun KTADigitalScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            // KARTU KTA PORTRAIT
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.78f)
-                    .aspectRatio(54f / 85.6f)
-                    .border(
-                        1.dp,
-                        Color(0xFFF7C7D7),
-                        RoundedCornerShape(12.dp)
-                    ),
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                shadowElevation = 7.dp
+            // DUA SISI KTA: DEPAN DAN BELAKANG, BERDAMPINGAN
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                val displayPhoto = selectedPhoto ?: officialPhoto
+                val frontDisplayPhoto = selectedPhoto ?: officialPhoto
+                val backDisplayPhoto = selectedBackPhoto ?: officialBackPhoto
 
-                if (displayPhoto != null) {
-                    Image(
-                        bitmap = displayPhoto.asImageBitmap(),
-                        contentDescription = "Foto KTA",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
+                listOf(
+                    "TAMPAK DEPAN" to frontDisplayPhoto,
+                    "TAMPAK BELAKANG" to backDisplayPhoto
+                ).forEach { (label, photo) ->
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            "FOTO KTA",
-                            color = Color.LightGray,
-                            fontSize = 14.sp
+                            label,
+                            color = Color(0xFF171317),
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
                         )
+                        Spacer(Modifier.height(6.dp))
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .aspectRatio(54f / 85.6f)
+                                .border(
+                                    1.dp,
+                                    Color(0xFFF7C7D7),
+                                    RoundedCornerShape(12.dp)
+                                ),
+                            shape = RoundedCornerShape(12.dp),
+                            color = Color.White,
+                            shadowElevation = 7.dp
+                        ) {
+                            if (photo != null) {
+                                Image(
+                                    bitmap = photo.asImageBitmap(),
+                                    contentDescription = label,
+                                    modifier = Modifier.fillMaxSize(),
+                                    contentScale = ContentScale.Crop
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(Color.White),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        "FOTO KTA",
+                                        color = Color.LightGray,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -359,32 +455,38 @@ fun KTADigitalScreen(
                 Spacer(Modifier.height(12.dp))
             }
 
+            // DUA TEMPAT GALLERY, TANPA MENGUBAH TOMBOL AKSI LAIN
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Button(
+                    onClick = { galleryLauncher.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !loadingPhoto && !submitting && !sharing && !savingPdf,
+                    colors = ButtonDefaults.buttonColors(containerColor = KtaBlue),
+                    contentPadding = PaddingValues(4.dp)
+                ) {
+                    Text("GALLERY DEPAN", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+                Button(
+                    onClick = { backGalleryLauncher.launch("image/*") },
+                    modifier = Modifier.weight(1f),
+                    enabled = !loadingPhoto && !submitting && !sharing && !savingPdf,
+                    colors = ButtonDefaults.buttonColors(containerColor = KtaBlue),
+                    contentPadding = PaddingValues(4.dp)
+                ) {
+                    Text("GALLERY BELAKANG", fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+
             // TOMBOL GALLERY, WA, PDF
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-
-                Button(
-                    onClick = {
-                        galleryLauncher.launch("image/*")
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = !loadingPhoto &&
-                        !submitting &&
-                        !sharing &&
-                        !savingPdf,
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = KtaBlue
-                    ),
-                    contentPadding = PaddingValues(4.dp)
-                ) {
-                    Text(
-                        "GALLERY",
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
 
                 Button(
                     onClick = {
@@ -519,7 +621,7 @@ fun KTADigitalScreen(
                                     )
                                 }
 
-                                // UPLOAD FOTO KE CLOUDINARY
+                                // UPLOAD FOTO DEPAN DAN BELAKANG JIKA DIPILIH
                                 val uploadedUrl =
                                     CloudinaryUploader.uploadImage(
                                         context.contentResolver,
@@ -527,9 +629,19 @@ fun KTADigitalScreen(
                                     )
 
                                 if (uploadedUrl.isBlank()) {
-                                    throw Exception(
-                                        "URL foto dari Cloudinary kosong."
-                                    )
+                                    throw Exception("URL foto depan dari Cloudinary kosong.")
+                                }
+
+                                val backPhotoUri = selectedBackUri
+                                val uploadedBackUrl = if (backPhotoUri != null) {
+                                    CloudinaryUploader.uploadImage(
+                                        context.contentResolver,
+                                        backPhotoUri
+                                    ).also {
+                                        if (it.isBlank()) throw Exception("URL foto belakang dari Cloudinary kosong.")
+                                    }
+                                } else {
+                                    null
                                 }
 
                                 // DATA PENGAJUAN
@@ -540,9 +652,12 @@ fun KTADigitalScreen(
                                     "requestedBy" to uid,
                                     "requestedAt" to ServerValue.TIMESTAMP,
                                     "status" to "pending",
-                                    "changes" to mapOf(
-                                        "photoUrl" to uploadedUrl
-                                    )
+                                    "changes" to buildMap {
+                                        put("photoUrl", uploadedUrl)
+                                        if (uploadedBackUrl != null) {
+                                            put("photoBackUrl", uploadedBackUrl)
+                                        }
+                                    }
                                 )
 
                                 // SIMPAN PENGAJUAN KE FIREBASE
