@@ -2747,6 +2747,19 @@ async function submitResignation(env, body, request) {
         }
         throw writeError;
       }
+      try {
+        await notifyActiveAdmins(
+          env,
+          "Pengajuan Pengunduran Diri Anggota",
+          cleanString(item.memberName || memberId, 120) + " mengajukan pengunduran diri dan menunggu verifikasi.",
+          "membership",
+          "Pengunduran Diri",
+          "resignation-submitted-" + requestId,
+          user.uid
+        );
+      } catch (notificationError) {
+        console.error("Resignation submission notification failed:", notificationError.message);
+      }
       return success({
         message: "Pengajuan pengunduran diri berhasil dikirim dan menunggu verifikasi Admin.",
         requestId,
@@ -3131,8 +3144,13 @@ async function dispatchPSJNotification(env, request, body) {
   }
 
   const isAdmin = role === "admin" || role === "super_admin";
-  if (!isAdmin && !(type === "urc" && audience === "admins")) {
-    return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC kepada Admin.", 403);
+  const isOwnProfileSubmission =
+    type === "profile" &&
+    audience === "admins" &&
+    validMemberId(targetMemberId) &&
+    normalizeMemberId(account.memberId) === targetMemberId;
+  if (!isAdmin && !(type === "urc" && audience === "admins") && !isOwnProfileSubmission) {
+    return failure("Anggota hanya dapat mengirim pemberitahuan laporan URC atau pengajuan profil miliknya kepada Admin.", 403);
   }
   if (audience === "member" && (!isAdmin || !validMemberId(targetMemberId))) {
     return failure("ID anggota tujuan notifikasi tidak valid.", 403);
