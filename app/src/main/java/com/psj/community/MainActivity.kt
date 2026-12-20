@@ -947,10 +947,39 @@ fun DashboardScreen(
     val slides = dashboardDocumentations
 
     val slideScrollState = rememberScrollState()
+    val financeScrollState = rememberScrollState()
+
+    // Dokumentasi bergeser otomatis setiap 5 detik; tetap mendukung geser manual.
+    LaunchedEffect(selectedMenu, slides.size) {
+        if (selectedMenu != "Beranda" || slides.size < 2) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            val nextPosition = if (slideScrollState.value >= slideScrollState.maxValue - 8) {
+                0
+            } else {
+                (slideScrollState.value + 302).coerceAtMost(slideScrollState.maxValue)
+            }
+            slideScrollState.animateScrollTo(nextPosition)
+        }
+    }
 
     LaunchedEffect(slideScrollState.value, slides.size) {
         currentSlide = if (slides.isEmpty()) 0 else {
             ((slideScrollState.value + 151) / 302).coerceIn(0, slides.lastIndex)
+        }
+    }
+
+    // Kartu ringkasan keuangan juga bergantian setiap 5 detik.
+    LaunchedEffect(selectedMenu) {
+        if (selectedMenu != "Beranda") return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5_000)
+            val nextPosition = if (financeScrollState.value >= financeScrollState.maxValue - 8) {
+                0
+            } else {
+                (financeScrollState.value + 300).coerceAtMost(financeScrollState.maxValue)
+            }
+            financeScrollState.animateScrollTo(nextPosition)
         }
     }
 
@@ -1646,7 +1675,7 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
+                            .horizontalScroll(financeScrollState),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         KasDashboardCard(
@@ -2212,7 +2241,7 @@ fun KasDashboardCard(
     icon: String
 ) {
     Surface(
-        modifier = Modifier.width(165.dp),
+        modifier = Modifier.width(280.dp),
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
         shadowElevation = 3.dp
