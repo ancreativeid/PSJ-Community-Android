@@ -37,13 +37,6 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import kotlinx.coroutines.launch
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import com.psj.community.data.repository.PSJResignationRepository
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-import kotlinx.coroutines.launch
 import com.psj.community.data.repository.PSJResignationRepository
 
 private const val PSJ_DATABASE_URL =
@@ -804,7 +797,7 @@ fun MemberListScreen(
                                 }) {
                                     Text("KELUARKAN", color = Color(0xFFB3261E), fontWeight = FontWeight.Bold)
                                 }
-TextButton(
+                                TextButton(
                                     onClick = {
                                         showEditProfile = true
                                     }
