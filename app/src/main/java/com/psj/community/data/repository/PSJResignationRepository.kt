@@ -129,6 +129,48 @@ class PSJResignationRepository {
         Result.failure(e)
     }
 
+    suspend fun submitAdminMemberRemoval(
+        memberId: String,
+        memberName: String,
+        effectiveDate: String,
+        reason: String,
+        description: String = ""
+    ): Result<String> = try {
+        if (memberId.isBlank() || reason.trim().length < 5) throw Exception("Data pengeluaran anggota tidak lengkap.")
+        val user = FirebaseAuth.getInstance().currentUser ?: throw Exception("Silakan login kembali.")
+        val token = user.getIdToken(false).await().token ?: throw Exception("Token login tidak tersedia.")
+        withContext(Dispatchers.IO) {
+            val connection = URL("https://psj-community-api-v2.ancreative-id.workers.dev").openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $token")
+                val body = JSONObject().apply {
+                    put("action", "submitAdminMemberRemoval")
+                    put("memberId", memberId)
+                    put("memberName", memberName)
+                    put("resignationDate", effectiveDate)
+                    put("reason", reason.trim())
+                    put("description", description.trim())
+                }
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                val json = try { JSONObject(response) } catch (_: Exception) { throw Exception("Respons Worker tidak valid.") }
+                if (code !in 200..299 || !json.optBoolean("success", false)) {
+                    throw Exception(json.optString("message", "Pengajuan pengeluaran gagal."))
+                }
+                val id = json.optString("requestId")
+                if (id.isBlank()) throw Exception("ID pengajuan tidak diterima.")
+                id
+            } finally { connection.disconnect() }
+        }.let { Result.success(it) }
+    } catch (e: Exception) { Result.failure(e) }
+
     suspend fun verifyByAdmin(requestId: String, approved: Boolean, note: String = ""): Result<Boolean> = try {
         if (requestId.isBlank()) throw Exception("ID pengajuan tidak valid")
         callWorker("verifyResignationByAdmin", requestId, approved, note)
