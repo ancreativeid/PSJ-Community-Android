@@ -483,8 +483,14 @@ fun RegistrationApprovalScreen(
                                         registrationId = registration.id,
                                         approved = true,
                                         note = note
-                                    ).map {
-                                        "Pendaftaran berhasil disetujui."
+                                    ).map { emailSent ->
+                                        if (registration.requestType == "legacy_activation" && !emailSent) {
+                                            "AKUN PSJ BERHASIL DIAKTIFKAN, tetapi email pembuatan password GAGAL dikirim. Periksa konfigurasi email Worker sebelum anggota mencoba login."
+                                        } else if (registration.requestType == "legacy_activation") {
+                                            "BERHASIL! Akun ${registration.memberId} telah diaktifkan dan email pembuatan password berhasil dikirim ke ${registration.email}."
+                                        } else {
+                                            "Pendaftaran berhasil disetujui."
+                                        }
                                     }
                                 }
 
