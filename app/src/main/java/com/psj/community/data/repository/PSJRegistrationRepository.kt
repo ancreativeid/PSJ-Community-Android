@@ -22,9 +22,26 @@ class PSJRegistrationRepository {
     private suspend fun callWorker(requestBody: JSONObject): JSONObject {
         val user = FirebaseAuth.getInstance().currentUser
             ?: throw Exception("Silakan login kembali.")
-        val tokenResult = user.getIdToken(true).await()
+        // Coba perbarui token terlebih dahulu. Jika refresh ditolak sementara
+        // sesi masih memiliki token tersimpan, gunakan token sesi tersebut sebagai
+        // fallback; Worker tetap memverifikasi token langsung ke Firebase Auth.
+        val tokenResult = try {
+            user.getIdToken(true).await()
+        } catch (refreshError: Exception) {
+            try {
+                user.getIdToken(false).await()
+            } catch (cachedTokenError: Exception) {
+                val detail = cachedTokenError.localizedMessage
+                    ?: refreshError.localizedMessage
+                    ?: "alasan tidak tersedia"
+                throw Exception(
+                    "Gagal mengambil token Firebase dari sesi Super Admin: $detail. Silakan login ulang.",
+                    cachedTokenError
+                )
+            }
+        }
         val idToken = tokenResult.token?.trim()?.takeIf { it.isNotEmpty() }
-            ?: throw Exception("Token login Super Admin kosong. Silakan login ulang sebelum menyetujui anggota.")
+            ?: throw Exception("Firebase tidak memberikan ID token untuk sesi Super Admin. Silakan login ulang sebelum menyetujui anggota.")
 
         // Kirim token melalui header dan body agar tetap terbaca jika proxy/perantara
         // menghapus header Authorization sebelum request mencapai Cloudflare Worker.
