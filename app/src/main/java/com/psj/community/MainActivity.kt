@@ -829,6 +829,7 @@ fun DashboardScreen(
     var unreadNotificationCount by remember { mutableIntStateOf(0) }
     val notificationRepository = remember { PSJNotificationRepository() }
     var currentSlide by remember { mutableStateOf(0) }
+    var financeSlide by remember { mutableStateOf(0) }
     var dashboardDocumentations by remember { mutableStateOf<List<PSJDocumentation>>(emptyList()) }
     val documentationRepository = remember { PSJDocumentationRepository() }
 
@@ -950,10 +951,37 @@ fun DashboardScreen(
 
     val slideCount = dashboardDocumentations.size.coerceAtLeast(1)
     val slideScrollState = rememberScrollState()
+    val financeScrollState = rememberScrollState()
+    val financeSlideCount = 3
 
     LaunchedEffect(slideScrollState.value, slideCount) {
         currentSlide = ((slideScrollState.value + 151) / 302)
             .coerceIn(0, slideCount - 1)
+    }
+
+    LaunchedEffect(financeScrollState.value) {
+        financeSlide = ((financeScrollState.value + 151) / 302)
+            .coerceIn(0, financeSlideCount - 1)
+    }
+
+    // Kedua carousel bergerak otomatis setiap 5 detik saat Beranda terbuka.
+    // Perhitungan posisi memakai scroll aktual agar swipe manual tetap sinkron.
+    LaunchedEffect(selectedMenu, slideCount) {
+        if (selectedMenu != "Beranda" || slideCount <= 1) return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5000)
+            val next = (((slideScrollState.value + 151) / 302) + 1) % slideCount
+            slideScrollState.animateScrollTo(next * 302)
+        }
+    }
+
+    LaunchedEffect(selectedMenu) {
+        if (selectedMenu != "Beranda") return@LaunchedEffect
+        while (true) {
+            kotlinx.coroutines.delay(5000)
+            val next = (((financeScrollState.value + 151) / 302) + 1) % financeSlideCount
+            financeScrollState.animateScrollTo(next * 302)
+        }
     }
 
     ModalNavigationDrawer(
@@ -1661,26 +1689,53 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            .horizontalScroll(financeScrollState),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         KasDashboardCard(
                             "KAS BULANAN",
                             if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["bulanan"] ?: 0L),
-                            "💰"
+                            "💰",
+                            width = 290.dp
                         )
 
                         KasDashboardCard(
                             "KAS ANNIVERSARY",
                             if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["anniversary"] ?: 0L),
-                            "🎉"
+                            "🎉",
+                            width = 290.dp
                         )
 
                         KasDashboardCard(
                             "KAS SOLIDARITAS",
                             if (kasLoading) "Memuat..." else "Rp" + java.text.NumberFormat.getNumberInstance(Locale("id", "ID")).format(kasSummary["solidaritas"] ?: 0L),
-                            "🤝"
+                            "🤝",
+                            width = 290.dp
                         )
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.Center
+                    ) {
+                        repeat(financeSlideCount) { index ->
+                            Box(
+                                modifier = Modifier
+                                    .padding(horizontal = 4.dp)
+                                    .size(if (financeSlide == index) 10.dp else 7.dp)
+                                    .background(
+                                        if (financeSlide == index) PSJBlue else Color.LightGray,
+                                        CircleShape
+                                    )
+                                    .clickable {
+                                        financeSlide = index
+                                        scope.launch {
+                                            financeScrollState.animateScrollTo(index * 302)
+                                        }
+                                    }
+                            )
+                        }
                     }
 
                     Spacer(Modifier.height(24.dp))
@@ -2224,10 +2279,11 @@ fun DrawerDivider() {
 fun KasDashboardCard(
     title: String,
     amount: String,
-    icon: String
+    icon: String,
+    width: androidx.compose.ui.unit.Dp = 165.dp
 ) {
     Surface(
-        modifier = Modifier.width(165.dp),
+        modifier = Modifier.width(width),
         shape = RoundedCornerShape(16.dp),
         color = Color.White,
         shadowElevation = 3.dp
