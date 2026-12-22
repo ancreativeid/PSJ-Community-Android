@@ -838,17 +838,18 @@ async function verifyUserToken(env, request, body = {}) {
     body?.idToken || body?.id_token || body?.token || "",
     10000
   );
-  const tokenSource = bearerToken
-    ? "Authorization"
-    : customHeaderToken
-      ? "X-Firebase-ID-Token"
-      : bodyToken
-        ? "JSON-body"
-        : "none";
-  const idToken = bearerToken || customHeaderToken || bodyToken;
+  // Periksa setiap jalur secara mandiri. Jangan biarkan header Authorization
+  // yang kosong/rusak menghalangi token valid dari header cadangan atau JSON body.
+  const tokenCandidates = [
+    { source: "Authorization", token: bearerToken },
+    { source: "X-Firebase-ID-Token", token: customHeaderToken },
+    { source: "JSON-body", token: bodyToken }
+  ].filter((candidate, index, all) =>
+    candidate.token &&
+    all.findIndex(item => item.token === candidate.token) === index
+  );
 
-  if (!idToken) {
-    // Diagnostic only reports presence/absence; never log or return token contents.
+  if (tokenCandidates.length === 0) {
     const bodyKeys = body && typeof body === "object"
       ? Object.keys(body).filter(key => /token/i.test(key)).join(",") || "none"
       : "unavailable";
@@ -861,38 +862,50 @@ async function verifyUserToken(env, request, body = {}) {
     throw error;
   }
 
-  let result;
-  try {
-    result = await lookupIdToken(env, idToken);
-  } catch (lookupError) {
+  let verifiedUser = null;
+  let lastLookupError = null;
+  let acceptedSource = "";
+  for (const candidate of tokenCandidates) {
+    try {
+      const result = await lookupIdToken(env, candidate.token);
+      const user = result.users?.[0];
+      if (user && !user.disabled) {
+        verifiedUser = user;
+        acceptedSource = candidate.source;
+        break;
+      }
+      lastLookupError = new Error("Sesi login tidak valid.");
+      lastLookupError.status = 401;
+    } catch (lookupError) {
+      lastLookupError = lookupError;
+    }
+  }
+
+  if (!verifiedUser) {
     const firebaseCode = cleanString(
-      lookupError.firebaseCode || lookupError.message || "unknown",
+      lastLookupError?.firebaseCode || lastLookupError?.message || "unknown",
       100
     );
     if (firebaseCode.toUpperCase().includes("MISSING_ID_TOKEN")) {
       const error = new Error(
-        "FIREBASE_AUTH_TOKEN_DIAGNOSTIC | source=" + tokenSource +
-        " | tokenLength=" + idToken.length +
+        "FIREBASE_AUTH_TOKEN_DIAGNOSTIC | sources=" +
+        tokenCandidates.map(item => item.source).join(",") +
+        " | tokenLength=" + tokenCandidates[0].token.length +
         " | firebaseCode=" + firebaseCode
       );
       error.status = 401;
       throw error;
     }
-    throw lookupError;
-  }
-
-  const user = result.users?.[0];
-
-  if (!user || user.disabled) {
+    if (lastLookupError) throw lastLookupError;
     const error = new Error("Sesi login tidak valid.");
     error.status = 401;
     throw error;
   }
 
   return {
-    uid: user.localId,
-    email: user.email || "",
-    idToken
+    uid: verifiedUser.localId,
+    email: verifiedUser.email || "",
+    idToken: tokenCandidates.find(item => item.source === acceptedSource)?.token || tokenCandidates[0].token
   };
 }
 
