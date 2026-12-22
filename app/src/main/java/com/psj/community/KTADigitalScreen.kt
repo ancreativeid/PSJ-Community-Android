@@ -276,41 +276,87 @@ fun KTADigitalScreen(
 
             Spacer(Modifier.height(18.dp))
 
-            // KARTU KTA PORTRAIT
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.78f)
-                    .aspectRatio(54f / 85.6f)
-                    .border(
-                        1.dp,
-                        Color(0xFFF7C7D7),
-                        RoundedCornerShape(12.dp)
-                    ),
-                shape = RoundedCornerShape(12.dp),
-                color = Color.White,
-                shadowElevation = 7.dp
+            // DUA SISI KTA: DEPAN DAN BELAKANG
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.Top
             ) {
                 val displayPhoto = selectedPhoto ?: officialPhoto
 
-                if (displayPhoto != null) {
-                    Image(
-                        bitmap = displayPhoto.asImageBitmap(),
-                        contentDescription = "Foto KTA",
-                        modifier = Modifier.fillMaxSize(),
-                        contentScale = ContentScale.Crop
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .background(Color.White),
-                        contentAlignment = Alignment.Center
+                Surface(
+                    modifier = Modifier.weight(1f).aspectRatio(1.586f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color.White,
+                    shadowElevation = 5.dp
+                ) {
+                    Column(Modifier.fillMaxSize()) {
+                        Column(
+                            Modifier.fillMaxWidth().background(Color(0xFF123B70)).padding(6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text("PSJ COMMUNITY", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                            Text("KARTU TANDA ANGGOTA", color = Color(0xFFFFD66B), fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                        }
+                        Row(
+                            Modifier.weight(1f).fillMaxWidth().padding(7.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Surface(
+                                Modifier.weight(0.78f).fillMaxHeight(0.88f),
+                                shape = RoundedCornerShape(5.dp),
+                                color = Color(0xFFEAF0F7)
+                            ) {
+                                if (displayPhoto != null) {
+                                    Image(displayPhoto.asImageBitmap(), "Foto anggota KTA", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                                } else {
+                                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                        Text("FOTO", fontSize = 8.sp, color = Color.Gray)
+                                    }
+                                }
+                            }
+                            Spacer(Modifier.width(6.dp))
+                            Column(Modifier.weight(1.22f), verticalArrangement = Arrangement.Center) {
+                                Text("ID ANGGOTA", fontSize = 6.sp, color = Color.Gray)
+                                Text(account.memberId.ifBlank { "-" }, fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF123B70))
+                                Spacer(Modifier.height(5.dp))
+                                Text("NAMA", fontSize = 6.sp, color = Color.Gray)
+                                Text(account.displayName.ifBlank { "ANGGOTA PSJ" }, fontSize = 8.sp, fontWeight = FontWeight.Bold, color = Color(0xFF202A38), maxLines = 2)
+                                Spacer(Modifier.height(5.dp))
+                                Text("JABATAN", fontSize = 6.sp, color = Color.Gray)
+                                Text(account.role.replace("_", " ").uppercase().ifBlank { "ANGGOTA" }, fontSize = 7.sp, fontWeight = FontWeight.Bold, color = Color(0xFFB3261E), maxLines = 2)
+                            }
+                        }
+                        Box(Modifier.fillMaxWidth().background(Color(0xFFB3261E)).padding(vertical = 3.dp), contentAlignment = Alignment.Center) {
+                            Text("SOLID • PROFESIONAL • MAJU", color = Color.White, fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                Surface(
+                    modifier = Modifier.weight(1f).aspectRatio(1.586f),
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFFF8FAFD),
+                    shadowElevation = 5.dp
+                ) {
+                    Column(
+                        Modifier.fillMaxSize().border(1.dp, Color(0xFFD7E0EC), RoundedCornerShape(10.dp)).padding(8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Text(
-                            "FOTO KTA",
-                            color = Color.LightGray,
-                            fontSize = 14.sp
+                        Text("PSJ COMMUNITY", color = Color(0xFF123B70), fontSize = 10.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(2.dp))
+                        Box(Modifier.fillMaxWidth().height(2.dp).background(Color(0xFFB3261E))
                         )
+                        Spacer(Modifier.height(5.dp))
+                        Text("IDENTITAS KEANGGOTAAN", color = Color(0xFFB3261E), fontSize = 7.sp, fontWeight = FontWeight.ExtraBold)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Kartu ini merupakan tanda pengenal anggota PSJ Community.", color = Color(0xFF26364A), fontSize = 7.sp, lineHeight = 9.sp)
+                        Spacer(Modifier.height(5.dp))
+                        Text("Gunakan kartu ini untuk keperluan kegiatan dan koordinasi internal PSJ.", color = Color(0xFF26364A), fontSize = 7.sp, lineHeight = 9.sp)
+                        Spacer(Modifier.weight(1f))
+                        Text("SOLID • INFO PERKOPIAN • BERINTEGRASI", color = Color(0xFF123B70), fontSize = 6.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(3.dp))
+                        Text("PENCARI SPXINSTANT SE-JABODETABEK", color = Color.Gray, fontSize = 5.sp, fontWeight = FontWeight.Bold)
                     }
                 }
             }
