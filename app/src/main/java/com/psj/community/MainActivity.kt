@@ -5,6 +5,8 @@ package com.psj.community
 import coil.compose.AsyncImage
 import androidx.compose.ui.layout.ContentScale
 import com.psj.community.data.model.PSJEvent
+import com.psj.community.data.model.PSJDocumentation
+import com.psj.community.data.repository.PSJDocumentationRepository
 import com.psj.community.data.repository.PSJEventRepository
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -827,6 +829,8 @@ fun DashboardScreen(
     var unreadNotificationCount by remember { mutableIntStateOf(0) }
     val notificationRepository = remember { PSJNotificationRepository() }
     var currentSlide by remember { mutableStateOf(0) }
+    var dashboardDocumentations by remember { mutableStateOf<List<PSJDocumentation>>(emptyList()) }
+    val documentationRepository = remember { PSJDocumentationRepository() }
 
     val currentUid = FirebaseAuth.getInstance().currentUser?.uid.orEmpty()
 
@@ -935,17 +939,21 @@ fun DashboardScreen(
         }
     }
 
-    val slides = listOf(
-        "DOKUMENTASI KOPDAR PSJ",
-        "KEGIATAN KELUARGA BESAR PSJ",
-        "MOMEN KEBERSAMAAN PSJ"
-    )
+    // Dashboard memakai sumber data yang sama dengan menu Dokumentasi.
+    LaunchedEffect(selectedMenu) {
+        if (selectedMenu == "Beranda") {
+            documentationRepository.getDocumentations().onSuccess { items ->
+                dashboardDocumentations = items
+            }
+        }
+    }
 
+    val slideCount = dashboardDocumentations.size.coerceAtLeast(1)
     val slideScrollState = rememberScrollState()
 
-    LaunchedEffect(slideScrollState.value) {
+    LaunchedEffect(slideScrollState.value, slideCount) {
         currentSlide = ((slideScrollState.value + 151) / 302)
-            .coerceIn(0, slides.lastIndex)
+            .coerceIn(0, slideCount - 1)
     }
 
     ModalNavigationDrawer(
@@ -1513,7 +1521,7 @@ fun DashboardScreen(
 
                     Spacer(Modifier.height(18.dp))
 
-                    // SLIDE DOKUMENTASI
+                    // SLIDE DOKUMENTASI: tampilkan foto asli dari Firebase.
                     Text(
                         "Dokumentasi Kegiatan",
                         color = PSJDark,
@@ -1529,60 +1537,83 @@ fun DashboardScreen(
                             .horizontalScroll(slideScrollState),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        slides.forEachIndexed { index, title ->
+                        if (dashboardDocumentations.isEmpty()) {
                             Surface(
-                                modifier = Modifier
-                                    .width(290.dp)
-                                    .height(165.dp)
-                                    .clickable {
-                                        currentSlide = index
-                                        scope.launch {
-                                            slideScrollState.animateScrollTo(
-                                                index * 302
-                                            )
-                                        }
-                                    },
+                                modifier = Modifier.width(290.dp).height(165.dp),
                                 shape = RoundedCornerShape(18.dp),
-                                color = PSJBlue,
-                                shadowElevation = 4.dp
+                                color = PSJBlue
                             ) {
                                 Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(
-                                            Brush.verticalGradient(
-                                                listOf(
-                                                    PSJBlue,
-                                                    PSJDark
-                                                )
-                                            )
-                                        ),
+                                    modifier = Modifier.background(
+                                        Brush.verticalGradient(listOf(PSJBlue, PSJDark))
+                                    ),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Column(
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
+                                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                        Text("📸", fontSize = 38.sp)
+                                        Spacer(Modifier.height(8.dp))
                                         Text(
-                                            "📸",
-                                            fontSize = 38.sp
-                                        )
-
-                                        Spacer(Modifier.height(10.dp))
-
-                                        Text(
-                                            title,
+                                            "Belum ada dokumentasi",
                                             color = Color.White,
-                                            fontSize = 14.sp,
-                                            fontWeight = FontWeight.ExtraBold,
-                                            textAlign = TextAlign.Center
+                                            fontWeight = FontWeight.Bold
                                         )
-
-                                        Text(
-                                            "Foto kegiatan PSJ",
-                                            color = Color.White,
-                                            fontSize = 11.sp
+                                        Text("Album kegiatan PSJ akan tampil di sini", color = Color.White, fontSize = 10.sp)
+                                    }
+                                }
+                            }
+                        } else {
+                            dashboardDocumentations.forEachIndexed { index, item ->
+                                val coverUrl = listOf(item.photo1Url, item.photo2Url, item.photo3Url)
+                                    .firstOrNull { it.isNotBlank() }.orEmpty()
+                                Surface(
+                                    modifier = Modifier
+                                        .width(290.dp)
+                                        .height(165.dp)
+                                        .clickable { selectedMenu = "Dokumentasi" },
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = PSJBlue,
+                                    shadowElevation = 4.dp
+                                ) {
+                                    Box(Modifier.fillMaxSize()) {
+                                        if (coverUrl.isNotBlank()) {
+                                            AsyncImage(
+                                                model = coverUrl,
+                                                contentDescription = "Dokumentasi ${item.eventName.ifBlank { item.title }}",
+                                                modifier = Modifier.fillMaxSize(),
+                                                contentScale = ContentScale.Crop
+                                            )
+                                        } else {
+                                            Box(
+                                                Modifier.fillMaxSize().background(
+                                                    Brush.verticalGradient(listOf(PSJBlue, PSJDark))
+                                                )
+                                            )
+                                        }
+                                        Box(
+                                            Modifier.fillMaxSize().background(
+                                                Brush.verticalGradient(
+                                                    listOf(Color.Transparent, Color.Black.copy(alpha = 0.78f))
+                                                )
+                                            )
                                         )
+                                        Column(
+                                            modifier = Modifier.align(Alignment.BottomStart).padding(14.dp)
+                                        ) {
+                                            Text(
+                                                item.eventName.ifBlank { item.title.ifBlank { "KEGIATAN PSJ" } },
+                                                color = Color.White,
+                                                fontSize = 14.sp,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                maxLines = 1
+                                            )
+                                            Text(
+                                                "${item.date}  •  ${item.location}",
+                                                color = Color.White,
+                                                fontSize = 10.sp,
+                                                maxLines = 1
+                                            )
+                                            Text("LIHAT DOKUMENTASI  ›", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                                        }
                                     }
                                 }
                             }
@@ -1591,32 +1622,24 @@ fun DashboardScreen(
 
                     Spacer(Modifier.height(10.dp))
 
-                    // INDIKATOR SLIDE
+                    // INDIKATOR SLIDE MENGIKUTI JUMLAH ALBUM.
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.Center
                     ) {
-                        slides.indices.forEach { index ->
+                        repeat(slideCount) { index ->
                             Box(
                                 modifier = Modifier
                                     .padding(horizontal = 4.dp)
-                                    .size(
-                                        if (currentSlide == index) 10.dp else 7.dp
-                                    )
+                                    .size(if (currentSlide == index) 10.dp else 7.dp)
                                     .background(
-                                        if (currentSlide == index) {
-                                            PSJBlue
-                                        } else {
-                                            Color.LightGray
-                                        },
+                                        if (currentSlide == index) PSJBlue else Color.LightGray,
                                         CircleShape
                                     )
                                     .clickable {
                                         currentSlide = index
                                         scope.launch {
-                                            slideScrollState.animateScrollTo(
-                                                index * 302
-                                            )
+                                            slideScrollState.animateScrollTo(index * 302)
                                         }
                                     }
                             )
