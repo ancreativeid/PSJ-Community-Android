@@ -3160,7 +3160,15 @@ async function handleRequest(request, env) {
           : knownAuthMessage
             ? knownAuthMessage
             : error.message.startsWith("Firebase database request gagal")
-              ? "Firebase Database gagal memproses data (HTTP " + error.status + "). Periksa aturan akses dan log Worker."
+              ? "Firebase Database gagal (HTTP " + error.status + "). Path: " +
+                (typeof error.firebasePath === "string"
+                  ? error.firebasePath.replace(/registrationRequests\\/[^/]+/g, "registrationRequests/[ID disamarkan]").slice(0, 100)
+                  : "tidak diketahui") +
+                ". Alasan: " +
+                String(error.firebaseReason || "tidak diberikan Firebase")
+                  .replace(/<[^>]*>/g, " ")
+                  .replace(/[\\r\\n\\t]+/g, " ")
+                  .slice(0, 140)
               : error.message && error.message !== "Internal Server Error"
                 ? error.message.slice(0, 220)
                 : "Permintaan gagal diproses. Silakan coba kembali.";
