@@ -265,7 +265,8 @@ async function getGoogleAccessToken(env) {
     scope:
       "https://www.googleapis.com/auth/userinfo.email " +
       "https://www.googleapis.com/auth/firebase.database " +
-      "https://www.googleapis.com/auth/firebase.messaging",
+      "https://www.googleapis.com/auth/firebase.messaging " +
+      "https://www.googleapis.com/auth/identitytoolkit",
     aud: GOOGLE_TOKEN_URL,
     iat: issuedAt,
     exp: issuedAt + 3600
@@ -588,11 +589,30 @@ async function createAuthUser(env, email) {
 // Find an existing Firebase Authentication identity by its exact email.
 // This does not modify Authentication or create/link an account.
 async function findAuthUserByEmail(env, email) {
-  const result = await identityRequest(
-    env,
-    "accounts:lookup",
-    { email: [normalizeEmail(email)] }
+  // Email-based account lookup is an administrative operation. Firebase
+  // requires a Google OAuth credential with firebaseauth.users.get for
+  // email[] queries; a public API key alone causes MISSING_ID_TOKEN.
+  const accessToken = await getGoogleAccessToken(env);
+  const response = await fetch(
+    IDENTITY_TOOLKIT + "/projects/" + encodeURIComponent(PROJECT_ID) + "/accounts:lookup",
+    {
+      method: "POST",
+      headers: {
+        "Authorization": "Bearer " + accessToken,
+        "Content-Type": "application/json"
+      },
+      body: JSON.stringify({ email: [normalizeEmail(email)] })
+    }
   );
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(
+      result?.error?.message || "Pemeriksaan email Firebase Authentication gagal."
+    );
+    error.status = response.status;
+    error.firebaseCode = result?.error?.message || "";
+    throw error;
+  }
   const matches = Array.isArray(result.users) ? result.users : [];
   const exact = matches.filter(user =>
     normalizeEmail(user.email) === normalizeEmail(email)
