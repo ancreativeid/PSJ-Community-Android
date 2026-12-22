@@ -838,6 +838,13 @@ async function verifyUserToken(env, request, body = {}) {
     body?.idToken || body?.id_token || body?.token || "",
     10000
   );
+  const tokenSource = bearerToken
+    ? "Authorization"
+    : customHeaderToken
+      ? "X-Firebase-ID-Token"
+      : bodyToken
+        ? "JSON-body"
+        : "none";
   const idToken = bearerToken || customHeaderToken || bodyToken;
 
   if (!idToken) {
@@ -854,7 +861,25 @@ async function verifyUserToken(env, request, body = {}) {
     throw error;
   }
 
-  const result = await lookupIdToken(env, idToken);
+  let result;
+  try {
+    result = await lookupIdToken(env, idToken);
+  } catch (lookupError) {
+    const firebaseCode = cleanString(
+      lookupError.firebaseCode || lookupError.message || "unknown",
+      100
+    );
+    if (firebaseCode.toUpperCase().includes("MISSING_ID_TOKEN")) {
+      const error = new Error(
+        "FIREBASE_AUTH_TOKEN_DIAGNOSTIC | source=" + tokenSource +
+        " | tokenLength=" + idToken.length +
+        " | firebaseCode=" + firebaseCode
+      );
+      error.status = 401;
+      throw error;
+    }
+    throw lookupError;
+  }
 
   const user = result.users?.[0];
 
@@ -3088,7 +3113,10 @@ async function handleRequest(request, env) {
         ". HTTP " + error.status +
         ". Alasan: " +
         (error.firebaseReason || "tidak diberikan Firebase")
-      : String(error.message || "").startsWith("MISSING_ID_TOKEN_DIAGNOSTIC |")
+      : (
+          String(error.message || "").startsWith("MISSING_ID_TOKEN_DIAGNOSTIC |") ||
+          String(error.message || "").startsWith("FIREBASE_AUTH_TOKEN_DIAGNOSTIC |")
+        )
         ? error.message.slice(0, 220)
         : error.status === 401
           ? "Sesi login tidak valid."
