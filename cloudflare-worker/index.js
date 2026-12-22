@@ -310,7 +310,8 @@ function dbUrl(path) {
     .map(encodeURIComponent)
     .join("/");
 
-  return DB_URL + (safePath ? "/" + safePath : "") + ".json";
+  // RTDB root harus memakai "/.json", bukan ".json" yang menempel pada hostname.
+  return DB_URL + "/" + (safePath ? safePath : "") + ".json";
 }
 
 async function dbRequest(
