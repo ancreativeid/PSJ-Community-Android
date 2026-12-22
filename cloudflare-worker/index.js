@@ -3162,12 +3162,12 @@ async function handleRequest(request, env) {
             : error.message.startsWith("Firebase database request gagal")
               ? "Firebase Database gagal (HTTP " + error.status + "). Path: " +
                 (typeof error.firebasePath === "string"
-                  ? error.firebasePath.replace(/registrationRequests\\/[^/]+/g, "registrationRequests/[ID disamarkan]").slice(0, 100)
+                  ? error.firebasePath.replace(/registrationRequests\/[^/]+/g, "registrationRequests/[ID disamarkan]").slice(0, 100)
                   : "tidak diketahui") +
                 ". Alasan: " +
                 String(error.firebaseReason || "tidak diberikan Firebase")
                   .replace(/<[^>]*>/g, " ")
-                  .replace(/[\\r\\n\\t]+/g, " ")
+                  .replace(/[\r\n\t]+/g, " ")
                   .slice(0, 140)
               : error.message && error.message !== "Internal Server Error"
                 ? error.message.slice(0, 220)
