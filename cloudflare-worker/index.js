@@ -3129,4 +3129,4 @@ export default {
   }
 };
 
-// Deployment trigger: publish the verified token-handling and registration approval flow.
+// Deployment trigger: force fresh publish and verify Super Admin token diagnostics (2026-12-22).
