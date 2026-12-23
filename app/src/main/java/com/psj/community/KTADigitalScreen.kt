@@ -7,6 +7,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
 import android.graphics.Paint
+import android.graphics.Rect
 import android.graphics.RectF
 import android.graphics.pdf.PdfDocument
 import android.net.Uri
@@ -638,13 +639,18 @@ private fun renderKtaCard(
         text("KARTU TANDA ANGGOTA", 275f, 165f, 23f, gold, true, true)
         if (photo != null) {
             val dst = RectF(65f, 225f, 485f, 560f)
-            val scale = maxOf(dst.width() / photo.width, dst.height() / photo.height)
-            val sw = photo.width * scale
-            val sh = photo.height * scale
-            val src = RectF((photo.width - dst.width()/scale)/2f, (photo.height - dst.height()/scale)/2f, (photo.width + dst.width()/scale)/2f, (photo.height + dst.height()/scale)/2f)
-            canvas.drawBitmap(photo, null, RectF(dst.left, dst.top, dst.left + sw, dst.top + sh), p)
-            canvas.save()
-            canvas.restore()
+            val targetRatio = dst.width() / dst.height()
+            val photoRatio = photo.width.toFloat() / photo.height.toFloat()
+            val src = if (photoRatio > targetRatio) {
+                val cropWidth = (photo.height * targetRatio).toInt()
+                val left = (photo.width - cropWidth) / 2
+                Rect(left, 0, left + cropWidth, photo.height)
+            } else {
+                val cropHeight = (photo.width / targetRatio).toInt()
+                val top = (photo.height - cropHeight) / 2
+                Rect(0, top, photo.width, top + cropHeight)
+            }
+            canvas.drawBitmap(photo, src, dst, p)
         } else {
             rect(0xFFEAF0F7.toInt(), 65f, 225f, 485f, 560f)
             text("FOTO", 275f, 410f, 35f, android.graphics.Color.GRAY, true, true)
