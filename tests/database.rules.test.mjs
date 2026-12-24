@@ -145,6 +145,32 @@ test("All active Admins can read and verify member registration; Super Admin ret
   }));
 });
 
+test("All active Admins can read and verify resignation requests; members cannot", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    await set(ref(context.database(), "resignationRequests/resign1"), {
+      id: "resign1", memberId: "PSJ-031", memberName: "Anggota Uji",
+      email: "uji@example.com", resignationDate: "2026-12-24",
+      reason: "Alasan pengunduran diri", description: "",
+      status: "pending_admin", adminNote: "", superAdminNote: "",
+      submittedAt: 1766200000000, verifiedAt: 0, decidedAt: 0,
+    });
+  });
+  const adminDb = dbFor(activeAdminUid);
+  await assertSucceeds(get(ref(adminDb, "resignationRequests")));
+  await assertSucceeds(update(ref(adminDb, "resignationRequests/resign1"), {
+    status: "pending_superadmin",
+    adminNote: "Data pengunduran diri telah diperiksa.",
+    verifiedAt: 1766200001000,
+  }));
+  await assertFails(get(ref(dbFor(memberUid), "resignationRequests")));
+  await assertFails(update(ref(dbFor(memberUid), "resignationRequests/resign1"), {
+    status: "pending_superadmin", adminNote: "Tidak diizinkan.", verifiedAt: 1766200002000,
+  }));
+  await assertSucceeds(update(ref(dbFor(superAdminUid), "resignationRequests/resign1"), {
+    status: "approved", superAdminNote: "Disetujui Super Admin.", decidedAt: 1766200003000,
+  }));
+});
+
 test("URC: active Admin and Super Admin can read all reports", async () => {
   await assertSucceeds(get(ref(dbFor(activeAdminUid), "emergencyReports")));
   await assertSucceeds(get(ref(dbFor(superAdminUid), "emergencyReports")));
