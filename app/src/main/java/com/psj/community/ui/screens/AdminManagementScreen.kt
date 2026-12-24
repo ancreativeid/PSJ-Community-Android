@@ -58,16 +58,15 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
         }
     }
 
-    // PSJ-006 adalah Admin khusus dan selalu dihitung dalam kuota,
-    // tetapi hak Admin-nya tidak boleh dicabut dari layar ini.
+    // Jumlah Admin tidak dibatasi; PSJ-006 tetap Admin khusus yang terlindungi.
     val adminCount = members.count { it.role.equals("admin", true) }
     Column(Modifier.fillMaxSize().background(AdminLight)) {
         Column(Modifier.fillMaxWidth().background(AdminBlue).padding(18.dp)) {
             Text("KELOLA ADMIN", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(5.dp))
-            Text("Pengaturan hak akses pengurus • Maksimal 5 Admin", color = Color.White, fontSize = 12.sp)
+            Text("Pengaturan hak akses pengurus • Jumlah Admin tidak dibatasi", color = Color.White, fontSize = 12.sp)
             Spacer(Modifier.height(12.dp))
-            Text("Admin aktif: $adminCount / 5", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text("Admin aktif: $adminCount", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.Bold)
         }
         Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onBack, modifier = Modifier.weight(1f)) { Text("KEMBALI") }
@@ -115,7 +114,7 @@ fun AdminManagementScreen(account: UserAccount, onBack: () -> Unit) {
                                 } else {
                                     Button(
                                         onClick = { confirmMember = member },
-                                        enabled = workingId.isBlank() && adminCount < 5
+                                        enabled = workingId.isBlank()
                                     ) { Text("JADIKAN ADMIN") }
                                 }
                             }
