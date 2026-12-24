@@ -102,6 +102,29 @@ test("Legacy activation: malformed IDs, altered status, and authenticated direct
   await assertFails(set(ref(guestDb, "registrationRequests/bad-status"), { ...valid, id: "bad-status", status: "approved" }));
   await assertFails(set(ref(dbFor(memberUid), "registrationRequests/member-write"), { ...valid, id: "member-write" }));
 });
+test("Member privacy: active members can read public profiles, but only active admins and Super Admin can read private profiles", async () => {
+  await testEnv.withSecurityRulesDisabled(async (context) => {
+    const db = context.database();
+    await set(ref(db, "members/active/PSJ-031"), {
+      id: "PSJ-031", name: "Anggota Uji", position: "Anggota", region: "Jakarta",
+      photoUrl: "https://example.invalid/photo.png", whatsapp: "08123456789",
+    });
+    await set(ref(db, "members/private/PSJ-031"), {
+      email: "uji@example.com", address: "Alamat privat", birthPlace: "Jakarta",
+      birthDate: "1990-01-01", gender: "Laki-laki",
+    });
+  });
+
+  await assertSucceeds(get(ref(dbFor(memberUid), "members/active")));
+  await assertSucceeds(get(ref(dbFor(activeAdminUid), "members/private/PSJ-031")));
+  await assertSucceeds(get(ref(dbFor(psj006Uid), "members/private")));
+  await assertSucceeds(get(ref(dbFor(superAdminUid), "members/private")));
+  await assertFails(get(ref(dbFor(memberUid), "members/private")));
+  await assertFails(get(ref(dbFor(inactiveUid), "members/private")));
+  await assertFails(set(ref(dbFor(activeAdminUid), "members/private/PSJ-031/email"), "changed@example.com"));
+  await assertFails(set(ref(dbFor(memberUid), "members/private/PSJ-031/address"), "Tidak boleh"));
+});
+
 test("All active Admins can manage documentation and events; members cannot", async () => {
   const adminDb = dbFor(activeAdminUid);
   await assertSucceeds(set(ref(adminDb, "documentation/doc1"), {
