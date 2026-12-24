@@ -167,8 +167,13 @@ fun ProfileApprovalScreen(
 
                 if (approved) {
                     val requestedEmail = item.changes["email"].orEmpty().trim()
-                    val currentEmail = database.child("members").child("private").child(item.memberId)
+                    val privateEmail = database.child("members").child("private").child(item.memberId)
                         .child("email").get().await().getValue(String::class.java).orEmpty().trim()
+                    val accountsSnapshot = database.child("accounts").get().await()
+                    val accountEmail = accountsSnapshot.children.firstOrNull {
+                        it.child("memberId").getValue(String::class.java) == item.memberId
+                    }?.child("email")?.getValue(String::class.java).orEmpty().trim()
+                    val currentEmail = privateEmail.ifBlank { accountEmail }
                     if (requestedEmail.isNotBlank() && !requestedEmail.equals(currentEmail, ignoreCase = true)) {
                         val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                             ?: throw Exception("Sesi Super Admin tidak ditemukan.")
