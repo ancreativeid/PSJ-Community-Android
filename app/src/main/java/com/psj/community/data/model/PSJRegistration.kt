@@ -29,5 +29,8 @@ data class PSJRegistration(
 
     val submittedAt: Long = 0L,
     val verifiedAt: Long = 0L,
-    val approvedAt: Long = 0L
+    val approvedAt: Long = 0L,
+    val superAdminDecision: String = "",
+    val superAdminApprovedBy: String = "",
+    val superAdminDecidedAt: Long = 0L
 )
