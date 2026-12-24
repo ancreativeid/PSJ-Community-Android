@@ -13,6 +13,7 @@ import android.graphics.pdf.PdfDocument
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.withContext
@@ -158,6 +159,8 @@ fun PSJApp(
 ) {
     var currentPage by remember { mutableStateOf(0) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
+    // Menyimpan asal halaman Pendaftaran Anggota agar tombol Kembali kembali ke konteks yang benar.
+    var registrationReturnToDashboard by remember { mutableStateOf(false) }
 
     val authRepository = remember { FirebaseAuthRepository() }
 
@@ -190,6 +193,7 @@ fun PSJApp(
                     currentPage = 3
                 },
                 onRegistration = {
+                    registrationReturnToDashboard = false
                     currentPage = 4
                 },
                 onLegacyActivation = {
@@ -209,16 +213,26 @@ fun PSJApp(
                         currentPage = 1
                     },
                     onRegistration = {
+                        registrationReturnToDashboard = true
                         currentPage = 4
                     }
                 )
             }
 
-            4 -> PSJRegistrationScreen(
-                onBack = {
-                    currentPage = 2
+            4 -> {
+                val returnFromRegistration = {
+                    currentPage = if (registrationReturnToDashboard && loggedInAccount != null) 3 else 2
+                    registrationReturnToDashboard = false
                 }
-            )
+                BackHandler {
+                    returnFromRegistration()
+                }
+                PSJRegistrationScreen(
+                    onBack = {
+                        returnFromRegistration()
+                    }
+                )
+            }
 
             5 -> LegacyActivationScreen(
                 onBack = {
