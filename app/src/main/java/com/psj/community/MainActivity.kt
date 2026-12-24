@@ -1573,14 +1573,14 @@ fun DashboardScreen(
                 ) {
                     Text(
                         "Selamat Datang 👋",
-                        color = PSJDark,
+                        color = if (darkMode) Color.White else PSJDark,
                         fontSize = 21.sp,
                         fontWeight = FontWeight.Bold
                     )
 
                     Text(
                         "Keluarga Besar PSJ - Pencari Spxinstant se-Jabodetabek",
-                        color = PSJMuted,
+                        color = if (darkMode) Color(0xFFB8C0CA) else PSJMuted,
                         fontSize = 12.sp
                     )
 
@@ -1589,7 +1589,7 @@ fun DashboardScreen(
                     // SLIDE DOKUMENTASI: tampilkan foto asli dari Firebase.
                     Text(
                         "Dokumentasi Kegiatan",
-                        color = PSJDark,
+                        color = if (darkMode) Color.White else PSJDark,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1716,7 +1716,7 @@ fun DashboardScreen(
                     // RINGKASAN KAS
                     Text(
                         "Ringkasan Keuangan PSJ",
-                        color = PSJDark,
+                        color = if (darkMode) Color.White else PSJDark,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold
                     )
@@ -1788,14 +1788,14 @@ Row(
     ) {
         Text(
             "Acara Komunitas",
-            color = PSJDark,
+            color = if (darkMode) Color.White else PSJDark,
             fontSize = 17.sp,
             fontWeight = FontWeight.Bold
         )
 
         Text(
             "Informasi kegiatan keluarga besar PSJ",
-            color = PSJMuted,
+            color = if (darkMode) Color(0xFFB8C0CA) else PSJMuted,
             fontSize = 11.sp
         )
     }
@@ -1934,7 +1934,7 @@ Spacer(Modifier.height(10.dp))
                                     ) {
                                         Text(
                                             event.title,
-                                            color = PSJDark,
+                                            color = if (darkMode) Color.White else PSJDark,
                                             fontSize = 18.sp,
                                             fontWeight = FontWeight.Bold
                                         )
