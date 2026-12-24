@@ -44,6 +44,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.net.URL
+import java.io.File
+import java.io.FileOutputStream
 import java.util.UUID
 
 private const val KTA_DATABASE_URL =
@@ -72,6 +74,18 @@ fun KTADigitalScreen(
     var savingPdf by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf("") }
 
+    // Pulihkan foto yang pernah dipilih saat layar KTA dibuka kembali.
+    LaunchedEffect(account.memberId) {
+        val savedPhotos = withContext(Dispatchers.IO) {
+            Pair(
+                loadKtaPhotoLocally(context, account.memberId, "front"),
+                loadKtaPhotoLocally(context, account.memberId, "back")
+            )
+        }
+        frontPhoto = savedPhotos.first
+        backPhoto = savedPhotos.second
+    }
+
     fun loadSelectedPhoto(uri: Uri, front: Boolean) {
         scope.launch {
             if (front) loadingFront = true else loadingBack = true
@@ -79,6 +93,10 @@ fun KTADigitalScreen(
                 val bitmap = withContext(Dispatchers.IO) {
                     context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it) }
                 } ?: throw Exception("Foto tidak dapat dibuka.")
+                // Simpan ke penyimpanan privat aplikasi sebelum menampilkan foto.
+                withContext(Dispatchers.IO) {
+                    saveKtaPhotoLocally(context, account.memberId, if (front) "front" else "back", bitmap)
+                }
                 if (front) frontPhoto = bitmap else backPhoto = bitmap
                 message = if (front) "Foto tampak depan dipilih." else "Foto tampak belakang dipilih."
             } catch (e: Exception) {
@@ -267,6 +285,49 @@ private fun KtaExportButtons(
             Text("PDF", fontSize = 9.sp, fontWeight = FontWeight.Bold)
         }
     }
+}
+
+// Foto KTA disimpan lokal per akun agar tetap ada setelah pindah layar atau aplikasi dibuka ulang.
+private fun ktaPhotoFile(context: android.content.Context, memberId: String, side: String): File {
+    val safeMemberId = memberId.replace(Regex("[^A-Za-z0-9_-]"), "_").ifBlank { "ANGGOTA" }
+    val directory = File(context.filesDir, "kta_photos/$safeMemberId")
+    if (!directory.exists() && !directory.mkdirs()) {
+        throw Exception("Folder penyimpanan foto KTA tidak dapat dibuat.")
+    }
+    return File(directory, "$side.jpg")
+}
+
+private fun saveKtaPhotoLocally(
+    context: android.content.Context,
+    memberId: String,
+    side: String,
+    bitmap: Bitmap
+) {
+    val target = ktaPhotoFile(context, memberId, side)
+    val temporary = File(target.parentFile, "$side.jpg.tmp")
+    FileOutputStream(temporary).use { output ->
+        if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 94, output)) {
+            throw Exception("Foto KTA gagal disimpan.")
+        }
+        output.flush()
+    }
+    if (target.exists() && !target.delete()) {
+        temporary.delete()
+        throw Exception("Foto KTA lama tidak dapat diperbarui.")
+    }
+    if (!temporary.renameTo(target)) {
+        temporary.delete()
+        throw Exception("Foto KTA tidak berhasil disimpan ke perangkat.")
+    }
+}
+
+private fun loadKtaPhotoLocally(
+    context: android.content.Context,
+    memberId: String,
+    side: String
+): Bitmap? {
+    val file = ktaPhotoFile(context, memberId, side)
+    return if (file.exists()) BitmapFactory.decodeFile(file.absolutePath) else null
 }
 
 private fun renderKtaCard(photo: Bitmap): Bitmap {
