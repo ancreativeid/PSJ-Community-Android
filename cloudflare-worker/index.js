@@ -2389,6 +2389,7 @@ async function processMemberEmailChangeUnlocked(
   }
 
   const member = found.data;
+  const privateProfile = await dbGet(env, "members/private/" + memberId) || {};
 
   const existingAccount =
     await findAccountByMemberId(env, memberId);
@@ -2398,6 +2399,7 @@ async function processMemberEmailChangeUnlocked(
   let createdAuth = null;
 
   const oldEmail = existingAccount?.account?.email ||
+    privateProfile.email ||
     member.email ||
     "";
 
@@ -2476,17 +2478,30 @@ async function processMemberEmailChangeUnlocked(
       account.createdAt = timestamp;
     }
 
-    // Update account + canonical member profile.
+    // Keep contact and identity fields out of the profile readable by all active members.
+    const nextPrivateProfile = privateMemberValues(member, privateProfile, email);
+    nextPrivateProfile.email = email;
+    const publicMember = { ...member };
+    for (const legacyKey of privateMemberLegacyKeys()) delete publicMember[legacyKey];
+    const privateUpdates = {};
+    for (const field of Object.keys(PRIVATE_MEMBER_FIELD_ALIASES)) {
+      const value = nextPrivateProfile[field];
+      if (typeof value === "string" && value.trim()) {
+        privateUpdates["members/private/" + memberId + "/" + field] = value;
+      }
+    }
+
+    // Update account + split canonical member profile atomically.
     await dbPatch(env, "", {
       ["accounts/" + uid]: account,
       ["members/active/" + memberId]: {
-        ...member,
+        ...publicMember,
         id: memberId,
-        email,
         role: resolvedRole,
         status: "active",
         updatedAt: timestamp
-      }
+      },
+      ...privateUpdates
     });
 
     let emailSent = false;
@@ -2518,9 +2533,10 @@ async function processMemberEmailChangeUnlocked(
 
     try {
       if (uid) {
-        const [savedAccount, savedMember] = await Promise.all([
+        const [savedAccount, savedMember, savedPrivate] = await Promise.all([
           dbGet(env, "accounts/" + uid),
-          dbGet(env, "members/active/" + memberId)
+          dbGet(env, "members/active/" + memberId),
+          dbGet(env, "members/private/" + memberId)
         ]);
 
         databaseStateVerified = true;
@@ -2530,7 +2546,8 @@ async function processMemberEmailChangeUnlocked(
           normalizeEmail(savedAccount.email) === email &&
           savedMember &&
           normalizeMemberId(savedMember.id || memberId) === memberId &&
-          normalizeEmail(savedMember.email) === email;
+          savedPrivate &&
+          normalizeEmail(savedPrivate.email) === email;
       }
     } catch (verificationError) {
       // Jika status database tidak dapat dipastikan, jangan
