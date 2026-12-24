@@ -761,3 +761,5 @@ private fun formatRegistrationDate(timestamp: Long): String {
         "-"
     }
 }
+
+// Final Super Admin decision history is displayed from registration request metadata.
