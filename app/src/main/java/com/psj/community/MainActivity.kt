@@ -3,6 +3,20 @@
 package com.psj.community
 
 import coil.compose.AsyncImage
+import android.content.ContentValues
+import android.content.ClipData
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Paint
+import android.graphics.pdf.PdfDocument
+import android.net.Uri
+import android.os.Environment
+import android.provider.MediaStore
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import kotlinx.coroutines.withContext
+import java.net.URL
 import androidx.compose.ui.layout.ContentScale
 import com.psj.community.data.model.PSJEvent
 import com.psj.community.data.model.PSJDocumentation
@@ -2016,7 +2030,7 @@ Spacer(Modifier.height(10.dp))
                                     horizontalAlignment = Alignment.CenterHorizontally
                                 ) {
                                     Text(
-                                        "▦",
+                                        "👛",
                                         color = Color.White,
                                         fontSize = 27.sp
                                     )
@@ -2062,138 +2076,113 @@ Spacer(Modifier.height(10.dp))
 
 @Composable
 private fun QRISScreen(onBack: () -> Unit) {
-    val databaseUrl =
-        "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val databaseUrl = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
     var imageUrl by remember { mutableStateOf("") }
     var loading by remember { mutableStateOf(true) }
+    var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
-
+    var message by remember { mutableStateOf("") }
+    var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
+        val bitmap = pdfBitmap
+        if (uri != null && bitmap != null) scope.launch {
+            busy = true
+            try { withContext(Dispatchers.IO) { saveQrisPdf(context, uri, bitmap) }; message = "PDF QRIS berhasil disimpan." }
+            catch (e: Exception) { message = "Gagal membuat PDF: ${e.message}" }
+            finally { busy = false; pdfBitmap = null }
+        } else pdfBitmap = null
+    }
     LaunchedEffect(Unit) {
-        loading = true
-        error = ""
         try {
-            val snapshot = FirebaseDatabase.getInstance(databaseUrl)
-                .reference.child("app_config")
-                .child("qris")
-                .child("imageUrl")
-                .get()
-                .await()
-            imageUrl = snapshot.getValue(String::class.java).orEmpty()
-            if (imageUrl.isBlank()) {
-                error = "Gambar QRIS belum tersedia. Silakan hubungi Bendahara."
-            }
-        } catch (e: Exception) {
-            error = "QRIS gagal dimuat: ${e.localizedMessage ?: "Periksa koneksi internet."}"
-        } finally {
-            loading = false
+            val snap = FirebaseDatabase.getInstance(databaseUrl).reference.child("app_config").child("qris").child("imageUrl").get().await()
+            imageUrl = snap.getValue(String::class.java).orEmpty()
+            if (imageUrl.isBlank()) error = "Gambar QRIS belum tersedia. Silakan hubungi Bendahara."
+        } catch (e: Exception) { error = "QRIS gagal dimuat: ${e.localizedMessage ?: "Periksa koneksi internet."}" }
+        finally { loading = false }
+    }
+    suspend fun fetchBitmap(): Bitmap = withContext(Dispatchers.IO) {
+        if (imageUrl.isBlank()) throw Exception("Gambar QRIS belum tersedia.")
+        URL(imageUrl).openConnection().apply { connectTimeout = 15000; readTimeout = 20000 }.getInputStream().use {
+            BitmapFactory.decodeStream(it) ?: throw Exception("Gambar QRIS tidak dapat dibaca.")
         }
     }
-
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFFF2F5FA))
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(Color(0xFF123B70))
-                .padding(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            TextButton(onClick = onBack) {
-                Text("‹", color = Color.White, fontSize = 30.sp)
-            }
-            Column {
-                Text(
-                    "QRIS PSJ COMMUNITY",
-                    color = Color.White,
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.ExtraBold
-                )
-                Text(
-                    "Pembayaran resmi komunitas PSJ",
-                    color = Color.White,
-                    fontSize = 12.sp
-                )
-            }
-        }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "QRIS RESMI PSJ",
-                color = Color(0xFF123B70),
-                fontSize = 17.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
-            Spacer(Modifier.height(18.dp))
-
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth(0.82f)
-                    .aspectRatio(55f / 85f),
-                shape = RoundedCornerShape(9.dp),
-                color = Color.White,
-                shadowElevation = 5.dp
-            ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(12.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    when {
-                        loading -> CircularProgressIndicator(color = Color(0xFF123B70))
-                        imageUrl.isNotBlank() -> AsyncImage(
-                            model = imageUrl,
-                            contentDescription = "QRIS resmi PSJ Community",
-                            modifier = Modifier.fillMaxSize(),
-                            contentScale = ContentScale.Fit
-                        )
-                        else -> Text(
-                            error,
-                            color = Color(0xFF665D64),
-                            fontSize = 12.sp,
-                            textAlign = TextAlign.Center
-                        )
+    fun runExport(mode: String) {
+        if (busy || imageUrl.isBlank()) return
+        scope.launch {
+            busy = true
+            try {
+                val bitmap = fetchBitmap()
+                when (mode) {
+                    "gallery" -> { withContext(Dispatchers.IO) { saveQrisImage(context, bitmap) }; message = "QRIS berhasil disimpan di Galeri HP (Pictures/PSJ)." }
+                    "share" -> {
+                        val uri = withContext(Dispatchers.IO) { saveQrisImage(context, bitmap) }
+                        val send = Intent(Intent.ACTION_SEND).apply { type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uri); clipData = ClipData.newUri(context.contentResolver, "QRIS PSJ", uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        context.startActivity(Intent.createChooser(send, "Kirim QRIS melalui"))
+                        message = "Pilih WhatsApp atau aplikasi berbagi lainnya."
                     }
+                    "pdf" -> { pdfBitmap = bitmap; pdfLauncher.launch("QRIS_RESMI_PSJ.pdf"); message = "Pilih lokasi penyimpanan PDF QRIS." }
+                }
+            } catch (e: Exception) { message = "Proses QRIS gagal: ${e.message}" }
+            finally { busy = false }
+        }
+    }
+    Column(Modifier.fillMaxSize().background(Color(0xFFF2F5FA))) {
+        Row(Modifier.fillMaxWidth().background(Color(0xFF123B70)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = onBack) { Text("‹", color = Color.White, fontSize = 30.sp) }
+            Column { Text("QRIS PSJ COMMUNITY", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold); Text("Pembayaran resmi komunitas PSJ", color = Color.White, fontSize = 12.sp) }
+        }
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Spacer(Modifier.height(12.dp))
+            Text("QRIS RESMI PSJ", color = Color(0xFF123B70), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
+            Spacer(Modifier.height(18.dp))
+            Surface(Modifier.fillMaxWidth(0.82f).aspectRatio(55f / 85f), shape = RoundedCornerShape(9.dp), color = Color.White, shadowElevation = 5.dp) {
+                Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
+                    when { loading -> CircularProgressIndicator(color = Color(0xFF123B70)); imageUrl.isNotBlank() -> AsyncImage(model = imageUrl, contentDescription = "QRIS resmi PSJ Community", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit); else -> Text(error, color = Color(0xFF665D64), fontSize = 12.sp, textAlign = TextAlign.Center) }
                 }
             }
-
-            Spacer(Modifier.height(16.dp))
-
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                color = Color(0xFFFFF3CD),
-                shape = RoundedCornerShape(10.dp),
-                border = androidx.compose.foundation.BorderStroke(
-                    1.dp,
-                    Color(0xFFE7C76A)
-                )
-            ) {
-                Text(
-                    "PEMASUKAN HANYA QRIS TERSEBUT. TIDAK ADA QRIS LAIN SELAIN INFO DARI BENDAHARA. HARAP KIRIM BUKTI KE BENDAHARA.",
-                    modifier = Modifier.padding(14.dp),
-                    color = Color(0xFF805900),
-                    fontSize = 12.sp,
-                    lineHeight = 19.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    textAlign = TextAlign.Center
-                )
+            Spacer(Modifier.height(12.dp))
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Button(onClick = { runExport("gallery") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF123B70))) { Text("GALERI", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(onClick = { runExport("share") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168653))) { Text("KIRIM", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(onClick = { runExport("pdf") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) { Text("PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
-
+            if (busy) { Spacer(Modifier.height(8.dp)); CircularProgressIndicator(Modifier.size(22.dp), color = Color(0xFF123B70)) }
+            if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message, color = Color(0xFF665D64), fontSize = 11.sp, textAlign = TextAlign.Center) }
+            Spacer(Modifier.height(14.dp))
+            Surface(Modifier.fillMaxWidth(), color = Color(0xFFFFF3CD), shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE7C76A))) {
+                Text("PEMASUKAN HANYA QRIS TERSEBUT. TIDAK ADA QRIS LAIN SELAIN INFO DARI BENDAHARA. HARAP KIRIM BUKTI KE BENDAHARA.", Modifier.padding(14.dp), color = Color(0xFF805900), fontSize = 12.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(20.dp))
         }
     }
 }
 
+private fun saveQrisImage(context: android.content.Context, bitmap: Bitmap): Uri {
+    val values = ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, "QRIS_RESMI_PSJ.jpg")
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) { put(MediaStore.MediaColumns.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/PSJ"); put(MediaStore.MediaColumns.IS_PENDING, 1) }
+    }
+    val uri = context.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw Exception("Tidak dapat membuat file gambar.")
+    context.contentResolver.openOutputStream(uri)?.use { if (!bitmap.compress(Bitmap.CompressFormat.JPEG, 95, it)) throw Exception("Gagal menyimpan gambar.") } ?: throw Exception("Tidak dapat membuka file gambar.")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.contentResolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+    return uri
+}
+
+private fun saveQrisPdf(context: android.content.Context, uri: Uri, bitmap: Bitmap) {
+    val doc = PdfDocument()
+    try {
+        val page = doc.startPage(PdfDocument.PageInfo.Builder(595, 842, 1).create())
+        val scale = minOf(500f / bitmap.width, 720f / bitmap.height)
+        val w = bitmap.width * scale; val h = bitmap.height * scale
+        val rect = android.graphics.RectF((595f - w) / 2f, (842f - h) / 2f, (595f + w) / 2f, (842f + h) / 2f)
+        page.canvas.drawBitmap(bitmap, null, rect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+        doc.finishPage(page)
+        context.contentResolver.openOutputStream(uri)?.use { doc.writeTo(it) } ?: throw Exception("Tidak dapat menyimpan PDF.")
+    } finally { doc.close() }
+}
 // ======================================================
 // TENTANG APLIKASI
 // ======================================================
