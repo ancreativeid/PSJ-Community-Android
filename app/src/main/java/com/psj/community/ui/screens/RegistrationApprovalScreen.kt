@@ -139,6 +139,7 @@ fun RegistrationApprovalScreen(
         isAdmin -> registrations.filter {
             it.status == "pending_admin" ||
                 it.status == "pending_superadmin" ||
+                it.status == "approved" ||
                 it.status == "rejected"
         }
 
