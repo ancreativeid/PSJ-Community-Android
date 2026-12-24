@@ -1990,77 +1990,54 @@ Spacer(Modifier.height(10.dp))
                         ),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    DashboardNavItem(
-                        "Beranda",
-                        "⌂",
-                        selectedMenu == "Beranda"
-                    ) {
+                    DashboardNavItem("Beranda", "home", selectedMenu == "Beranda") {
                         selectedMenu = "Beranda"
                     }
 
-                    DashboardNavItem(
-                        "Kas",
-                        "💰",
-                        selectedMenu == "Kas"
-                    ) {
+                    DashboardNavItem("Keuangan", "wallet", selectedMenu == "Kas Digital") {
                         selectedMenu = "Kas Digital"
                     }
 
-                    // TOMBOL QRIS TENGAH
+                    // QRIS utama: tombol tengah menonjol seperti referensi desain.
                     Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .offset(y = (-12).dp),
+                        modifier = Modifier.weight(1f).offset(y = (-15).dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        Surface(
-                            modifier = Modifier
-                                .size(62.dp)
-                                .clickable {
-                                    selectedMenu = "QRIS"
-                                },
-                            shape = CircleShape,
-                            color = PSJBlue,
-                            shadowElevation = 8.dp
-                        ) {
-                            Box(
-                                contentAlignment = Alignment.Center
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            Surface(
+                                modifier = Modifier
+                                    .width(94.dp)
+                                    .height(76.dp)
+                                    .clickable { selectedMenu = "QRIS" },
+                                shape = RoundedCornerShape(30.dp),
+                                color = Color(0xFF159DD4),
+                                border = androidx.compose.foundation.BorderStroke(4.dp, Color(0xFFE7F5FC)),
+                                shadowElevation = 10.dp
                             ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFF39B8E8), Color(0xFF087DBD))
+                                            ),
+                                            RoundedCornerShape(26.dp)
+                                        ),
+                                    contentAlignment = Alignment.Center
                                 ) {
-                                    Text(
-                                        "👛",
-                                        color = Color.White,
-                                        fontSize = 27.sp
-                                    )
-
-                                    Text(
-                                        "QRIS",
-                                        color = Color.White,
-                                        fontSize = 9.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
+                                    NavLineIcon("scan", Color.White, Modifier.size(39.dp))
                                 }
                             }
+                            Spacer(Modifier.height(4.dp))
+                            Text("QRIS", color = Color(0xFF33383D), fontSize = 11.sp, fontWeight = FontWeight.Medium)
                         }
                     }
 
-                    // Shortcut bottom navigation menggunakan tujuan menu yang sama
-                    // dengan sidebar agar tidak memiliki route terpisah.
-                    DashboardNavItem(
-                        "Absensi",
-                        "✓",
-                        selectedMenu == "Absensi Digital"
-                    ) {
+                    DashboardNavItem("Riwayat", "receipt", selectedMenu == "Absensi Digital") {
                         selectedMenu = "Absensi Digital"
                     }
 
-                    DashboardNavItem(
-                        "Profil",
-                        "◎",
-                        selectedMenu == "Profil PSJ"
-                    ) {
+                    DashboardNavItem("Profil", "profile", selectedMenu == "Profil PSJ") {
                         selectedMenu = "Profil PSJ"
                     }
                 }
@@ -2452,6 +2429,55 @@ fun KasDashboardCard(
 // ======================================================
 
 @Composable
+private fun NavLineIcon(
+    type: String,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val sw = 2.3.dp.toPx()
+        val w = size.width
+        val h = size.height
+        val p = androidx.compose.ui.graphics.Path()
+        when (type) {
+            "home" -> {
+                p.moveTo(w * 0.12f, h * 0.46f); p.lineTo(w * 0.5f, h * 0.12f); p.lineTo(w * 0.88f, h * 0.46f)
+                drawPath(p, tint, style = Stroke(sw, cap = androidx.compose.ui.graphics.StrokeCap.Round, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawRoundRect(tint, Offset(w * 0.25f, h * 0.43f), Size(w * 0.5f, h * 0.46f), CornerRadius(w * 0.06f), style = Stroke(sw))
+            }
+            "wallet" -> {
+                drawRoundRect(tint, Offset(w * 0.12f, h * 0.2f), Size(w * 0.76f, h * 0.65f), CornerRadius(w * 0.12f), style = Stroke(sw))
+                drawRoundRect(tint, Offset(w * 0.48f, h * 0.34f), Size(w * 0.42f, h * 0.27f), CornerRadius(w * 0.07f), style = Stroke(sw))
+                drawCircle(tint, w * 0.025f, Offset(w * 0.67f, h * 0.475f))
+            }
+            "receipt" -> {
+                p.moveTo(w * 0.22f, h * 0.12f); p.lineTo(w * 0.78f, h * 0.12f); p.lineTo(w * 0.78f, h * 0.88f)
+                p.lineTo(w * 0.62f, h * 0.77f); p.lineTo(w * 0.5f, h * 0.88f); p.lineTo(w * 0.38f, h * 0.77f); p.lineTo(w * 0.22f, h * 0.88f); p.close()
+                drawPath(p, tint, style = Stroke(sw, join = androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawLine(tint, Offset(w * 0.34f, h * 0.34f), Offset(w * 0.66f, h * 0.34f), sw)
+                drawLine(tint, Offset(w * 0.34f, h * 0.49f), Offset(w * 0.66f, h * 0.49f), sw)
+            }
+            "profile" -> {
+                drawCircle(tint, w * 0.18f, Offset(w * 0.5f, h * 0.29f), style = Stroke(sw))
+                drawArc(tint, 180f, 180f, false, Offset(w * 0.12f, h * 0.48f), Size(w * 0.76f, h * 0.43f), style = Stroke(sw))
+            }
+            "scan" -> {
+                val r = w * 0.18f
+                // Empat sudut bingkai pemindai QR.
+                drawLine(tint, Offset(w * 0.18f, h * 0.38f), Offset(w * 0.18f, h * 0.18f), sw)
+                drawLine(tint, Offset(w * 0.18f, h * 0.18f), Offset(w * 0.18f + r, h * 0.18f), sw)
+                drawLine(tint, Offset(w * 0.82f, h * 0.38f), Offset(w * 0.82f, h * 0.18f), sw)
+                drawLine(tint, Offset(w * 0.82f - r, h * 0.18f), Offset(w * 0.82f, h * 0.18f), sw)
+                drawLine(tint, Offset(w * 0.18f, h * 0.62f), Offset(w * 0.18f, h * 0.82f), sw)
+                drawLine(tint, Offset(w * 0.18f, h * 0.82f), Offset(w * 0.18f + r, h * 0.82f), sw)
+                drawLine(tint, Offset(w * 0.82f, h * 0.62f), Offset(w * 0.82f, h * 0.82f), sw)
+                drawLine(tint, Offset(w * 0.82f - r, h * 0.82f), Offset(w * 0.82f, h * 0.82f), sw)
+            }
+        }
+    }
+}
+
+@Composable
 fun RowScope.DashboardNavItem(
     title: String,
     icon: String,
@@ -2459,43 +2485,26 @@ fun RowScope.DashboardNavItem(
     onClick: () -> Unit
 ) {
     Column(
-        modifier = Modifier
-            .weight(1f)
-            .clickable { onClick() }
-            .padding(horizontal = 2.dp, vertical = 2.dp),
+        modifier = Modifier.weight(1f).clickable { onClick() }.padding(horizontal = 2.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
         Surface(
-            modifier = Modifier.size(if (selected) 38.dp else 34.dp),
-            shape = RoundedCornerShape(13.dp),
-            color = if (selected) PSJBlue.copy(alpha = 0.12f) else Color.Transparent
+            modifier = Modifier.size(if (selected) 54.dp else 48.dp),
+            shape = RoundedCornerShape(28.dp),
+            color = if (selected) Color(0xFFDDF7FB) else Color.Transparent
         ) {
             Box(contentAlignment = Alignment.Center) {
-                Text(
-                    icon,
-                    fontSize = 22.sp,
-                    color = if (selected) PSJBlue else PSJMuted,
-                    fontWeight = FontWeight.Bold
-                )
+                NavLineIcon(icon, if (selected) Color(0xFF08AFC2) else Color(0xFF30383D), Modifier.size(29.dp))
             }
         }
-        Spacer(Modifier.height(3.dp))
+        Spacer(Modifier.height(2.dp))
         Text(
             title,
             fontSize = 10.sp,
-            color = if (selected) PSJBlue else PSJMuted,
-            fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.Medium
-        )
-        Spacer(Modifier.height(2.dp))
-        Box(
-            modifier = Modifier
-                .width(if (selected) 16.dp else 4.dp)
-                .height(3.dp)
-                .background(
-                    if (selected) PSJBlue else Color.Transparent,
-                    RoundedCornerShape(3.dp)
-                )
+            color = if (selected) Color(0xFF20272B) else Color(0xFF4D555A),
+            fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1
         )
     }
 }
