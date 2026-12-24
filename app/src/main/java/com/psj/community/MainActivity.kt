@@ -18,6 +18,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import kotlinx.coroutines.withContext
 import java.net.URL
+import java.io.File
 import androidx.compose.ui.layout.ContentScale
 import com.psj.community.data.model.PSJEvent
 import com.psj.community.data.model.PSJDocumentation
@@ -2178,87 +2179,223 @@ Spacer(Modifier.height(10.dp))
 
 // ======================================================
 // QRIS PSJ
-// ======================================================
-
+// ====================================
 @Composable
 private fun QRISScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val databaseUrl = "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
     var imageUrl by remember { mutableStateOf("") }
+    var selectedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var loading by remember { mutableStateOf(true) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf("") }
     var message by remember { mutableStateOf("") }
     var pdfBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    val galleryLauncher = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        if (uri != null) {
+            scope.launch {
+                busy = true
+                try {
+                    val bitmap = withContext(Dispatchers.IO) {
+                        val directory = File(context.filesDir, "qris")
+                        if (!directory.exists() && !directory.mkdirs()) throw Exception("Folder penyimpanan QRIS tidak dapat dibuat.")
+                        val target = File(directory, "official_qris.img")
+                        val temp = File(directory, "official_qris.tmp")
+                        context.contentResolver.openInputStream(uri)?.use { input ->
+                            temp.outputStream().use { output -> input.copyTo(output) }
+                        } ?: throw Exception("Gambar dari galeri tidak dapat dibaca.")
+                        if (target.exists() && !target.delete()) throw Exception("QRIS lama tidak dapat diganti.")
+                        if (!temp.renameTo(target)) throw Exception("QRIS gagal disimpan.")
+                        BitmapFactory.decodeFile(target.absolutePath)
+                            ?: throw Exception("File yang dipilih bukan gambar yang dapat dibaca.")
+                    }
+                    selectedBitmap = bitmap
+                    message = "QRIS berhasil dipilih dan tersimpan di aplikasi pada perangkat ini."
+                    error = ""
+                } catch (e: Exception) {
+                    message = "Gagal menyimpan QRIS: ${e.localizedMessage ?: "Terjadi kesalahan."}"
+                } finally {
+                    busy = false
+                }
+            }
+        }
+    }
+
     val pdfLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/pdf")) { uri: Uri? ->
         val bitmap = pdfBitmap
         if (uri != null && bitmap != null) scope.launch {
             busy = true
-            try { withContext(Dispatchers.IO) { saveQrisPdf(context, uri, bitmap) }; message = "PDF QRIS berhasil disimpan." }
-            catch (e: Exception) { message = "Gagal membuat PDF: ${e.message}" }
-            finally { busy = false; pdfBitmap = null }
-        } else pdfBitmap = null
+            try {
+                withContext(Dispatchers.IO) { saveQrisPdf(context, uri, bitmap) }
+                message = "PDF QRIS berhasil disimpan."
+            } catch (e: Exception) {
+                message = "Gagal membuat PDF: ${e.localizedMessage ?: "Terjadi kesalahan."}"
+            } finally {
+                busy = false
+                pdfBitmap = null
+            }
+        } else {
+            pdfBitmap = null
+        }
     }
+
     LaunchedEffect(Unit) {
         try {
-            val snap = FirebaseDatabase.getInstance(databaseUrl).reference.child("app_config").child("qris").child("imageUrl").get().await()
+            val localFile = File(File(context.filesDir, "qris"), "official_qris.img")
+            if (localFile.exists()) {
+                selectedBitmap = withContext(Dispatchers.IO) { BitmapFactory.decodeFile(localFile.absolutePath) }
+            }
+            val snap = FirebaseDatabase.getInstance(databaseUrl).reference
+                .child("app_config").child("qris").child("imageUrl").get().await()
             imageUrl = snap.getValue(String::class.java).orEmpty()
-            if (imageUrl.isBlank()) error = "Gambar QRIS belum tersedia. Silakan hubungi Bendahara."
-        } catch (e: Exception) { error = "QRIS gagal dimuat: ${e.localizedMessage ?: "Periksa koneksi internet."}" }
-        finally { loading = false }
+            if (selectedBitmap == null && imageUrl.isBlank()) {
+                error = "Gambar QRIS belum tersedia. Silakan pilih dari galeri atau hubungi Bendahara."
+            }
+        } catch (e: Exception) {
+            if (selectedBitmap == null) {
+                error = "QRIS gagal dimuat: ${e.localizedMessage ?: "Periksa koneksi internet atau pilih gambar dari galeri."}"
+            }
+        } finally {
+            loading = false
+        }
     }
+
     suspend fun fetchBitmap(): Bitmap = withContext(Dispatchers.IO) {
-        if (imageUrl.isBlank()) throw Exception("Gambar QRIS belum tersedia.")
-        URL(imageUrl).openConnection().apply { connectTimeout = 15000; readTimeout = 20000 }.getInputStream().use {
+        selectedBitmap?.let { return@withContext it }
+        if (imageUrl.isBlank()) throw Exception("Gambar QRIS belum tersedia. Pilih gambar dari galeri.")
+        URL(imageUrl).openConnection().apply {
+            connectTimeout = 15000
+            readTimeout = 20000
+        }.getInputStream().use {
             BitmapFactory.decodeStream(it) ?: throw Exception("Gambar QRIS tidak dapat dibaca.")
         }
     }
+
     fun runExport(mode: String) {
-        if (busy || imageUrl.isBlank()) return
+        if (busy || (selectedBitmap == null && imageUrl.isBlank())) return
         scope.launch {
             busy = true
             try {
                 val bitmap = fetchBitmap()
                 when (mode) {
-                    "gallery" -> { withContext(Dispatchers.IO) { saveQrisImage(context, bitmap) }; message = "QRIS berhasil disimpan di Galeri HP (Pictures/PSJ)." }
                     "share" -> {
                         val uri = withContext(Dispatchers.IO) { saveQrisImage(context, bitmap) }
-                        val send = Intent(Intent.ACTION_SEND).apply { type = "image/jpeg"; putExtra(Intent.EXTRA_STREAM, uri); clipData = ClipData.newUri(context.contentResolver, "QRIS PSJ", uri); addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION) }
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "image/jpeg"
+                            putExtra(Intent.EXTRA_STREAM, uri)
+                            clipData = ClipData.newUri(context.contentResolver, "QRIS PSJ", uri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
                         context.startActivity(Intent.createChooser(send, "Kirim QRIS melalui"))
                         message = "Pilih WhatsApp atau aplikasi berbagi lainnya."
                     }
-                    "pdf" -> { pdfBitmap = bitmap; pdfLauncher.launch("QRIS_RESMI_PSJ.pdf"); message = "Pilih lokasi penyimpanan PDF QRIS." }
+                    "pdf" -> {
+                        pdfBitmap = bitmap
+                        pdfLauncher.launch("QRIS_RESMI_PSJ.pdf")
+                        message = "Pilih lokasi penyimpanan PDF QRIS."
+                    }
                 }
-            } catch (e: Exception) { message = "Proses QRIS gagal: ${e.message}" }
-            finally { busy = false }
+            } catch (e: Exception) {
+                message = "Proses QRIS gagal: ${e.localizedMessage ?: "Terjadi kesalahan."}"
+            } finally {
+                busy = false
+            }
         }
     }
+
     Column(Modifier.fillMaxSize().background(Color(0xFFF2F5FA))) {
-        Row(Modifier.fillMaxWidth().background(Color(0xFF123B70)).padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF123B70)).padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
             TextButton(onClick = onBack) { Text("‹", color = Color.White, fontSize = 30.sp) }
-            Column { Text("QRIS PSJ COMMUNITY", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold); Text("Pembayaran resmi komunitas PSJ", color = Color.White, fontSize = 12.sp) }
+            Column {
+                Text("QRIS PSJ COMMUNITY", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+                Text("Pembayaran resmi komunitas PSJ", color = Color.White, fontSize = 12.sp)
+            }
         }
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
             Spacer(Modifier.height(12.dp))
             Text("QRIS RESMI PSJ", color = Color(0xFF123B70), fontSize = 17.sp, fontWeight = FontWeight.ExtraBold)
             Spacer(Modifier.height(18.dp))
-            Surface(Modifier.fillMaxWidth(0.82f).aspectRatio(55f / 85f), shape = RoundedCornerShape(9.dp), color = Color.White, shadowElevation = 5.dp) {
+            Surface(
+                Modifier.fillMaxWidth(0.82f).aspectRatio(55f / 85f),
+                shape = RoundedCornerShape(9.dp),
+                color = Color.White,
+                shadowElevation = 5.dp
+            ) {
                 Box(Modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
-                    when { loading -> CircularProgressIndicator(color = Color(0xFF123B70)); imageUrl.isNotBlank() -> AsyncImage(model = imageUrl, contentDescription = "QRIS resmi PSJ Community", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit); else -> Text(error, color = Color(0xFF665D64), fontSize = 12.sp, textAlign = TextAlign.Center) }
+                    when {
+                        loading -> CircularProgressIndicator(color = Color(0xFF123B70))
+                        selectedBitmap != null -> AsyncImage(
+                            model = selectedBitmap,
+                            contentDescription = "QRIS pilihan dari galeri",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        imageUrl.isNotBlank() -> AsyncImage(
+                            model = imageUrl,
+                            contentDescription = "QRIS resmi PSJ Community",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        else -> Text(error, color = Color(0xFF665D64), fontSize = 12.sp, textAlign = TextAlign.Center)
+                    }
                 }
             }
             Spacer(Modifier.height(12.dp))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Button(onClick = { runExport("gallery") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF123B70))) { Text("GALERI", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                Button(onClick = { runExport("share") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168653))) { Text("KIRIM", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
-                Button(onClick = { runExport("pdf") }, enabled = !loading && !busy && imageUrl.isNotBlank(), modifier = Modifier.weight(1f), contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp), colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))) { Text("PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { galleryLauncher.launch("image/*") },
+                    enabled = !loading && !busy,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF123B70))
+                ) { Text("GALERI", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { runExport("share") },
+                    enabled = !loading && !busy && (selectedBitmap != null || imageUrl.isNotBlank()),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF168653))
+                ) { Text("KIRIM", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
+                Button(
+                    onClick = { runExport("pdf") },
+                    enabled = !loading && !busy && (selectedBitmap != null || imageUrl.isNotBlank()),
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(horizontal = 3.dp, vertical = 8.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB3261E))
+                ) { Text("PDF", fontSize = 10.sp, fontWeight = FontWeight.Bold) }
             }
-            if (busy) { Spacer(Modifier.height(8.dp)); CircularProgressIndicator(Modifier.size(22.dp), color = Color(0xFF123B70)) }
-            if (message.isNotBlank()) { Spacer(Modifier.height(8.dp)); Text(message, color = Color(0xFF665D64), fontSize = 11.sp, textAlign = TextAlign.Center) }
+            if (busy) {
+                Spacer(Modifier.height(8.dp))
+                CircularProgressIndicator(Modifier.size(22.dp), color = Color(0xFF123B70))
+            }
+            if (message.isNotBlank()) {
+                Spacer(Modifier.height(8.dp))
+                Text(message, color = Color(0xFF665D64), fontSize = 11.sp, textAlign = TextAlign.Center)
+            }
             Spacer(Modifier.height(14.dp))
-            Surface(Modifier.fillMaxWidth(), color = Color(0xFFFFF3CD), shape = RoundedCornerShape(10.dp), border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE7C76A))) {
-                Text("PEMASUKAN HANYA QRIS TERSEBUT. TIDAK ADA QRIS LAIN SELAIN INFO DARI BENDAHARA. HARAP KIRIM BUKTI KE BENDAHARA.", Modifier.padding(14.dp), color = Color(0xFF805900), fontSize = 12.sp, lineHeight = 19.sp, fontWeight = FontWeight.ExtraBold, textAlign = TextAlign.Center)
+            Surface(
+                Modifier.fillMaxWidth(),
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFE7C76A))
+            ) {
+                Text(
+                    "PEMASUKAN HANYA QRIS TERSEBUT. TIDAK ADA QRIS LAIN SELAIN INFO DARI BENDAHARA. HARAP KIRIM BUKTI KE BENDAHARA.",
+                    Modifier.padding(14.dp),
+                    color = Color(0xFF805900),
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
             }
             Spacer(Modifier.height(20.dp))
         }
