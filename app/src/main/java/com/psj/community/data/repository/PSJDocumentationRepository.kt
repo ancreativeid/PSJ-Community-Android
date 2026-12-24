@@ -75,6 +75,14 @@ class PSJDocumentationRepository {
             )
 
             database.child(item.id).updateChildren(updates).await()
+            PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Diperbarui",
+                message = item.title,
+                type = "documentation",
+                targetMenu = "Dokumentasi",
+                audience = "all",
+                eventKey = "documentation-updated-${item.id}-${updates["updatedAt"]}"
+            )
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
@@ -90,7 +98,18 @@ class PSJDocumentationRepository {
                 throw Exception("ID dokumentasi tidak valid")
             }
 
+            val existing = database.child(id).get().await()
+            val title = existing.child("title").getValue(String::class.java)
+                ?.takeIf { it.isNotBlank() } ?: "Dokumentasi PSJ"
             database.child(id).removeValue().await()
+            PSJNotificationApi.dispatch(
+                title = "Dokumentasi PSJ Dihapus",
+                message = title,
+                type = "documentation",
+                targetMenu = "Dokumentasi",
+                audience = "all",
+                eventKey = "documentation-deleted-$id"
+            )
             Result.success(true)
         } catch (e: Exception) {
             Result.failure(e)
