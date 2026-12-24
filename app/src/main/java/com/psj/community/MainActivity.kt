@@ -2179,7 +2179,8 @@ Spacer(Modifier.height(10.dp))
 
 // ======================================================
 // QRIS PSJ
-// ====================================@Composable
+// ====================================
+@Composable
 private fun QRISScreen(onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
