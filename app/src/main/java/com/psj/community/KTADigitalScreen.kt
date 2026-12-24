@@ -123,36 +123,6 @@ fun KTADigitalScreen(
         }
     }
 
-    // PILIH LOKASI PDF UNTUK MASING-MASING SISI KTA
-    var pendingPdfSide by remember { mutableStateOf("depan") }
-    var exportBitmap by remember { mutableStateOf<Bitmap?>(null) }
-
-    val pdfLauncher =
-        rememberLauncherForActivityResult(
-            ActivityResultContracts.CreateDocument("application/pdf")
-        ) { uri: Uri? ->
-            val bitmap = exportBitmap
-            if (uri != null && bitmap != null) {
-                scope.launch {
-                    savingPdf = true
-                    message = "Membuat PDF KTA..."
-                    try {
-                        withContext(Dispatchers.IO) {
-                            saveKtaPdf(uri, bitmap, context)
-                        }
-                        message = "PDF KTA sisi ${pendingPdfSide} berhasil disimpan."
-                    } catch (e: Exception) {
-                        message = "Gagal membuat PDF: ${e.message ?: "periksa ruang penyimpanan HP"}"
-                    } finally {
-                        savingPdf = false
-                    }
-                }
-            } else {
-                message = "Penyimpanan PDF dibatalkan."
-            }
-            exportBitmap = null
-        }
-
     fun currentCardBitmap(front: Boolean): Bitmap {
         val photo = if (front) frontPhoto else backPhoto
         return renderKtaCard(photo ?: throw Exception("Pilih foto dari galeri terlebih dahulu."))
