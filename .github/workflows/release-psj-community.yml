@@ -29,11 +29,17 @@ jobs:
         run: |
           mkdir -p app/src/main/res/font app/src/main/assets
           FONT_BASE=https://raw.githubusercontent.com/google/fonts/8b0a1d0f5983c89bc2b93f1b5fb55f9e252744b5/ofl/poppins
-          curl -fL "$FONT_BASE/Poppins-Regular.ttf" -o app/src/main/res/font/poppins_regular.ttf
-          curl -fL "$FONT_BASE/Poppins-Medium.ttf" -o app/src/main/res/font/poppins_medium.ttf
-          curl -fL "$FONT_BASE/Poppins-SemiBold.ttf" -o app/src/main/res/font/poppins_semibold.ttf
-          curl -fL "$FONT_BASE/Poppins-Bold.ttf" -o app/src/main/res/font/poppins_bold.ttf
-          curl -fL "$FONT_BASE/OFL.txt" -o app/src/main/assets/Poppins-OFL.txt
+          # Retry transient GitHub raw-content throttling (HTTP 429) instead of failing the build.
+          download_font() {
+            local source="$1"
+            local target="$2"
+            curl --fail --location --show-error --retry 8 --retry-all-errors --retry-delay 5 --retry-max-time 180 "$source" --output "$target"
+          }
+          download_font "$FONT_BASE/Poppins-Regular.ttf" app/src/main/res/font/poppins_regular.ttf
+          download_font "$FONT_BASE/Poppins-Medium.ttf" app/src/main/res/font/poppins_medium.ttf
+          download_font "$FONT_BASE/Poppins-SemiBold.ttf" app/src/main/res/font/poppins_semibold.ttf
+          download_font "$FONT_BASE/Poppins-Bold.ttf" app/src/main/res/font/poppins_bold.ttf
+          download_font "$FONT_BASE/OFL.txt" app/src/main/assets/Poppins-OFL.txt
 
       - name: Validate signing secrets
         env:
