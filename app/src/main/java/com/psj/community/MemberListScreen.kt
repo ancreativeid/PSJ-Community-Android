@@ -116,11 +116,17 @@ fun MemberListScreen(
                 .get()
                 .await()
 
-            // Data pribadi hanya diminta oleh Admin aktif dan Super Admin.
+            // Data publik harus tetap tampil walaupun akses members/private
+            // belum tersedia (misalnya Firebase Rules belum dipublikasikan).
+            // Kegagalan membaca data privat tidak boleh menggagalkan daftar anggota.
             val canViewPrivateData =
                 account.role == "admin" || account.role == "super_admin"
             val privateSnapshot = if (canViewPrivateData) {
-                database.child("members").child("private").get().await()
+                try {
+                    database.child("members").child("private").get().await()
+                } catch (_: Exception) {
+                    null
+                }
             } else {
                 null
             }
