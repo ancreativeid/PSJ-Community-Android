@@ -2400,10 +2400,6 @@ private fun QRISScreen(onBack: () -> Unit) {
         }
     }
 }
-)
-        }
-    }
-}
 
 private fun saveQrisImage(context: android.content.Context, bitmap: Bitmap): Uri {
     val values = ContentValues().apply {
