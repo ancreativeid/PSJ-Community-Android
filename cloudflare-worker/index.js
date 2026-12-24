@@ -2722,9 +2722,110 @@ async function processResignationDecision(env, body, stage) {
   return failure("Pengajuan berubah. Muat ulang lalu coba kembali.", 409);
 }
 
+// Private member fields are stored separately from the profile readable by all active members.
+const PRIVATE_MEMBER_FIELD_ALIASES = {
+  email: ["email"],
+  address: ["address", "alamat", "alamatDomisili"],
+  birthDate: ["birthDate", "tanggalLahir"],
+  birthPlace: ["birthPlace", "tempatLahir"],
+  gender: ["gender", "jenisKelamin"],
+  emergencyContact: ["emergencyContact", "kontakDarurat"]
+};
+
+function privateMemberValues(member, existingPrivate = {}, fallbackEmail = "") {
+  const result = { ...(existingPrivate && typeof existingPrivate === "object" ? existingPrivate : {}) };
+  for (const [field, aliases] of Object.entries(PRIVATE_MEMBER_FIELD_ALIASES)) {
+    const current = typeof result[field] === "string" ? result[field].trim() : "";
+    if (current) continue;
+    let value = "";
+    for (const alias of aliases) {
+      const candidate = member && typeof member[alias] === "string" ? member[alias].trim() : "";
+      if (candidate) {
+        value = candidate;
+        break;
+      }
+    }
+    if (!value && field === "email") value = cleanString(fallbackEmail, 254);
+    if (value) result[field] = value;
+  }
+  return result;
+}
+
+function privateMemberLegacyKeys() {
+  return [...new Set(Object.values(PRIVATE_MEMBER_FIELD_ALIASES).flat())];
+}
+
+// One-time, Super Admin-only migration. It reports counts only and never returns private values.
+async function processMemberPrivateDataMigration(env, body) {
+  const dryRun = body.dryRun !== false;
+  const members = await dbGet(env, "members/active") || {};
+  const privateMembers = await dbGet(env, "members/private") || {};
+  const accounts = await getAllAccounts(env);
+  const accountEmailByMemberId = new Map();
+
+  for (const account of Object.values(accounts)) {
+    const memberId = normalizeMemberId(account?.memberId);
+    const email = normalizeEmail(account?.email);
+    if (validMemberId(memberId) && validEmail(email) && !accountEmailByMemberId.has(memberId)) {
+      accountEmailByMemberId.set(memberId, email);
+    }
+  }
+
+  const removals = privateMemberLegacyKeys();
+  const updates = {};
+  let membersScanned = 0;
+  let fieldsToMove = 0;
+  let legacyFieldsToRemove = 0;
+
+  for (const [memberId, member] of Object.entries(members)) {
+    if (!validMemberId(memberId) || !member || typeof member !== "object") continue;
+    membersScanned++;
+    const existingPrivate = privateMembers[memberId] || {};
+    const nextPrivate = privateMemberValues(
+      member,
+      existingPrivate,
+      accountEmailByMemberId.get(memberId) || ""
+    );
+
+    for (const field of Object.keys(PRIVATE_MEMBER_FIELD_ALIASES)) {
+      const value = nextPrivate[field];
+      if (typeof value === "string" && value.trim() &&
+          (!existingPrivate[field] || !String(existingPrivate[field]).trim())) {
+        fieldsToMove++;
+        if (!dryRun) updates["members/private/" + memberId + "/" + field] = value;
+      }
+    }
+
+    for (const legacyKey of removals) {
+      if (Object.prototype.hasOwnProperty.call(member, legacyKey)) {
+        legacyFieldsToRemove++;
+        if (!dryRun) updates["members/active/" + memberId + "/" + legacyKey] = null;
+      }
+    }
+  }
+
+  if (!dryRun && Object.keys(updates).length) {
+    await dbPatch(env, "", updates);
+  }
+
+  return success({
+    dryRun,
+    membersScanned,
+    fieldsToMove,
+    legacyFieldsToRemove,
+    updated: !dryRun,
+    message: dryRun
+      ? "Pemeriksaan migrasi selesai. Tidak ada data yang diubah."
+      : "Migrasi data pribadi selesai."
+  });
+}
+
 const PROFILE_CHANGE_FIELDS = new Set([
   "name", "nickname", "gender", "birthPlace", "birthDate", "position",
   "division", "region", "whatsapp", "address", "instagram", "tiktok", "photoUrl"
+]);
+const PRIVATE_MEMBER_FIELDS = new Set([
+  "gender", "birthPlace", "birthDate", "address"
 ]);
 
 async function processProfileChangeDecision(env, body) {
@@ -2749,7 +2850,8 @@ async function processProfileChangeDecision(env, body) {
         if (field === "email") continue;
         if (!PROFILE_CHANGE_FIELDS.has(field)) return failure("Kolom perubahan profil tidak diizinkan: " + field, 400);
         if (typeof value !== "string" || value.length > 2000) return failure("Nilai perubahan profil tidak valid.", 400);
-        updates["members/active/" + memberId + "/" + field] = value;
+        const targetNode = PRIVATE_MEMBER_FIELDS.has(field) ? "members/private/" : "members/active/";
+        updates[targetNode + memberId + "/" + field] = value;
       }
     }
     const updated = { ...request, status: body.approved ? "approved" : "rejected", reviewedBy: SUPER_ADMIN_UID, reviewedAt: timestamp };
@@ -3088,7 +3190,8 @@ async function handleRequest(request, env) {
       "approveMemberEmailChange",
       "decideRegistrationBySuperAdmin",
       "decideResignationBySuperAdmin",
-      "decideProfileChange"
+      "decideProfileChange",
+      "migrateMemberPrivateData"
     ].includes(action) || isLegacyRegistrationApproval;
 
     if (!adminAction && !superAdminActions) {
@@ -3106,6 +3209,10 @@ async function handleRequest(request, env) {
     if (action === "decideResignationBySuperAdmin") return await processResignationDecision(env, body, "superadmin");
 
     if (action === "decideProfileChange") return await processProfileChangeDecision(env, body);
+
+    if (action === "migrateMemberPrivateData") {
+      return await processMemberPrivateDataMigration(env, body);
+    }
 
     if (action === "manageAdmin") {
       return await processManageAdmin(env, body);
