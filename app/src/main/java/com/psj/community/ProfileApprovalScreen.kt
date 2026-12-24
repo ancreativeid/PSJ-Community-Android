@@ -63,6 +63,12 @@ fun ProfileApprovalScreen(
     var syncLoading by remember { mutableStateOf(false) }
     var syncMessage by remember { mutableStateOf("") }
 
+    var privacyMigrationLoading by remember { mutableStateOf(false) }
+    var privacyMigrationMessage by remember { mutableStateOf("") }
+    var privacyMigrationFields by remember { mutableStateOf(0) }
+    var privacyMigrationMembers by remember { mutableStateOf(0) }
+    var showPrivacyMigrationConfirm by remember { mutableStateOf(false) }
+
     val database = remember {
         FirebaseDatabase.getInstance(APPROVAL_DATABASE).reference
     }
@@ -161,8 +167,13 @@ fun ProfileApprovalScreen(
 
                 if (approved) {
                     val requestedEmail = item.changes["email"].orEmpty().trim()
-                    val currentEmail = database.child("members").child("active").child(item.memberId)
+                    val privateEmail = database.child("members").child("private").child(item.memberId)
                         .child("email").get().await().getValue(String::class.java).orEmpty().trim()
+                    val accountsSnapshot = database.child("accounts").get().await()
+                    val accountEmail = accountsSnapshot.children.firstOrNull {
+                        it.child("memberId").getValue(String::class.java) == item.memberId
+                    }?.child("email")?.getValue(String::class.java).orEmpty().trim()
+                    val currentEmail = privateEmail.ifBlank { accountEmail }
                     if (requestedEmail.isNotBlank() && !requestedEmail.equals(currentEmail, ignoreCase = true)) {
                         val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
                             ?: throw Exception("Sesi Super Admin tidak ditemukan.")
@@ -247,6 +258,103 @@ fun ProfileApprovalScreen(
         }
     }
 
+    suspend fun callPrivacyMigration(dryRun: Boolean): JSONObject {
+        val currentUser = com.google.firebase.auth.FirebaseAuth
+            .getInstance().currentUser
+            ?: throw Exception("Sesi Super Admin tidak ditemukan.")
+        val idToken = currentUser.getIdToken(false).await().token
+            ?: throw Exception("Token Super Admin tidak tersedia.")
+        val responseText = withContext(Dispatchers.IO) {
+            val connection = URL(
+                "https://psj-community-api-v2.ancreative-id.workers.dev"
+            ).openConnection() as HttpURLConnection
+            try {
+                connection.requestMethod = "POST"
+                connection.connectTimeout = 20000
+                connection.readTimeout = 60000
+                connection.doOutput = true
+                connection.setRequestProperty("Content-Type", "application/json")
+                connection.setRequestProperty("Authorization", "Bearer $idToken")
+                val body = JSONObject().apply {
+                    put("action", "migrateMemberPrivateData")
+                    put("dryRun", dryRun)
+                }
+                connection.outputStream.use {
+                    it.write(body.toString().toByteArray(Charsets.UTF_8))
+                }
+                val statusCode = connection.responseCode
+                val stream = if (statusCode in 200..299) connection.inputStream else connection.errorStream
+                val response = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (statusCode !in 200..299) {
+                    val error = try {
+                        JSONObject(response).optString("message", "Migrasi data pribadi gagal.")
+                    } catch (_: Exception) {
+                        "Migrasi data pribadi gagal."
+                    }
+                    throw Exception(error)
+                }
+                response
+            } finally {
+                connection.disconnect()
+            }
+        }
+        val payload = JSONObject(responseText)
+        if (!payload.optBoolean("success", false)) {
+            throw Exception(payload.optString("message", "Migrasi data pribadi gagal."))
+        }
+        return payload
+    }
+
+    fun checkPrivacyMigration() {
+        scope.launch {
+            privacyMigrationLoading = true
+            privacyMigrationMessage = ""
+            try {
+                val result = callPrivacyMigration(true)
+                privacyMigrationMembers = result.optInt("membersScanned")
+                privacyMigrationFields = result.optInt("fieldsToMove") +
+                    result.optInt("legacyFieldsToRemove")
+                privacyMigrationMessage =
+                    "Pemeriksaan selesai: ${privacyMigrationMembers} profil diperiksa, " +
+                    "${privacyMigrationFields} item data perlu dipindahkan/dibersihkan. Tidak ada data yang diubah."
+                showPrivacyMigrationConfirm = privacyMigrationFields > 0
+                if (privacyMigrationFields == 0) {
+                    privacyMigrationMessage =
+                        "Data pribadi sudah terpisah. Tidak ditemukan data lama yang perlu dipindahkan."
+                }
+            } catch (e: Exception) {
+                privacyMigrationMessage = e.message ?: "Pemeriksaan migrasi gagal."
+            } finally {
+                privacyMigrationLoading = false
+            }
+        }
+    }
+
+    fun executePrivacyMigration() {
+        scope.launch {
+            privacyMigrationLoading = true
+            privacyMigrationMessage = ""
+            try {
+                val result = callPrivacyMigration(false)
+                val verification = callPrivacyMigration(true)
+                val remaining = verification.optInt("fieldsToMove") +
+                    verification.optInt("legacyFieldsToRemove")
+                privacyMigrationMessage =
+                    if (remaining == 0) {
+                        "MIGRASI BERHASIL. ${result.optInt("membersScanned")} profil diperiksa dan verifikasi ulang menemukan 0 item data pribadi lama tersisa."
+                    } else {
+                        "Migrasi dijalankan, tetapi masih ada ${remaining} item yang perlu diperiksa. Jangan bagikan APK dahulu."
+                    }
+                privacyMigrationFields = remaining
+                showPrivacyMigrationConfirm = false
+            } catch (e: Exception) {
+                privacyMigrationMessage = e.message ?: "Migrasi data pribadi gagal."
+            } finally {
+                privacyMigrationLoading = false
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -300,6 +408,29 @@ fun ProfileApprovalScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Text("SINKRONISASI AKUN ANGGOTA LAMA")
+        }
+
+        Card(modifier = Modifier.fillMaxWidth()) {
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("AUDIT PRIVASI DATA ANGGOTA", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    "Pindahkan email, alamat, data kelahiran, jenis kelamin, dan kontak darurat ke penyimpanan khusus pengelola.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+                OutlinedButton(
+                    onClick = { checkPrivacyMigration() },
+                    enabled = !privacyMigrationLoading && !processing,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (privacyMigrationLoading) "MEMERIKSA..." else "PERIKSA DATA PRIVASI")
+                }
+                if (privacyMigrationMessage.isNotBlank()) {
+                    Text(privacyMigrationMessage, style = MaterialTheme.typography.bodySmall)
+                }
+            }
         }
 
         Spacer(Modifier.height(14.dp))
@@ -533,7 +664,8 @@ fun ProfileApprovalScreen(
                                     ) {
                                         throw Exception("Status anggota tidak aktif.")
                                     }
-                                    syncEmail = snapshot.child("email")
+                                    syncEmail = database.child("members").child("private")
+                                        .child(syncMemberId).child("email").get().await()
                                         .getValue(String::class.java).orEmpty().trim()
                                     syncMemberName = snapshot.child("name")
                                         .getValue(String::class.java)
@@ -648,6 +780,36 @@ fun ProfileApprovalScreen(
                     onClick = { showAccountSyncDialog = false }
                 ) {
                     Text("TUTUP")
+                }
+            }
+        )
+    }
+
+    if (showPrivacyMigrationConfirm) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!privacyMigrationLoading) showPrivacyMigrationConfirm = false
+            },
+            title = { Text("KONFIRMASI MIGRASI PRIVASI") },
+            text = {
+                Text(
+                    "Ditemukan ${privacyMigrationFields} item data lama pada ${privacyMigrationMembers} profil. Data akan dipindahkan ke members/private dan salinan dari profil umum akan dihapus. Lanjutkan?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !privacyMigrationLoading,
+                    onClick = { executePrivacyMigration() }
+                ) {
+                    Text(if (privacyMigrationLoading) "MEMPROSES..." else "YA, MIGRASIKAN")
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !privacyMigrationLoading,
+                    onClick = { showPrivacyMigrationConfirm = false }
+                ) {
+                    Text("BATAL")
                 }
             }
         )

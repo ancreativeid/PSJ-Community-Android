@@ -107,13 +107,23 @@ fun MemberListScreen(
         errorMessage = ""
 
         try {
-            val activeSnapshot = FirebaseDatabase
+            val database = FirebaseDatabase
                 .getInstance(PSJ_DATABASE_URL)
                 .reference
+            val activeSnapshot = database
                 .child("members")
                 .child("active")
                 .get()
                 .await()
+
+            // Data pribadi hanya diminta oleh Admin aktif dan Super Admin.
+            val canViewPrivateData =
+                account.role == "admin" || account.role == "super_admin"
+            val privateSnapshot = if (canViewPrivateData) {
+                database.child("members").child("private").get().await()
+            } else {
+                null
+            }
 
             val result = activeSnapshot.children.mapNotNull { memberSnapshot ->
 
@@ -151,24 +161,19 @@ fun MemberListScreen(
                     activeProfile.nickname
                 }
 
-                // ALAMAT
-                val address = readMemberString(
-                    memberSnapshot,
-                    "alamat",
-                    "alamatDomisili",
-                    "address"
-                ).ifBlank {
-                    activeProfile.address
-                }
+                val privateMember = privateSnapshot?.child(memberId)
 
-                // TANGGAL LAHIR
-                val birthDate = readMemberString(
-                    memberSnapshot,
-                    "tanggalLahir",
-                    "birthDate"
-                ).ifBlank {
-                    activeProfile.birthDate
-                }
+                // DATA PRIBADI: hanya dibaca dari members/private oleh pengelola.
+                val address = privateMember?.child("address")
+                    ?.getValue(String::class.java).orEmpty()
+                val birthDate = privateMember?.child("birthDate")
+                    ?.getValue(String::class.java).orEmpty()
+                val birthPlace = privateMember?.child("birthPlace")
+                    ?.getValue(String::class.java).orEmpty()
+                val gender = privateMember?.child("gender")
+                    ?.getValue(String::class.java).orEmpty()
+                val email = privateMember?.child("email")
+                    ?.getValue(String::class.java).orEmpty()
 
                 // WILAYAH
                 val region = readMemberString(
@@ -188,23 +193,6 @@ fun MemberListScreen(
                     activeProfile.position
                 }
 
-                // JENIS KELAMIN
-                val gender = readMemberString(
-                    memberSnapshot,
-                    "gender",
-                    "jenisKelamin"
-                ).ifBlank {
-                    activeProfile.gender
-                }
-
-                // EMAIL
-                val email = readMemberString(
-                    memberSnapshot,
-                    "email"
-                ).ifBlank {
-                    activeProfile.email
-                }
-
                 // WHATSAPP
                 val whatsapp = readMemberString(
                     memberSnapshot,
@@ -214,15 +202,6 @@ fun MemberListScreen(
                     "phone"
                 ).ifBlank {
                     activeProfile.whatsapp
-                }
-
-                // TEMPAT LAHIR
-                val birthPlace = readMemberString(
-                    memberSnapshot,
-                    "tempatLahir",
-                    "birthPlace"
-                ).ifBlank {
-                    activeProfile.birthPlace
                 }
 
                 // FOTO PROFIL
@@ -694,9 +673,12 @@ fun MemberListScreen(
 
                             ProfileInfoRow("Nama lengkap", profile.name)
                             ProfileInfoRow("Nama panggilan", profile.nickname)
-                            ProfileInfoRow("Jenis kelamin", profile.gender)
-                            ProfileInfoRow("Tempat lahir", profile.birthPlace)
-                            ProfileInfoRow("Tanggal lahir", profile.birthDate)
+
+                            if (account.role == "admin" || account.role == "super_admin") {
+                                ProfileInfoRow("Jenis kelamin", profile.gender)
+                                ProfileInfoRow("Tempat lahir", profile.birthPlace)
+                                ProfileInfoRow("Tanggal lahir", profile.birthDate)
+                            }
 
                             ProfileDivider()
 
@@ -721,9 +703,13 @@ fun MemberListScreen(
 
                             ProfileSectionTitle("INFORMASI KONTAK")
 
-                            ProfileInfoRow("Email", profile.email)
+                            if (account.role == "admin" || account.role == "super_admin") {
+                                ProfileInfoRow("Email", profile.email)
+                            }
                             ProfileInfoRow("WhatsApp", profile.whatsapp)
-                            ProfileInfoRow("Alamat", profile.address)
+                            if (account.role == "admin" || account.role == "super_admin") {
+                                ProfileInfoRow("Alamat", profile.address)
+                            }
 
                             ProfileDivider()
 
