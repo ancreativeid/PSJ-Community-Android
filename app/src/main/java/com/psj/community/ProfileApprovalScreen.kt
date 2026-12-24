@@ -659,7 +659,8 @@ fun ProfileApprovalScreen(
                                     ) {
                                         throw Exception("Status anggota tidak aktif.")
                                     }
-                                    syncEmail = snapshot.child("email")
+                                    syncEmail = database.child("members").child("private")
+                                        .child(syncMemberId).child("email").get().await()
                                         .getValue(String::class.java).orEmpty().trim()
                                     syncMemberName = snapshot.child("name")
                                         .getValue(String::class.java)
