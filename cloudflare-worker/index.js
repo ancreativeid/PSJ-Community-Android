@@ -2755,15 +2755,15 @@ function privateMemberValues(member, existingPrivate = {}, fallbackEmail = "") {
   for (const [field, aliases] of Object.entries(PRIVATE_MEMBER_FIELD_ALIASES)) {
     const current = typeof result[field] === "string" ? result[field].trim() : "";
     if (current) continue;
-    let value = "";
+    let value = field === "email" ? cleanString(fallbackEmail, 254) : "";
     for (const alias of aliases) {
+      if (value) break;
       const candidate = member && typeof member[alias] === "string" ? member[alias].trim() : "";
       if (candidate) {
         value = candidate;
         break;
       }
     }
-    if (!value && field === "email") value = cleanString(fallbackEmail, 254);
     if (value) result[field] = value;
   }
   return result;
