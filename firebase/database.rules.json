@@ -21,6 +21,10 @@
       "nonActive": {
         ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
         ".write": "auth != null && auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3'"
+      },
+      "private": {
+        ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
+        ".write": false
       }
     },
     "events": {
