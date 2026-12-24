@@ -1317,6 +1317,12 @@ fun DashboardScreen(
                 }
             )
 
+        } else if (selectedMenu == "QRIS") {
+
+            QRISScreen(
+                onBack = { selectedMenu = "Beranda" }
+            )
+
         } else if (selectedMenu == "Kelola Admin") {
 
             if (isSuperAdmin) {
@@ -1997,11 +2003,7 @@ Spacer(Modifier.height(10.dp))
                             modifier = Modifier
                                 .size(62.dp)
                                 .clickable {
-                                    Toast.makeText(
-                                        context,
-                                        "Menu QRIS PSJ",
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                    selectedMenu = "QRIS"
                                 },
                             shape = CircleShape,
                             color = PSJBlue,
@@ -2049,6 +2051,145 @@ Spacer(Modifier.height(10.dp))
                     }
                 }
             }
+        }
+    }
+}
+
+
+// ======================================================
+// QRIS PSJ
+// ======================================================
+
+@Composable
+private fun QRISScreen(onBack: () -> Unit) {
+    val databaseUrl =
+        "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+    var imageUrl by remember { mutableStateOf("") }
+    var loading by remember { mutableStateOf(true) }
+    var error by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        loading = true
+        error = ""
+        try {
+            val snapshot = FirebaseDatabase.getInstance(databaseUrl)
+                .reference.child("app_config")
+                .child("qris")
+                .child("imageUrl")
+                .get()
+                .await()
+            imageUrl = snapshot.getValue(String::class.java).orEmpty()
+            if (imageUrl.isBlank()) {
+                error = "Gambar QRIS belum tersedia. Silakan hubungi Bendahara."
+            }
+        } catch (e: Exception) {
+            error = "QRIS gagal dimuat: ${e.localizedMessage ?: "Periksa koneksi internet."}"
+        } finally {
+            loading = false
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFFF2F5FA))
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF123B70))
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            TextButton(onClick = onBack) {
+                Text("‹", color = Color.White, fontSize = 30.sp)
+            }
+            Column {
+                Text(
+                    "QRIS PSJ COMMUNITY",
+                    color = Color.White,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                Text(
+                    "Pembayaran resmi komunitas PSJ",
+                    color = Color.White,
+                    fontSize = 12.sp
+                )
+            }
+        }
+
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "QRIS RESMI PSJ",
+                color = Color(0xFF123B70),
+                fontSize = 17.sp,
+                fontWeight = FontWeight.ExtraBold
+            )
+            Spacer(Modifier.height(18.dp))
+
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth(0.82f)
+                    .aspectRatio(55f / 85f),
+                shape = RoundedCornerShape(9.dp),
+                color = Color.White,
+                shadowElevation = 5.dp
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(12.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    when {
+                        loading -> CircularProgressIndicator(color = Color(0xFF123B70))
+                        imageUrl.isNotBlank() -> AsyncImage(
+                            model = imageUrl,
+                            contentDescription = "QRIS resmi PSJ Community",
+                            modifier = Modifier.fillMaxSize(),
+                            contentScale = ContentScale.Fit
+                        )
+                        else -> Text(
+                            error,
+                            color = Color(0xFF665D64),
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(16.dp))
+
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFFFFF3CD),
+                shape = RoundedCornerShape(10.dp),
+                border = androidx.compose.foundation.BorderStroke(
+                    1.dp,
+                    Color(0xFFE7C76A)
+                )
+            ) {
+                Text(
+                    "PEMASUKAN HANYA QRIS TERSEBUT. TIDAK ADA QRIS LAIN SELAIN INFO DARI BENDAHARA. HARAP KIRIM BUKTI KE BENDAHARA.",
+                    modifier = Modifier.padding(14.dp),
+                    color = Color(0xFF805900),
+                    fontSize = 12.sp,
+                    lineHeight = 19.sp,
+                    fontWeight = FontWeight.ExtraBold,
+                    textAlign = TextAlign.Center
+                )
+            }
+
+            Spacer(Modifier.height(20.dp))
         }
     }
 }
