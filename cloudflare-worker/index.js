@@ -1806,19 +1806,17 @@ async function processRegistrationAdminVerification(env, body) {
 
     try {
       await dbConditionalPut(env, path, updated, current.etag);
-      if (approved) {
-        try {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pendaftaran Anggota Menunggu Persetujuan",
-            cleanString(registration.name, 120) + " telah lolos verifikasi Admin.",
-            "membership", "Verifikasi Pendaftaran",
-            "registration-admin-verified-" + registrationId,
-            SUPER_ADMIN_UID
-          );
-        } catch (notificationError) {
-          console.error("Registration review notification failed:", notificationError.message);
-        }
+      try {
+        await notifyAllActiveAdmins(
+          env,
+          approved ? "Verifikasi Anggota Diteruskan" : "Pendaftaran Anggota Ditolak Admin",
+          cleanString(registration.name || registration.memberId, 120) +
+            (approved ? " telah lolos verifikasi Admin dan menunggu persetujuan Super Admin." : " ditolak pada tahap verifikasi Admin."),
+          "membership", "Verifikasi Pendaftaran",
+          "registration-admin-verified-" + registrationId, SUPER_ADMIN_UID
+        );
+      } catch (notificationError) {
+        console.error("Registration review notification failed:", notificationError.message);
       }
       return success({
         message: approved
@@ -1957,6 +1955,16 @@ async function processLegacyActivationApproval(env, body) {
       emailSent = true;
     } catch (emailError) {
       console.error("Legacy activation password email failed:", emailError.message);
+    }
+    try {
+      await notifyAllActiveAdmins(
+        env, "Aktivasi Anggota Disetujui",
+        "Permohonan aktivasi " + memberId + " telah disetujui Super Admin.",
+        "membership", "Verifikasi Pendaftaran",
+        "legacy-activation-approved-" + registrationId, SUPER_ADMIN_UID
+      );
+    } catch (notificationError) {
+      console.error("Legacy activation admin notification failed:", notificationError.message);
     }
     return success({ message: "Akun berhasil dihubungkan ke ID anggota lama.", memberId, emailSent });
   } catch (error) {
@@ -2628,15 +2636,32 @@ async function processResignationDecision(env, body, stage) {
       await dbConditionalPut(env, path, updated, current.etag);
       await dbPatch(env, "", updates);
       try {
-        if (stage === "admin" && body.approved) {
-          await notifySpecificUid(
-            env, SUPER_ADMIN_UID,
-            "Pengajuan Pengunduran Diri Menunggu Keputusan",
-            "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
+        if (stage === "admin") {
+          await notifyAllActiveAdmins(
+            env,
+            body.approved ? "Pengunduran Diri Menunggu Super Admin" : "Pengunduran Diri Ditolak Admin",
+            "Pengajuan dari " + cleanString(item.memberName || memberId, 120) +
+              (body.approved ? " telah diverifikasi Admin dan menunggu keputusan Super Admin." : " ditolak pada tahap verifikasi Admin."),
             "membership", "Pengunduran Diri",
             "resignation-admin-" + requestId, SUPER_ADMIN_UID
           );
+          if (body.approved) {
+            await notifySpecificUid(
+              env, SUPER_ADMIN_UID,
+              "Pengajuan Pengunduran Diri Menunggu Keputusan",
+              "Pengajuan dari " + cleanString(item.memberName || memberId, 120) + " menunggu keputusan Super Admin.",
+              "membership", "Pengunduran Diri",
+              "resignation-admin-super-" + requestId, SUPER_ADMIN_UID
+            );
+          }
         } else {
+          await notifyAllActiveAdmins(
+            env,
+            body.approved ? "Pengunduran Diri Disetujui Super Admin" : "Pengunduran Diri Ditolak Super Admin",
+            "Keputusan akhir untuk pengajuan " + cleanString(item.memberName || memberId, 120) + " telah diberikan.",
+            "membership", "Pengunduran Diri",
+            "resignation-superadmin-" + requestId, SUPER_ADMIN_UID
+          );
           const recipient = await findAccountByMemberId(env, memberId);
           if (recipient) {
             await notifySpecificUid(
@@ -2917,6 +2942,18 @@ async function dispatchPSJNotification(env, request, body) {
   });
 }
 
+
+async function notifyAllActiveAdmins(env, title, message, type, targetMenu, eventKey, createdBy) {
+  const accounts = await dbGet(env, "accounts") || {};
+  const recipients = Object.entries(accounts).filter(([, account]) =>
+    account &&
+    ["active", "aktif"].includes(cleanString(account.status, 30).toLowerCase()) &&
+    ["admin", "super_admin"].includes(cleanString(account.role, 30).toLowerCase())
+  );
+  await Promise.all(recipients.map(([uid]) =>
+    notifySpecificUid(env, uid, title, message, type, targetMenu, eventKey + "-" + uid, createdBy)
+  ));
+}
 
 async function notifySpecificUid(env, uid, title, message, type, targetMenu, eventKey, createdBy) {
   const eventId = await notificationTokenKey(eventKey);
