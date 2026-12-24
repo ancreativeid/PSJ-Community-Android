@@ -1448,6 +1448,7 @@ async function processManageAdmin(env, body) {
 async function getHighestMemberNumber(env) {
   const paths = [
     "members/active",
+    "members/private",
     "active",
     "member",
     "members",
