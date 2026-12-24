@@ -31,8 +31,6 @@ const PSJ006_ADMIN_UID =
 
 const PSJ006_MEMBER_ID = "PSJ-006";
 
-const MAX_ADMINS = 5;
-
 const MEMBER_ID_PREFIX = "PSJ-";
 
 const LOCK_LEASE_MS = 120000;
@@ -1303,8 +1301,7 @@ async function processManageAdmin(env, body) {
     );
 
     return success({
-      members: result,
-      maxAdmins: MAX_ADMINS
+      members: result
     });
   }
 
@@ -1384,36 +1381,6 @@ async function processManageAdmin(env, body) {
         return success({
           message: "Anggota sudah berstatus Admin."
         });
-      }
-
-      const accounts = await getAllAccounts(env);
-
-      // Hitung Admin unik yang status akunnya aktif.
-      // PSJ-006 selalu dihitung satu kali sebagai Admin tetap.
-      const adminMemberIds = new Set([PSJ006_MEMBER_ID]);
-
-      for (const value of Object.values(accounts)) {
-        if (!value || typeof value !== "object") continue;
-
-        const role = cleanString(value.role, 30).toLowerCase();
-        const status = cleanString(value.status || "active", 30).toLowerCase();
-        const id = normalizeMemberId(value.memberId);
-
-        if (
-          role === "admin" &&
-          ["active", "aktif"].includes(status) &&
-          validMemberId(id) &&
-          id !== PSJ006_MEMBER_ID
-        ) {
-          adminMemberIds.add(id);
-        }
-      }
-
-      if (adminMemberIds.size >= MAX_ADMINS) {
-        return failure(
-          "Kapasitas maksimal 5 Admin sudah tercapai.",
-          409
-        );
       }
 
       const updatedAt = now();
