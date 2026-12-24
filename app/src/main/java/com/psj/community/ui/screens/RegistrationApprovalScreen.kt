@@ -658,6 +658,21 @@ private fun RegistrationCard(
                 )
             }
 
+            if (registration.superAdminDecision.isNotBlank()) {
+                RegistrationInfo(
+                    "KEPUTUSAN AKHIR SUPER ADMIN",
+                    if (registration.superAdminDecision.equals("approved", true)) {
+                        "DISETUJUI"
+                    } else {
+                        "DITOLAK"
+                    }
+                )
+                RegistrationInfo(
+                    "Waktu Keputusan Super Admin",
+                    formatRegistrationDate(registration.superAdminDecidedAt)
+                )
+            }
+
             Spacer(Modifier.height(12.dp))
 
             if (isAdmin && registration.status == "pending_admin") {
