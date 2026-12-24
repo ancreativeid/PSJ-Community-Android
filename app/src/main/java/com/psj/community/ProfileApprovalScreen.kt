@@ -777,36 +777,36 @@ fun ProfileApprovalScreen(
                 }
             }
         )
+    }
 
-        if (showPrivacyMigrationConfirm) {
-            AlertDialog(
-                onDismissRequest = {
-                    if (!privacyMigrationLoading) showPrivacyMigrationConfirm = false
-                },
-                title = { Text("KONFIRMASI MIGRASI PRIVASI") },
-                text = {
-                    Text(
-                        "Ditemukan ${privacyMigrationFields} item data lama pada ${privacyMigrationMembers} profil. Data akan dipindahkan ke members/private dan salinan dari profil umum akan dihapus. Lanjutkan?"
-                    )
-                },
-                confirmButton = {
-                    Button(
-                        enabled = !privacyMigrationLoading,
-                        onClick = { executePrivacyMigration() }
-                    ) {
-                        Text(if (privacyMigrationLoading) "MEMPROSES..." else "YA, MIGRASIKAN")
-                    }
-                },
-                dismissButton = {
-                    TextButton(
-                        enabled = !privacyMigrationLoading,
-                        onClick = { showPrivacyMigrationConfirm = false }
-                    ) {
-                        Text("BATAL")
-                    }
+    if (showPrivacyMigrationConfirm) {
+        AlertDialog(
+            onDismissRequest = {
+                if (!privacyMigrationLoading) showPrivacyMigrationConfirm = false
+            },
+            title = { Text("KONFIRMASI MIGRASI PRIVASI") },
+            text = {
+                Text(
+                    "Ditemukan ${privacyMigrationFields} item data lama pada ${privacyMigrationMembers} profil. Data akan dipindahkan ke members/private dan salinan dari profil umum akan dihapus. Lanjutkan?"
+                )
+            },
+            confirmButton = {
+                Button(
+                    enabled = !privacyMigrationLoading,
+                    onClick = { executePrivacyMigration() }
+                ) {
+                    Text(if (privacyMigrationLoading) "MEMPROSES..." else "YA, MIGRASIKAN")
                 }
-            )
-        }
+            },
+            dismissButton = {
+                TextButton(
+                    enabled = !privacyMigrationLoading,
+                    onClick = { showPrivacyMigrationConfirm = false }
+                ) {
+                    Text("BATAL")
+                }
+            }
+        )
     }
 }
 
