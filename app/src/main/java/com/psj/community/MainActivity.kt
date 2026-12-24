@@ -98,6 +98,10 @@ private const val SUPER_ADMIN_UID =
 
 class MainActivity : ComponentActivity() {
     private var pendingNotificationMenu by mutableStateOf<String?>(null)
+    private var sessionExpired by mutableStateOf(false)
+    private val sessionPrefs by lazy { getSharedPreferences("psj_session_state", MODE_PRIVATE) }
+    private val backgroundAtKey = "background_at"
+    private val maxBackgroundDurationMs = 30L * 60L * 1000L
 
     private val notificationAuthListener = FirebaseAuth.AuthStateListener { auth ->
         if (auth.currentUser != null) {
@@ -117,11 +121,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onStart() {
         super.onStart()
+        val backgroundAt = sessionPrefs.getLong(backgroundAtKey, 0L)
+        if (backgroundAt > 0L) {
+            val awayDuration = System.currentTimeMillis() - backgroundAt
+            if (awayDuration > maxBackgroundDurationMs) {
+                FirebaseAuth.getInstance().signOut()
+                sessionExpired = true
+            }
+            // Konsumsi timestamp agar jeda berikutnya dihitung dari awal.
+            sessionPrefs.edit().remove(backgroundAtKey).apply()
+        }
         FirebaseAuth.getInstance().addAuthStateListener(notificationAuthListener)
     }
 
     override fun onStop() {
         FirebaseAuth.getInstance().removeAuthStateListener(notificationAuthListener)
+        sessionPrefs.edit().putLong(backgroundAtKey, System.currentTimeMillis()).apply()
         super.onStop()
     }
 
@@ -140,6 +155,8 @@ class MainActivity : ComponentActivity() {
                     PSJApp(
                         initialTargetMenu = pendingNotificationMenu,
                         darkMode = darkMode,
+                        sessionExpired = sessionExpired,
+                        onSessionExpiryHandled = { sessionExpired = false },
                         onDarkModeChange = { enabled ->
                             darkMode = enabled
                             themePrefs.edit().putBoolean("dark_mode", enabled).apply()
@@ -155,7 +172,9 @@ class MainActivity : ComponentActivity() {
 fun PSJApp(
     initialTargetMenu: String? = null,
     darkMode: Boolean = false,
-    onDarkModeChange: (Boolean) -> Unit = {}
+    onDarkModeChange: (Boolean) -> Unit = {},
+    sessionExpired: Boolean = false,
+    onSessionExpiryHandled: () -> Unit = {}
 ) {
     var currentPage by remember { mutableStateOf(0) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
@@ -166,7 +185,16 @@ fun PSJApp(
 
     LaunchedEffect(Unit) {
         kotlinx.coroutines.delay(4000)
-        currentPage = 1
+        if (currentPage == 0) currentPage = 1
+    }
+
+    LaunchedEffect(sessionExpired) {
+        if (sessionExpired) {
+            loggedInAccount = null
+            registrationReturnToDashboard = false
+            currentPage = 2
+            onSessionExpiryHandled()
+        }
     }
 
     Surface(
