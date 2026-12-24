@@ -167,7 +167,7 @@ fun ProfileApprovalScreen(
 
                 if (approved) {
                     val requestedEmail = item.changes["email"].orEmpty().trim()
-                    val currentEmail = database.child("members").child("active").child(item.memberId)
+                    val currentEmail = database.child("members").child("private").child(item.memberId)
                         .child("email").get().await().getValue(String::class.java).orEmpty().trim()
                     if (requestedEmail.isNotBlank() && !requestedEmail.equals(currentEmail, ignoreCase = true)) {
                         val currentUser = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser
