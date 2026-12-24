@@ -52,6 +52,14 @@ beforeEach(async () => {
     await set(ref(db, "kas/dana_internal/public_summary"), {
       remainingBalance: 1250000, updatedAt: 1,
     });
+    await set(ref(db, "registrationRequests/request1"), {
+      id: "request1", requestType: "new_member", memberId: "PSJ-099",
+      name: "Anggota Uji", nickname: "", whatsapp: "08123456789",
+      email: "uji@example.com", address: "", birthDate: "", gender: "",
+      region: "", emergencyContact: "", reason: "Pendaftaran anggota baru",
+      status: "pending_admin", adminNote: "", superAdminNote: "",
+      submittedAt: 1766200000000, verifiedAt: 0, approvedAt: 0,
+    });
     await set(ref(db, "notifications"), {
       [memberUid]: { note1: { isRead: false } },
       [activeAdminUid]: { note2: { isRead: false } },
@@ -94,6 +102,49 @@ test("Legacy activation: malformed IDs, altered status, and authenticated direct
   await assertFails(set(ref(guestDb, "registrationRequests/bad-status"), { ...valid, id: "bad-status", status: "approved" }));
   await assertFails(set(ref(dbFor(memberUid), "registrationRequests/member-write"), { ...valid, id: "member-write" }));
 });
+test("All active Admins can manage documentation and events; members cannot", async () => {
+  const adminDb = dbFor(activeAdminUid);
+  await assertSucceeds(set(ref(adminDb, "documentation/doc1"), {
+    id: "doc1", title: "Dokumentasi Uji",
+  }));
+  await assertSucceeds(set(ref(adminDb, "events/event1"), {
+    id: "event1", title: "Acara Uji",
+  }));
+  await assertSucceeds(set(ref(dbFor(psj006Uid), "documentation/doc2"), {
+    id: "doc2", title: "Dokumentasi PSJ-006",
+  }));
+  await assertFails(set(ref(dbFor(memberUid), "documentation/doc3"), {
+    id: "doc3", title: "Tidak Diizinkan",
+  }));
+  await assertFails(set(ref(dbFor(memberUid), "events/event2"), {
+    id: "event2", title: "Tidak Diizinkan",
+  }));
+  await assertFails(set(ref(dbFor(inactiveUid), "documentation/doc4"), {
+    id: "doc4", title: "Akun Nonaktif",
+  }));
+});
+
+test("All active Admins can read and verify member registration; Super Admin retains final approval", async () => {
+  const adminDb = dbFor(activeAdminUid);
+  await assertSucceeds(get(ref(adminDb, "registrationRequests")));
+  await assertSucceeds(update(ref(adminDb, "registrationRequests/request1"), {
+    status: "pending_superadmin",
+    adminNote: "Data pendaftaran telah diperiksa oleh Admin.",
+    verifiedAt: 1766200001000,
+  }));
+  await assertFails(get(ref(dbFor(memberUid), "registrationRequests")));
+  await assertFails(update(ref(dbFor(memberUid), "registrationRequests/request1"), {
+    status: "pending_superadmin",
+    adminNote: "Tidak diizinkan",
+    verifiedAt: 1766200002000,
+  }));
+  await assertSucceeds(update(ref(dbFor(superAdminUid), "registrationRequests/request1"), {
+    status: "approved",
+    superAdminNote: "Disetujui Super Admin.",
+    approvedAt: 1766200003000,
+  }));
+});
+
 test("URC: active Admin and Super Admin can read all reports", async () => {
   await assertSucceeds(get(ref(dbFor(activeAdminUid), "emergencyReports")));
   await assertSucceeds(get(ref(dbFor(superAdminUid), "emergencyReports")));
