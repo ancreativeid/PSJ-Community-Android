@@ -42,6 +42,10 @@ beforeEach(async () => {
       },
     });
     await set(ref(db, "guest_attendance/event1"), {});
+    await set(ref(db, "attendance/event1/PSJ-031"), {
+      eventId: "event1", memberId: "PSJ-031", memberName: "Anggota Uji",
+      status: "HADIR", reason: "", submittedAt: 10, updatedAt: 10,
+    });
     await set(ref(db, "kas/bulanan/transactions/tx1"), {
       id: "tx1", type: "PEMASUKAN", amount: 5000, date: "2026-12-01",
     });
@@ -215,6 +219,20 @@ test("URC: active member can create own report; cannot create for another member
   };
   await assertSucceeds(set(ref(db, "emergencyReports/report2"), own));
   await assertFails(set(ref(db, "emergencyReports/report3"), { ...own, id: "report3", memberId: "PSJ-099" }));
+});
+
+test("Attendance: every active Admin and Super Admin can read the full event recap", async () => {
+  await assertSucceeds(get(ref(dbFor(psj006Uid), "attendance/event1")));
+  await assertSucceeds(get(ref(dbFor(activeAdminUid), "attendance/event1")));
+  await assertSucceeds(get(ref(dbFor(superAdminUid), "attendance/event1")));
+});
+
+test("Attendance: regular member can only read own attendance record", async () => {
+  const db = dbFor(memberUid);
+  await assertFails(get(ref(db, "attendance/event1")));
+  await assertSucceeds(get(ref(db, "attendance/event1/PSJ-031")));
+  await assertFails(get(ref(db, "attendance/event1/PSJ-099")));
+  await assertFails(get(ref(dbFor(inactiveUid), "attendance/event1/PSJ-032")));
 });
 
 test("Guest attendance: active Admin and Super Admin can read and write", async () => {
