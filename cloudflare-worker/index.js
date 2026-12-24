@@ -1858,11 +1858,26 @@ async function processRegistrationSuperAdminRejection(env, body) {
       status: "rejected",
       superAdminNote: cleanString(body.note, 1000),
       approvedAt: timestamp,
-      rejectedAt: timestamp
+      rejectedAt: timestamp,
+      superAdminDecision: "rejected",
+      superAdminApprovedBy: SUPER_ADMIN_UID,
+      superAdminDecidedAt: timestamp
     };
 
     try {
       await dbConditionalPut(env, path, updated, current.etag);
+      try {
+        await notifyAllActiveAdmins(
+          env,
+          "Pendaftaran Anggota Ditolak Super Admin",
+          cleanString(registration.name || registration.memberId, 120) +
+            " telah ditolak pada keputusan akhir Super Admin.",
+          "membership", "Verifikasi Pendaftaran",
+          "registration-superadmin-rejected-" + registrationId, SUPER_ADMIN_UID
+        );
+      } catch (notificationError) {
+        console.error("Super Admin rejection notification failed:", notificationError.message);
+      }
       return success({ message: "Pendaftaran berhasil ditolak oleh Super Admin." });
     } catch (error) {
       if (error.status === 412) continue;
@@ -1945,6 +1960,9 @@ async function processLegacyActivationApproval(env, body) {
       ["registrationRequests/" + registrationId + "/status"]: "approved",
       ["registrationRequests/" + registrationId + "/approvedAt"]: timestamp,
       ["registrationRequests/" + registrationId + "/superAdminNote"]: cleanString(body.note, 1000),
+      ["registrationRequests/" + registrationId + "/superAdminDecision"]: "approved",
+      ["registrationRequests/" + registrationId + "/superAdminApprovedBy"]: SUPER_ADMIN_UID,
+      ["registrationRequests/" + registrationId + "/superAdminDecidedAt"]: timestamp,
       ["registrationRequests/" + registrationId + "/provisioningOwner"]: null,
       ["registrationRequests/" + registrationId + "/provisioningAt"]: null
     });
@@ -2139,6 +2157,12 @@ async function processRegistrationApproval(
         note,
       ["registrationRequests/" + registrationId + "/approvedAt"]:
         timestamp,
+      ["registrationRequests/" + registrationId + "/superAdminDecision"]:
+        "approved",
+      ["registrationRequests/" + registrationId + "/superAdminApprovedBy"]:
+        SUPER_ADMIN_UID,
+      ["registrationRequests/" + registrationId + "/superAdminDecidedAt"]:
+        timestamp,
       ["registrationRequests/" + registrationId + "/provisioningOwner"]:
         null,
       ["registrationRequests/" + registrationId + "/provisioningAt"]:
@@ -2161,6 +2185,19 @@ async function processRegistrationApproval(
       );
     } catch (notificationError) {
       console.error("Member approval notification failed:", notificationError.message);
+    }
+
+    // Semua Admin aktif menerima pemberitahuan keputusan akhir Super Admin.
+    try {
+      await notifyAllActiveAdmins(
+        env,
+        "Pendaftaran Anggota Disetujui Super Admin",
+        displayName + " (" + memberId + ") telah disetujui pada keputusan akhir Super Admin.",
+        "membership", "Verifikasi Pendaftaran",
+        "registration-superadmin-approved-" + registrationId, SUPER_ADMIN_UID
+      );
+    } catch (notificationError) {
+      console.error("Super Admin approval notification failed:", notificationError.message);
     }
 
     let emailSent = false;
