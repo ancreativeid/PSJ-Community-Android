@@ -23,6 +23,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
+import com.google.firebase.database.ValueEventListener
 import com.psj.community.data.model.PSJAttendance
 import com.psj.community.data.model.PSJEvent
 import com.psj.community.data.model.UserAccount
@@ -128,13 +131,6 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         scope.launch {
             refreshing = true
             error = ""
-            val attendanceResult = if (isAdmin) {
-                attendanceRepo.getEventAttendance(event.id)
-            } else {
-                attendanceRepo.getMemberEventAttendance(event.id, account.memberId)
-            }
-            attendanceResult.onSuccess { attendance = it }
-                .onFailure { error = it.message ?: "Gagal memuat absensi anggota." }
             if (isAdmin) {
                 guestRepo.getGuests(event.id).onSuccess { guests = it }
                     .onFailure { if (error.isBlank()) error = "Data tamu belum dapat dibaca: " + (it.message ?: "akses ditolak") }
@@ -163,6 +159,46 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
 
     LaunchedEffect(selectedEvent?.id) {
         selectedEvent?.let { loadSelected(it) }
+    }
+
+    // Semua Admin aktif menerima pembaruan absensi langsung dari satu sumber Firebase.
+    DisposableEffect(selectedEvent?.id, isAdmin, account.memberId) {
+        val eventId = selectedEvent?.id
+        if (eventId.isNullOrBlank()) {
+            attendance = emptyList()
+            onDispose { }
+        } else {
+            val attendanceRef = FirebaseDatabase.getInstance(
+                "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+            ).reference.child("attendance").child(eventId)
+            val targetRef = if (isAdmin) attendanceRef else attendanceRef.child(account.memberId)
+            val listener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    val rows = if (isAdmin) {
+                        snapshot.children.mapNotNull { child ->
+                            val memberId = child.key ?: return@mapNotNull null
+                            child.getValue(PSJAttendance::class.java)?.copy(
+                                eventId = eventId,
+                                memberId = memberId
+                            )
+                        }
+                    } else {
+                        val item = snapshot.getValue(PSJAttendance::class.java)
+                        if (item == null) emptyList() else listOf(
+                            item.copy(eventId = eventId, memberId = account.memberId)
+                        )
+                    }
+                    attendance = rows
+                    error = ""
+                }
+
+                override fun onCancelled(databaseError: DatabaseError) {
+                    error = "Sinkronisasi absensi gagal: ${databaseError.message}"
+                }
+            }
+            targetRef.addValueEventListener(listener)
+            onDispose { targetRef.removeEventListener(listener) }
+        }
     }
 
     val attendanceByMember = attendance.associateBy { it.memberId }
