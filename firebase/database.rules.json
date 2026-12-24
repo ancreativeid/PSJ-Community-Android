@@ -33,9 +33,9 @@
     },
     "attendance": {
       "$eventId": {
-        ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
+        ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
         "$memberId": {
-          ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (auth.uid === 'UeCyjzZDMfee8abpngslBfnwRev2' && root.child('accounts').child(auth.uid).child('status').val() === 'active') || (root.child('accounts').child(auth.uid).child('memberId').val() === $memberId && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
+          ".read": "auth != null && (auth.uid === '3PAhthNZ12V4c3kIIh2fN4DacYF3' || (root.child('accounts').child(auth.uid).child('role').val() === 'admin' && root.child('accounts').child(auth.uid).child('status').val() === 'active') || (root.child('accounts').child(auth.uid).child('memberId').val() === $memberId && root.child('accounts').child(auth.uid).child('status').val() === 'active'))",
           ".write": "auth != null && newData.exists() && root.child('accounts').child(auth.uid).child('memberId').val() === $memberId && root.child('accounts').child(auth.uid).child('status').val() === 'active' && newData.child('eventId').val() === $eventId && newData.child('memberId').val() === $memberId && newData.child('memberName').isString() && (newData.child('status').val() === 'HADIR' || newData.child('status').val() === 'TIDAK HADIR') && newData.child('reason').isString() && (newData.child('status').val() !== 'TIDAK HADIR' || newData.child('reason').val().length > 0) && newData.child('submittedAt').isNumber() && newData.child('submittedAt').val() > 0 && newData.child('updatedAt').isNumber() && newData.child('updatedAt').val() > 0 && (!data.exists() || newData.child('submittedAt').val() === data.child('submittedAt').val())"
         }
       },
