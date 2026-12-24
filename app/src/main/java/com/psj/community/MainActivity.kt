@@ -132,9 +132,18 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MyComposeApplicationTheme {
+            val themePrefs = remember { getSharedPreferences("psj_display_settings", MODE_PRIVATE) }
+            var darkMode by remember { mutableStateOf(themePrefs.getBoolean("dark_mode", false)) }
+            MyComposeApplicationTheme(darkTheme = darkMode) {
                 CompositionLocalProvider(LocalTextStyle provides TextStyle(fontFamily = Poppins)) {
-                    PSJApp(initialTargetMenu = pendingNotificationMenu)
+                    PSJApp(
+                        initialTargetMenu = pendingNotificationMenu,
+                        darkMode = darkMode,
+                        onDarkModeChange = { enabled ->
+                            darkMode = enabled
+                            themePrefs.edit().putBoolean("dark_mode", enabled).apply()
+                        }
+                    )
                 }
             }
         }
@@ -142,7 +151,11 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun PSJApp(initialTargetMenu: String? = null) {
+fun PSJApp(
+    initialTargetMenu: String? = null,
+    darkMode: Boolean = false,
+    onDarkModeChange: (Boolean) -> Unit = {}
+) {
     var currentPage by remember { mutableStateOf(0) }
     var loggedInAccount by remember { mutableStateOf<UserAccount?>(null) }
 
@@ -188,6 +201,8 @@ fun PSJApp(initialTargetMenu: String? = null) {
                 DashboardScreen(
                     account = account,
                     initialTargetMenu = initialTargetMenu,
+                    darkMode = darkMode,
+                    onDarkModeChange = onDarkModeChange,
                     onLogout = {
                         authRepository.logout()
                         loggedInAccount = null
@@ -830,6 +845,8 @@ fun LoginScreen(
 fun DashboardScreen(
     account: UserAccount,
     initialTargetMenu: String? = null,
+    darkMode: Boolean = false,
+    onDarkModeChange: (Boolean) -> Unit = {},
     onLogout: () -> Unit,
     onRegistration: () -> Unit
 ) {
@@ -1442,7 +1459,7 @@ fun DashboardScreen(
             Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(PSJLightBlue)
+                    .background(if (darkMode) Color(0xFF171C23) else PSJLightBlue)
             ) {
 
                 // HEADER DASHBOARD
@@ -1976,6 +1993,76 @@ Spacer(Modifier.height(10.dp))
                         }
                     }
 
+                    Spacer(Modifier.height(18.dp))
+
+                    // PENGATURAN MODE TERANG / GELAP DASHBOARD
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(26.dp),
+                        color = if (darkMode) Color(0xFF242A32) else Color(0xFFF7F8FC),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (darkMode) Color(0xFF39424D) else Color(0xFFE8EAF0)
+                        ),
+                        shadowElevation = 3.dp
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 22.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                "Mau mode terang atau gelap?",
+                                color = if (darkMode) Color.White else Color(0xFF17191D),
+                                fontSize = 20.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                "Nyalain atau matiin saklar sesuai keinginan",
+                                color = if (darkMode) Color(0xFFB8C0CA) else Color(0xFF777D86),
+                                fontSize = 13.sp,
+                                textAlign = TextAlign.Center
+                            )
+                            Spacer(Modifier.height(24.dp))
+                            Surface(
+                                modifier = Modifier.size(142.dp).clickable { onDarkModeChange(!darkMode) },
+                                shape = RoundedCornerShape(32.dp),
+                                color = if (darkMode) Color(0xFF343C47) else Color.White,
+                                shadowElevation = 2.dp
+                            ) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Switch(
+                                        checked = darkMode,
+                                        onCheckedChange = onDarkModeChange,
+                                        modifier = Modifier.width(76.dp),
+                                        colors = SwitchDefaults.colors(
+                                            checkedThumbColor = Color.White,
+                                            checkedTrackColor = Color(0xFF168BC4),
+                                            uncheckedThumbColor = Color.White,
+                                            uncheckedTrackColor = Color(0xFFB8C1CA),
+                                            uncheckedBorderColor = Color(0xFFB8C1CA)
+                                        )
+                                    )
+                                }
+                            }
+                            Spacer(Modifier.height(20.dp))
+                            Text(
+                                if (darkMode) "MODE GELAP AKTIF" else "MODE TERANG AKTIF",
+                                color = if (darkMode) Color(0xFF7CC8F0) else Color(0xFF525B65),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(5.dp))
+                            Text(
+                                "Pengaturan tersimpan otomatis di perangkat ini.",
+                                color = if (darkMode) Color(0xFF9AA5B1) else Color(0xFF858B93),
+                                fontSize = 11.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
                     Spacer(Modifier.height(20.dp))
                 }
 
@@ -1983,7 +2070,7 @@ Spacer(Modifier.height(10.dp))
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(Color.White)
+                        .background(if (darkMode) Color(0xFF20262E) else Color.White)
                         .padding(
                             horizontal = 5.dp,
                             vertical = 8.dp
