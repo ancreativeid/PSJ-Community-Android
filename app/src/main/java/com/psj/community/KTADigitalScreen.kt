@@ -210,10 +210,13 @@ fun KTADigitalScreen(
                         }
                         message = "PDF KTA sisi ${pendingPdfSide} berhasil disimpan."
                     } catch (e: Exception) {
-                        message = "Gagal membuat PDF: ${e.message}"
+                        message = "Gagal membuat PDF: ${e.message ?: "periksa ruang penyimpanan HP"}"
+                    } finally {
+                        savingPdf = false
                     }
-                    savingPdf = false
                 }
+            } else {
+                message = "Penyimpanan PDF dibatalkan."
             }
             exportBitmap = null
         }
@@ -226,23 +229,6 @@ fun KTADigitalScreen(
             role = account.role,
             photo = selectedPhoto ?: officialPhoto
         )
-    }
-
-    fun saveCardToGallery(front: Boolean) {
-        scope.launch {
-            sharing = true
-            message = "Menyimpan KTA sisi ${if (front) "depan" else "belakang"} ke Galeri..."
-            try {
-                val bitmap = withContext(Dispatchers.IO) { currentCardBitmap(front) }
-                withContext(Dispatchers.IO) {
-                    saveKtaImageForSharing(context, bitmap, account.memberId + if (front) "_DEPAN" else "_BELAKANG")
-                }
-                message = "KTA sisi ${if (front) "depan" else "belakang"} berhasil disimpan di Galeri HP (Pictures/PSJ)."
-            } catch (e: Exception) {
-                message = "Gagal menyimpan ke Galeri: ${e.message}"
-            }
-            sharing = false
-        }
     }
 
     fun shareCardWhatsApp(front: Boolean) {
@@ -270,9 +256,14 @@ fun KTADigitalScreen(
     }
 
     fun exportCardPdf(front: Boolean) {
-        exportBitmap = currentCardBitmap(front)
-        pendingPdfSide = if (front) "depan" else "belakang"
-        pdfLauncher.launch("KTA_PSJ_${account.memberId}_${if (front) "DEPAN" else "BELAKANG"}.pdf")
+        try {
+            pendingPdfSide = if (front) "depan" else "belakang"
+            exportBitmap = currentCardBitmap(front)
+            pdfLauncher.launch("KTA_PSJ_${account.memberId}_${if (front) "DEPAN" else "BELAKANG"}.pdf")
+        } catch (e: Exception) {
+            exportBitmap = null
+            message = "Tidak dapat membuka penyimpanan PDF: ${e.message ?: "coba kembali"}"
+        }
     }
 
     Column(
@@ -352,7 +343,7 @@ fun KTADigitalScreen(
                     Spacer(Modifier.height(8.dp))
                     KtaExportButtons(
                         enabled = !loadingPhoto && !submitting && !sharing && !savingPdf,
-                        onGallery = { saveCardToGallery(true) },
+                        onGallery = { galleryLauncher.launch("image/*") },
                         onWhatsApp = { shareCardWhatsApp(true) },
                         onPdf = { exportCardPdf(true) }
                     )
@@ -368,7 +359,7 @@ fun KTADigitalScreen(
                     Spacer(Modifier.height(8.dp))
                     KtaExportButtons(
                         enabled = !loadingPhoto && !submitting && !sharing && !savingPdf,
-                        onGallery = { saveCardToGallery(false) },
+                        onGallery = { galleryLauncher.launch("image/*") },
                         onWhatsApp = { shareCardWhatsApp(false) },
                         onPdf = { exportCardPdf(false) }
                     )
