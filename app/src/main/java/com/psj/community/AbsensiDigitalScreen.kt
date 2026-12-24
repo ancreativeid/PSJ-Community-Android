@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -22,7 +23,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.google.firebase.database.DataSnapshot
+import com.google.firebase.database.DatabaseError
 import com.google.firebase.database.FirebaseDatabase
+import com.google.firebase.database.ValueEventListener
 import com.psj.community.data.model.PSJAttendance
 import com.psj.community.data.model.PSJEvent
 import com.psj.community.data.model.UserAccount
@@ -128,13 +132,11 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
         scope.launch {
             refreshing = true
             error = ""
-            val attendanceResult = if (isAdmin) {
-                attendanceRepo.getEventAttendance(event.id)
-            } else {
+            if (!isAdmin) {
                 attendanceRepo.getMemberEventAttendance(event.id, account.memberId)
+                    .onSuccess { attendance = it }
+                    .onFailure { error = it.message ?: "Gagal memuat absensi anggota." }
             }
-            attendanceResult.onSuccess { attendance = it }
-                .onFailure { error = it.message ?: "Gagal memuat absensi anggota." }
             if (isAdmin) {
                 guestRepo.getGuests(event.id).onSuccess { guests = it }
                     .onFailure { if (error.isBlank()) error = "Data tamu belum dapat dibaca: " + (it.message ?: "akses ditolak") }
@@ -164,6 +166,40 @@ fun AbsensiDigitalScreen(account: UserAccount, onBack: () -> Unit) {
     LaunchedEffect(selectedEvent?.id) {
         selectedEvent?.let { loadSelected(it) }
     }
+
+    // Admin menerima pembaruan rekap secara realtime dari Firebase.
+    // Semua Admin aktif menggunakan jalur data yang sama agar angka kehadiran selalu sinkron.
+    DisposableEffect(selectedEvent?.id, isAdmin) {
+        val eventId = selectedEvent?.id
+        if (!isAdmin || eventId.isNullOrBlank()) {
+            onDispose { }
+        } else {
+            attendance = emptyList()
+            val attendanceRef = FirebaseDatabase.getInstance(
+                "https://psj-community-v2-default-rtdb.asia-southeast1.firebasedatabase.app"
+            ).reference.child("attendance").child(eventId)
+            val attendanceListener = object : ValueEventListener {
+                override fun onDataChange(snapshot: DataSnapshot) {
+                    attendance = snapshot.children.mapNotNull { child ->
+                        val memberId = child.key ?: return@mapNotNull null
+                        child.getValue(PSJAttendance::class.java)?.copy(
+                            eventId = eventId,
+                            memberId = memberId
+                        )
+                    }
+                    error = ""
+                }
+
+                override fun onCancelled(databaseError: DatabaseError) {
+                    error = "Gagal menyinkronkan absensi: ${databaseError.message}"
+                }
+            }
+            attendanceRef.addValueEventListener(attendanceListener)
+            onDispose { attendanceRef.removeEventListener(attendanceListener) }
+        }
+    }
+
+
 
     val attendanceByMember = attendance.associateBy { it.memberId }
     val present = members.count { attendanceByMember[it.id]?.status == "HADIR" }
