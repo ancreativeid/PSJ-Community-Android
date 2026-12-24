@@ -2085,23 +2085,22 @@ async function processRegistrationApproval(
       id: memberId,
       name: displayName,
       nickname: cleanString(registration.nickname, 100),
-      email,
       whatsapp: cleanString(registration.whatsapp, 40),
-      address: cleanString(registration.address, 500),
-      birthDate: cleanString(registration.birthDate, 50),
-      gender: cleanString(registration.gender, 30),
       region: cleanString(registration.region, 100),
-      emergencyContact: cleanString(
-        registration.emergencyContact,
-        100
-      ),
-      reason: cleanString(registration.reason, 1000),
       position: "",
       division: "",
       joinDate: new Date(timestamp).toISOString().slice(0, 10),
       status: "active",
       role: "member",
       createdAt: timestamp
+    };
+
+    const privateMember = {
+      email,
+      address: cleanString(registration.address, 500),
+      birthDate: cleanString(registration.birthDate, 50),
+      gender: cleanString(registration.gender, 30),
+      emergencyContact: cleanString(registration.emergencyContact, 100)
     };
 
     const account = {
@@ -2148,6 +2147,7 @@ async function processRegistrationApproval(
     // pendaftaran selama PATCH database final berlangsung.
     await dbPatch(env, "", {
       ["members/active/" + memberId]: member,
+      ["members/private/" + memberId]: privateMember,
       ["accounts/" + uid]: account,
       ["registrationRequests/" + registrationId + "/status"]:
         "approved",
