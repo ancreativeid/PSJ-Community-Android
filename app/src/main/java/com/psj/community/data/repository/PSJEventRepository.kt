@@ -92,7 +92,18 @@ class PSJEventRepository {
                 throw Exception("ID acara tidak valid")
             }
 
+            val existing = database.child(eventId).get().await()
+            val title = existing.child("title").getValue(String::class.java)
+                ?.takeIf { it.isNotBlank() } ?: "Acara Komunitas PSJ"
             database.child(eventId).removeValue().await()
+            PSJNotificationApi.dispatch(
+                title = "Acara PSJ Dihapus",
+                message = title,
+                type = "event",
+                targetMenu = "Acara Komunitas",
+                audience = "all",
+                eventKey = "event-deleted-$eventId"
+            )
 
             Result.success(true)
 
